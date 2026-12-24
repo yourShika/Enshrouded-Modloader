@@ -353,6 +353,18 @@ def test_other_exe():
     assert result.status is None and not os.path.exists(game.path('esl/logs'))
 
 
+def test_missing_mod_is_named():
+    """Switched on, but not installed: one line for it, none for a mod that is off or only damaged."""
+    game = Game('missing-mod').add_mod('alpha').add_mod('beta').add_mod('gamma').profile('alpha', 'beta', 'zeta')
+    os.remove(game.path('esl/mods/beta/esl.mod.json'))
+    profile = game.json('esl/profiles/test.json')
+    profile['mods']['delta'] = {'enabled': False}
+    game.write('esl/profiles/test.json', profile)
+    assert game.run(*SHORT).states() == {'alpha': 'active', 'beta': 'bad_manifest', 'gamma': 'disabled'}
+    lines = [line for line in game.log().splitlines() if 'not installed' in line]
+    assert len(lines) == 1 and ' WARN  [loader] ' in lines[0] and '"zeta"' in lines[0], game.log()
+
+
 def test_locked_mode_file():
     """A virus scanner holds mode.json without sharing, for a moment or for the whole start."""
     for name, held, mode in ('short', 0.03, 'profile'), ('long', 30, 'off'):

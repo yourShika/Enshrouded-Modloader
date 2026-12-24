@@ -52,6 +52,7 @@ namespace Esl
             Verdict JudgeLastStart(Session& session);
             void QuarantineMod(ModHash mod, const std::string& reason);
             bool ReadProfile(std::vector<std::string>& enabled);
+            void WarnAboutMissing(const std::vector<std::string>& enabled);
             std::vector<Package*> Choose(Verdict& verdict, const Session& session);
             void LoadChain(bool protect);
             void SetMode(const Verdict& verdict);
@@ -292,6 +293,14 @@ namespace Esl
             return true;
         }
 
+        // A mod without a folder is not in status.json, so the log is the only place that names it.
+        void Core::WarnAboutMissing(const std::vector<std::string>& enabled)
+        {
+            for (const std::string& id : enabled)
+                if (std::none_of(m_packages.begin(), m_packages.end(), [&](const Package& package) { return package.Id() == id; }))
+                    LogWarn("the profile \"" + m_status.profile + "\" switches on \"" + id + "\", but this mod is not installed in esl\\mods");
+        }
+
         std::vector<Package*> Core::Choose(Verdict& verdict, const Session& session)
         {
             ResolveInput input;
@@ -308,6 +317,7 @@ namespace Esl
                 verdict.kind = StartKind::Safe;
                 verdict.reason = "Das Profil \"" + m_status.profile + "\" fehlt, ist beschädigt oder gehört zur anderen Seite.";
             }
+            WarnAboutMissing(input.enabled);
 
             std::vector<Package*> order;
             if (verdict.kind == StartKind::Normal)
