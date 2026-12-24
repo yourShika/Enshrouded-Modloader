@@ -87,6 +87,17 @@ namespace
             Check(!ParseJson(text, json), std::string("bad json ") + text);
         Check(!ParseJson(std::string(100000, '['), json), "deep nesting is refused");
         Check(ParseJson("{\"a\":1,\"a\":2}", json) && json.Find("a")->text == "2" && json.members.size() == 1, "last key wins");
+        Check(ParseJson("{\"a\":1,\"b\":2,\"a\":[3],\"c\":4,\"b\":5}", json) && json.members.size() == 3 && json.members[0].first == "a" &&
+              json.members[0].second.IsArray() && json.members[1].second.text == "5" && json.members[2].first == "c",
+              "equal keys: place of the first, value of the last");
+        std::string many = "{\"0\":0";
+        for (int i = 1; i < 95000; ++i)
+            many += ",\"" + std::to_string(i) + "\":0";
+        const ULONGLONG begin = GetTickCount64();
+        const bool ok = ParseJson(many + "}", json) && json.members.size() == 95000;
+        const ULONGLONG took = GetTickCount64() - begin;
+        std::printf("json: 95000 keys in %llu ms\n", took);
+        Check(ok && took < 1000, "an object with 95000 keys");
         std::uint64_t number = 0;
         Check(ParseJson("18446744073709551615", json) && json.ToUnsigned(number) && number == UINT64_MAX, "largest number");
         Check(ParseJson("18446744073709551616", json) && !json.ToUnsigned(number), "number too large");
@@ -268,6 +279,10 @@ namespace
             Check(verdict.chainBroke == (last.currentMod == "chain"), "chain is named");
         }
 
+        verdict = judge(Open("start", "", "bbbb"), good);
+        Check(verdict.kind == StartKind::Safe && verdict.brokenSnapshot == "bbbb" && verdict.readPackages && !verdict.quarantine,
+              "loaded, but not started: safe, and the set counts as broken");
+
         verdict = judge(Open("load", "loot_mod"), good, true);
         Check(verdict.kind == StartKind::Normal && !verdict.ownMarker && !verdict.quarantine, "process still runs: normal, marker not touched");
 
@@ -322,14 +337,22 @@ namespace
         package.manifest.id = "alpha";
         package.sha256 = "77";
         Check(marker.Write("load", &package) && read().currentMod == "alpha" && read().currentSha256 == "77", "marker names the mod");
-        marker.OnDetach();
+        marker.OnDetach(0);
         Check(!read().clean, "detach while a mod is being called stays a crash");
         Check(marker.WriteChain() && read().currentMod == "chain", "marker names the chain");
-        marker.OnDetach();
+        marker.OnDetach(0);
         Check(!read().clean, "detach while the chain is being loaded stays a crash");
         Check(marker.Write("warmup", nullptr), "warm-up");
-        marker.OnDetach();
+        for (const DWORD crash : { 0x2Au, 0x29u })
+        {
+            marker.OnDetach(crash);
+            Check(!read().clean, "the crash handler of the game is no clean end");
+        }
+        marker.OnDetach(0);
         Check(read().clean && read().stage == "warmup", "clean detach");
+        Check(marker.Write("ready", nullptr) && !read().clean, "ready");
+        marker.OnDetach(0x2A);
+        Check(read().clean, "after the start phase every normal end is clean");
         const Marker foreign;
         Check(!foreign.IsOwn(), "a marker that was never opened belongs to somebody else");
     }
@@ -356,6 +379,20 @@ namespace
         Check(WriteFileAtomic(path, "{\"schema\": 2, \"mods\": []}") && !again.AddMod({ "x", "y" }, "r") && again.Mods().size() == 1 &&
               ReadText(path).find("\"x\"") == std::string::npos, "schema 2 is read only");
         Check(WriteFileAtomic(path, "{ broken") && again.AddMod({ "x", "y" }, "r") && ReadText(path + L".bad") == "{ broken", "damaged file is kept as .bad");
+
+        // Held by another program for a moment: the old entries must not get lost.
+        const std::wstring held = FreshFolder("held") + L"\\quarantine.json";
+        Quarantine before(held);
+        Check(before.AddMod({ "old", "1" }, "r") && before.AddSnapshot("2222"), "entries before");
+        HANDLE holder = CreateFileW(held.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        std::thread release([&] { Sleep(200); CloseHandle(holder); });
+        const bool written = before.AddMod({ "new", "2" }, "r");
+        release.join();
+        const Quarantine after(held);
+        Check(!written && before.Mods().size() == 2 && before.HasSnapshot("2222"), "not written, but valid in memory");
+        Check(after.Mods().size() == 1 && after.Mods()[0].id == "old" && after.HasSnapshot("2222") && !FileExists(held + L".bad"),
+              "the file stays as it was");
+        Check(before.AddMod({ "new", "2" }, "r") && Quarantine(held).Mods().size() == 2, "written the next time");
 
         // Two writers at once: no change is lost.
         const std::wstring shared = FreshFolder("two-writers") + L"\\quarantine.json";
@@ -465,6 +502,23 @@ namespace
         Check(!IsLockedByOther(path + L".lock") && !FileExists(path + L".lock"), "the lock is gone after use");
     }
 
+    void TestLockedRead()
+    {
+        const std::wstring path = FreshFolder("locked") + L"\\a.json";
+        std::string text;
+        Check(WriteFileAtomic(path, "text"), "file");
+        HANDLE holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        std::thread release([&] { Sleep(30); CloseHandle(holder); });
+        Check(ReadFileBytes(path, text, 100) == ReadResult::Ok && text == "text", "a short lock is waited for");
+        release.join();
+        holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        const ULONGLONG begin = GetTickCount64();
+        Check(ReadFileBytes(path, text, 100) == ReadResult::Failed && GetTickCount64() - begin < 400, "but not for ever");
+        CloseHandle(holder);
+        Check(ReadFileBytes(path, text, 3) == ReadResult::TooLarge && text.empty(), "file above the limit");
+        Check(ReadFileBytes(path + L"x", text, 3) == ReadResult::Missing, "missing file");
+    }
+
     void TestLog()
     {
         const std::wstring folder = FreshFolder("logs");
@@ -506,6 +560,7 @@ int wmain(int count, wchar_t** arguments)
     TestForeignFiles();
     TestChainFile();
     TestAtomicWrite();
+    TestLockedRead();
     TestLog();
     std::printf("core_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;

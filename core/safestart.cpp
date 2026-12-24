@@ -10,6 +10,14 @@ namespace Esl
         constexpr std::size_t kMaxFailedOnce = 8;
         constexpr DWORD kLockWaitMs = 500;
 
+        // The crash handler in both exes (27410447, 27410843) writes its dumps and then calls ExitProcess
+        // with 0x2A, or 0x29 if it cannot. 0x17 is a crash while the graphics are being closed: the
+        // user had already ended the game.
+        bool IsCrashCode(DWORD exitCode)
+        {
+            return exitCode == 0x2A || exitCode == 0x29;
+        }
+
         // Reads "key" as text; a missing key is wrong.
         bool TakeText(const Json& json, const char* key, std::string& out)
         {
@@ -149,6 +157,12 @@ namespace Esl
         if (last.stage == "resolve" || (last.currentMod.empty() && (last.stage == "load" || last.stage == "start")))
         {
             verdict.kind = StartKind::Safe;
+            if (last.stage == "start" && !last.snapshot.empty())
+            {
+                verdict.reason = "Das Spiel ist abgebrochen, als die Mods geladen, aber noch nicht gestartet waren. Dieser Start läuft ohne Mods.";
+                verdict.brokenSnapshot = last.snapshot;
+                return verdict;
+            }
             verdict.chainBroke = last.currentMod == "chain";
             verdict.reason = verdict.chainBroke
                 ? "Der letzte Start ist beim Laden der DLLs aus dinput8-chain.ini abgebrochen. Dieser Start läuft ohne eigene Mods."
@@ -207,14 +221,15 @@ namespace Esl
         std::string text;
         Json json;
         if (ReadFileBytes(m_path, text, kMaxTextFile) == ReadResult::Ok && ParseJson(text, json))
-            Take(json);
+            Take(std::move(json));
     }
 
-    void Quarantine::Take(const Json& json)
+    void Quarantine::Take(Json json)
     {
-        m_mods = ReadMods(json);
+        m_json = std::move(json);
+        m_mods = ReadMods(m_json);
         m_snapshots.clear();
-        if (const Json* list = json.Find("snapshots"))
+        if (const Json* list = m_json.Find("snapshots"))
             for (const Json& item : list->items)
                 if (const std::string* snapshot = item.FindString("snapshot"))
                     m_snapshots.push_back(*snapshot);
@@ -232,7 +247,11 @@ namespace Esl
         std::string text;
         Json json;
         const ReadResult read = ReadFileBytes(m_path, text, kMaxTextFile);
-        if (read != ReadResult::Ok || !ParseJson(text, json) || !json.IsObject())
+        if (read == ReadResult::Failed)
+        {
+            json = m_json;   // written now, the file would lose what others added
+        }
+        else if (read != ReadResult::Ok || !ParseJson(text, json) || !json.IsObject())
         {
             if (read != ReadResult::Missing)
                 KeepDamaged(m_path);
@@ -242,12 +261,13 @@ namespace Esl
         std::uint64_t schema = 1;
         const Json* version = json.Find("schema");
         const bool newer = version != nullptr && version->ToUnsigned(schema) && schema > 1;
+        const bool writable = read != ReadResult::Failed && !newer;
         json.Set("schema", Json::Number(schema));
         List(json, "mods");        // both exist before a reference is taken
         List(json, "snapshots");
         change(List(json, "mods"), List(json, "snapshots"));
-        Take(json);
-        return !newer && lock.Held() && WriteFileAtomic(m_path, WriteJson(json));
+        Take(std::move(json));
+        return writable && lock.Held() && WriteFileAtomic(m_path, WriteJson(m_json));
     }
 
     bool Quarantine::AddMod(const ModHash& mod, const std::string& reason)
@@ -323,6 +343,7 @@ namespace Esl
         if (!m_own)
             return true;
         m_cleanSize = 0;
+        m_startPhase = m_session.stage != "ready";
         if (m_file != INVALID_HANDLE_VALUE)
             CloseHandle(m_file);
         m_file = INVALID_HANDLE_VALUE;
@@ -344,9 +365,9 @@ namespace Esl
         return true;
     }
 
-    void Marker::OnDetach()
+    void Marker::OnDetach(DWORD exitCode)
     {
-        if (m_cleanSize == 0)
+        if (m_cleanSize == 0 || (m_startPhase && IsCrashCode(exitCode)))
             return;
         // The clean text is longer than the open one, so it covers the whole file.
         if (m_file == INVALID_HANDLE_VALUE)

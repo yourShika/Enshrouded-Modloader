@@ -27,6 +27,7 @@ SCHEMAS = os.path.join(ROOT, 'tests', 'fixtures', 'contracts', 'schemas')
 WINDOWS = os.environ['SystemRoot']
 NO_WINDOW = 0x08000000
 KILLED = 0xDEAD
+GAME_CRASH = 0x2A                       # the crash handler of the game ends with ExitProcess of this code
 CODE = 37                               # exit code of the fake game; must arrive unchanged
 
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -352,6 +353,39 @@ def test_other_exe():
     assert result.status is None and not os.path.exists(game.path('esl/logs'))
 
 
+def test_locked_mode_file():
+    """A virus scanner holds mode.json without sharing, for a moment or for the whole start."""
+    for name, held, mode in ('short', 0.03, 'profile'), ('long', 30, 'off'):
+        game = two_mods('locked-mode-' + name)
+        handle = kernel32.CreateFileW(game.path('esl/state/mode.json'), 0x80000000, 0, None, 3, 0, None)
+        release = threading.Timer(held, kernel32.CloseHandle, [handle])
+        process = game.start('--winmm', 20, '--run', 900)
+        # The core starts some 10 ms after the process. Counting from its log makes the time exact.
+        while not os.path.exists(game.path('esl/logs/esl-client.log')):
+            time.sleep(0.001)
+        release.start()
+        result = game.watch(process)
+        if release.is_alive():
+            release.cancel()
+            kernel32.CloseHandle(handle)
+        assert result.code == CODE and result.status['mode'] == mode, result.status
+        assert 'besch' not in result.status['fallbackReason'], result.status
+        assert bool(result.status['fallbackReason']) == (mode == 'off'), result.status
+
+
+def test_huge_foreign_file():
+    """950 KB with 95,000 keys, read on the main thread before the game starts."""
+    game = two_mods('huge-file')
+    game.write('shroudtopia.dll', b'MZ')
+    game.write('winmm.dll', b'shroudtopia.dll')
+    game.write('shroudtopia.json', '{' + ','.join('"%05x":0' % i for i in range(95000)) + '}')
+    # This winmm.dll cannot be loaded, so the mods start after the full 3 s.
+    assert game.run('--run', 3800).states() == {'alpha': 'active', 'beta': 'active'}
+    decided = float(re.search(r'decided after ([0-9.]+) ms', game.log()).group(1))
+    print('      decided after %.0f ms' % decided)
+    assert decided < 1000, decided
+
+
 # --- 2. Order, threads, times, status.json ---
 
 def test_order_and_threads():
@@ -566,6 +600,39 @@ def test_row_warmup_same_as_last_good():
     assert game.run(*SHORT).status['mode'] == 'profile'
 
 
+def test_row_warmup_crash_handler():
+    """The game handles its crash itself and calls ExitProcess: the detach runs, but it is no clean end."""
+    game = two_mods('row-crash-code')
+    game.run('--winmm', 20, '--run', 700, '--exit', GAME_CRASH, code=GAME_CRASH)
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', ''), session
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'safe' and not result.find('alpha'), result.status
+    # Any other code is a normal end, also the one for a crash while the graphics are being closed.
+    for code in 0, 1, 0x17:
+        game.run('--winmm', 20, '--run', 700, '--exit', code, code=code)
+        assert game.run(*SHORT).status['mode'] == 'profile', code
+
+
+def test_row_loaded_but_not_started():
+    """The DLLs are loaded, winmm.dll is not there yet, no mod is being called. The game dies twice."""
+    for name, arguments, code in (('kill', ('--run', 2000, '--kill', 400), KILLED),
+                                  ('exit', ('--run', 400, '--exit', GAME_CRASH), GAME_CRASH)):
+        game = two_mods('row-not-started-' + name)
+        crash = lambda: game.run('--winmm', 2500, *arguments, code=code)
+        crash()
+        session = game.json('esl/state/session.json')
+        assert (session['stage'], session['currentMod'], session['ended']) == ('start', '', ''), session
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'safe' and set(result.states().values()) == {'fallback_off'}, result.status
+        assert 'Loader selbst' not in result.status['fallbackReason'], result.status
+        assert crash().status['mode'] == 'profile', 'the safe start lasts one start'
+        for _ in range(3):
+            assert game.run(*SHORT).status['mode'] == 'safe', 'the second time the set stays off'
+        entry = game.json('esl/state/quarantine.json')
+        assert [item['snapshot'] for item in entry['snapshots']] == [game.snapshot('alpha', 'beta')] and entry['mods'] == [], entry
+
+
 def test_row_ready():
     game = two_mods('row-ready')
     result = game.marker('ready', snapshot=game.snapshot('alpha', 'beta')).run(*SHORT)
@@ -622,6 +689,15 @@ def test_faults_are_caught():
         print('      %s: %s' % (step, mod['reason']))
 
 
+def test_two_stack_overflows():
+    """Both on the host thread: the first one must not use up the guard page."""
+    game = Game('two-overflows').add_mod('alpha').add_mod('beta').add_mod('gamma').profile('alpha', 'beta', 'gamma')
+    result = game.run('--dinput', '--winmm', 20, '--run', 1100, alpha='so_start', beta='so_tick,tick_ms=50', gamma='tick_ms=50')
+    is_loaded_normally(result)
+    assert result.states() == {'alpha': 'failed', 'beta': 'failed', 'gamma': 'active'}, result.status
+    assert len(result.find('gamma tick')) >= 8, result.names()
+
+
 def test_fault_in_dllmain():
     """Nobody outside of Windows can catch this one. If the DLL has its own copy of the C++ runtime, the
     process ends, but only after the error reporting of Windows, which can take more than a minute. Here
@@ -653,6 +729,17 @@ def test_mod_gives_up():
     result = game.run(*SHORT, beta='start=4')
     assert result.states() == {'alpha': 'missing_dep', 'beta': 'failed', 'gamma': 'active'}, result.status
     assert not result.find('alpha open')
+
+
+def test_mod_gives_up_in_start():
+    """After its own ESL_STATUS_FAILED a mod is not called again: no tick, no stop. Nobody builds on it."""
+    game = Game('gives-up-in-start').add_mod('alpha').add_mod('beta', requires=[{'id': 'alpha'}]).add_mod('gamma')
+    game.profile('alpha', 'beta', 'gamma')
+    shutil.copy(game.path('esl/mods/alpha/alpha.dll'), game.path('alpha.dll'))
+    result = game.run('--winmm', 20, '--run', 1100, '--load', game.path('alpha.dll'), 150,
+                      alpha='status=7,tick_ms=50', gamma='start_takes=400')
+    assert result.states() == {'alpha': 'failed', 'beta': 'missing_dep', 'gamma': 'active'}, result.status
+    assert not result.find('alpha tick') and not result.find('alpha stop') and not result.find('beta open'), result.names()
 
 
 def test_second_copy():
@@ -825,6 +912,12 @@ def test_unfinished_installation():
     assert not result.find('alpha')
     kernel32.CloseHandle(handle)
     assert game.run(*SHORT).status['mode'] == 'profile'
+    # The installation was cut off before the profile was there: the reason stays the same.
+    game.write('esl/state/journal.json', '{}')
+    os.rename(game.path('esl/profiles/test.json'), game.path('esl/profiles/later.json'))
+    assert game.run(*SHORT).status['fallbackReason'] == 'Installation nicht abgeschlossen'
+    os.rename(game.path('esl/profiles/later.json'), game.path('esl/profiles/test.json'))
+    os.remove(game.path('esl/state/journal.json'))
     # A lock file that a killed launcher left behind is not held by anybody.
     game.write('esl/state/operation.lock', '')
     assert game.run(*SHORT).status['mode'] == 'profile'
@@ -853,20 +946,22 @@ def test_examples_in_the_guides():
 # --- The real 60 seconds, next to the other tests ---
 
 class Ready(threading.Thread):
-    """Two games for 63 s: one is fine, in the other one mod fails."""
+    """Three games for more than 60 s: all is fine; a mod refuses to start; a mod faults in its third tick."""
 
     def __init__(self):
         super().__init__()
         self.good = two_mods('ready')
         self.bad = two_mods('not-ready')
+        self.late = two_mods('late-crash')
         self.result = {}
         self.error = None
 
     def run(self):
         try:
             bad = self.bad.start('--winmm', 20, '--run', 63000, alpha='start=4')
+            late = self.late.start('--winmm', 20, '--run', 80000, '--kill', 65000, alpha='av_tick')
             self.result['good'] = self.good.watch(self.good.start('--winmm', 20, '--run', 63000), limit=90)
-            assert bad.wait(30) == CODE
+            assert bad.wait(30) == CODE and late.wait(30) == KILLED
         except BaseException as error:
             self.error = error
 
@@ -888,6 +983,23 @@ def test_ready_after_60_seconds():
     print('      ' + ready)
     assert game.json('esl/state/last_good.json') and READY.bad.json('esl/state/last_good.json') is None
     assert READY.bad.json('esl/state/status.json')['ready'] is False
+
+
+def test_ready_with_a_failed_mod():
+    """The game has survived its start. What happens later says nothing about the mods that run."""
+    READY.join()
+    if READY.error:
+        raise READY.error
+    assert READY.bad.json('esl/state/session.json')['stage'] == 'ready'
+    game = READY.late
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['ended']) == ('ready', ''), session
+    seconds = [int(line[11:13]) * 3600 + int(line[14:16]) * 60 + float(line[17:23])
+               for line in game.log().splitlines() if 'alpha: failed' in line or '60 s without a fault' in line]
+    assert len(seconds) == 2 and (seconds[1] - seconds[0]) % 86400 >= 59.9, 'counted from the last fault: %s' % seconds
+    assert game.json('esl/state/last_good.json') is None, 'only a set without a failed mod is a good one'
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}, result.status
 
 
 def main():

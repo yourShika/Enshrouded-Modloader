@@ -45,13 +45,13 @@ namespace Esl
         bool ownMarker = true;                      // false: another instance is running
         std::optional<ModHash> quarantine;          // sha256 empty if the marker does not say
         std::string quarantineReason;               // crash_in_load, crash_in_start
-        std::string brokenSnapshot;                 // a set that broke during warm-up
+        std::string brokenSnapshot;                 // a set that broke after it was loaded
     };
 
     enum class MarkerFile { Missing, Damaged, Valid };
     Verdict JudgeMarker(MarkerFile file, const Session& last, bool stillRunning, const std::optional<LastGood>& lastGood);
 
-    // A set that broke in warm-up: fall back to the last good mods, or start without mods.
+    // A set that broke before: fall back to the last good mods, or start without mods.
     Verdict JudgeBrokenSet(const std::string& snapshot, const std::optional<LastGood>& lastGood);
 
     std::optional<LastGood> ReadLastGood(const std::wstring& path);
@@ -72,9 +72,10 @@ namespace Esl
 
     private:
         template <typename Change> bool Edit(Change change);
-        void Take(const Json& json);
+        void Take(Json json);
 
         std::wstring m_path;
+        Json m_json = Json::Object();                           // what was read or changed last
         std::vector<ModHash> m_mods;
         std::vector<std::string> m_snapshots;
     };
@@ -86,8 +87,9 @@ namespace Esl
         void Open(std::wstring path, Session session);           // nothing is written yet
         bool Write(const char* stage, const Package* current);   // current = mod that is being called
         bool WriteChain();                                       // the chained DLLs are being loaded
-        // DLL_PROCESS_DETACH: one prepared write, no lock and no heap. Only if no mod is being called.
-        void OnDetach();
+        // DLL_PROCESS_DETACH: one prepared write, no lock and no heap. Only if no mod is being called
+        // and the game did not crash in its start phase.
+        void OnDetach(DWORD exitCode);
         void ForgetFailure(const std::string& snapshot);
         void SetSnapshot(const std::string& snapshot) { m_session.snapshot = snapshot; }
         bool IsOwn() const { return m_own; }
@@ -101,6 +103,7 @@ namespace Esl
         HANDLE m_file = INVALID_HANDLE_VALUE;   // open between two writes, for OnDetach
         char m_clean[4096] = {};                // the same marker with ended = clean
         DWORD m_cleanSize = 0;                  // 0 while a mod is being called
+        bool m_startPhase = true;               // not ready yet
     };
 
     std::string ProcessCreated(HANDLE process);                  // FILETIME as decimal text

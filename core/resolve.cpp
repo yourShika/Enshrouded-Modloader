@@ -108,8 +108,8 @@ namespace Esl
                 if (const std::string problem = m_input.checkFiles(package); !problem.empty())
                     return Drop(package, "bad_file", problem);
                 if (Contains(m_input.quarantine, package))
-                    return Drop(package, "quarantined", "Das Spiel ist beim Laden dieses Mods abgestürzt. "
-                                "Bitte aktualisieren oder im Launcher wieder freigeben.");
+                    return Drop(package, "quarantined", "Das Spiel endete, während dieser Mod geladen oder gestartet wurde. "
+                                "Bitte im Launcher wieder freigeben. Passiert es noch einmal: den Mod aktualisieren.");
                 if (m_input.allowed && !Contains(*m_input.allowed, package))
                     return Drop(package, "fallback_off", "Nach einem Absturz beim letzten Start vorerst ausgelassen.");
                 for (const std::string& id : manifest.replaces)

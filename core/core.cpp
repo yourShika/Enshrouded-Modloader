@@ -148,6 +148,12 @@ namespace Esl
             const ReadResult read = ReadFileBytes(StateFile(L"mode.json"), text, kMaxTextFile);
             if (read == ReadResult::Missing)
                 return mode;
+            if (read == ReadResult::Failed)
+            {
+                mode.problem = "mode.json lässt sich gerade nicht lesen, vielleicht hält ein anderes Programm die Datei fest. "
+                               "Bitte das Spiel neu starten.";
+                return mode;
+            }
             const Json* version = read == ReadResult::Ok && ParseJson(text, json) ? json.Find("schema") : nullptr;
             const std::string wanted = TextOr(json, "mode", "");
             if (version == nullptr || !version->ToUnsigned(schema) || schema != 1 || (wanted != "profile" && wanted != "off"))
@@ -264,7 +270,8 @@ namespace Esl
             input.foreign = m_status.foreign;
             input.shroudtopiaMods = ShroudtopiaMods(m_paths.install);
             input.checkFiles = [&](Package& package) { return CheckPackageFiles(m_paths.esl + L"\\mods", package); };
-            if (!ReadProfile(input.enabled))
+            // The reason of a safe start is the more important one.
+            if (!ReadProfile(input.enabled) && verdict.kind != StartKind::Safe)
             {
                 verdict.kind = StartKind::Safe;
                 verdict.reason = "Das Profil \"" + m_status.profile + "\" fehlt, ist beschädigt oder gehört zur anderen Seite.";
@@ -469,6 +476,11 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)
         DisableThreadLibraryCalls(self);
     // reserved: the process ends. All other threads are gone, so only one prepared write.
     if (reason == DLL_PROCESS_DETACH && reserved != nullptr && Esl::g_marker != nullptr)
-        Esl::g_marker->OnDetach();
+        {
+        // Already the final one here.
+        DWORD exitCode = 0;
+        GetExitCodeProcess(GetCurrentProcess(), &exitCode);
+        Esl::g_marker->OnDetach(exitCode);
+    }
     return TRUE;
 }
