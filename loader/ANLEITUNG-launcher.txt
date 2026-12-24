@@ -16,6 +16,7 @@ Einrichten
        esl install <Pfad zur Zip des Modloaders>
        esl install <Pfad zur Zip eines Mods>
        esl profile list
+       esl profile use beide                          schaltet die Mods dieses Profils ein
        esl start
   3. Für den Dedicated Server "--side server" oder "--install <Serverordner>"
      anhängen.
