@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Esl.Core;
 
@@ -47,6 +48,37 @@ public static class ServerTests
             Check.Equal("saved", test.Read("saved.txt"));
             Check.Equal(ServerPhase.Stopped, server.Phase());
             server.Stop(Limit);
+            Check.Equal("1", test.Read("events.txt"));
+        }
+        finally
+        {
+            KillLeftOver(test);
+        }
+    }
+
+    /// <summary>The program with the window sends the signal, too, and shows no window for it.</summary>
+    [Test(7)]
+    public static void LauncherSendsTheSignalWithoutAWindow()
+    {
+        TestInstall test = new TestInstall(Side.Server).WithRealProgram(0, 100);
+        ServerControl server = new(test.Install);
+        try
+        {
+            server.Start();
+            WaitFor(server, ServerPhase.Running);
+            ProcessIdentity target = Processes.FindByPath(test.Install.ExePath).Single();
+            ProcessStartInfo start = new(Path.Combine(Sources.Repository, "launcher", "Esl.Launcher", "bin", Output.Configuration, "net8.0-windows", "EslLauncher.exe"));
+            foreach (string argument in new[] { "--send-ctrl-break", target.Pid.ToString(CultureInfo.InvariantCulture), target.CreatedText })
+                start.ArgumentList.Add(argument);
+            using Process helper = Process.Start(start)!;
+            IntPtr window = IntPtr.Zero;
+            while (!helper.WaitForExit(20))
+            {
+                helper.Refresh();
+                window = helper.MainWindowHandle != IntPtr.Zero ? helper.MainWindowHandle : window;
+            }
+            Check.Equal(IntPtr.Zero, window);
+            WaitFor(server, ServerPhase.Stopped);
             Check.Equal("1", test.Read("events.txt"));
         }
         finally

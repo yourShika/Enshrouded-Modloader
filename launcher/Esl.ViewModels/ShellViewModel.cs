@@ -23,7 +23,6 @@ public sealed class ShellViewModel : ObservableObject
     private Message? message;
     private Question? question;
     private string busyText = "";
-    private string folderProblem = "";
     private string seenStamp = "";
     private int refreshNumber;
     private int pending;
@@ -100,7 +99,10 @@ public sealed class ShellViewModel : ObservableObject
     public string TargetTitle => side.Title();
     public bool HasInstall => Current.Install != null;
     public string Folder => Current.Install?.Root ?? "Kein Ordner gewählt";
-    public string FolderProblem { get => folderProblem; private set => Set(ref folderProblem, value); }
+    /// <summary>Why there is no folder, and what to do.</summary>
+    public string FolderProblem => HasInstall ? ""
+        : IsOwnFolder ? $"Der gewählte Ordner wurde nicht gefunden: {settings.FolderOf(side)}"
+        : $"In deiner Steam-Bibliothek ist er nicht zu finden. Wähle den Ordner, in dem „{(IsServer ? "enshrouded_server.exe" : "enshrouded.exe")}“ liegt.";
     /// <summary>True if the user chose another folder than the one that Steam names.</summary>
     public bool IsOwnFolder => settings.FolderOf(side).Length > 0;
     public string BuildText => Current.Install == null ? "" : Texts.Build(Current.Install.Build);
@@ -426,7 +428,7 @@ public sealed class ShellViewModel : ObservableObject
         {
             isShowing = false;
         }
-        Raise(nameof(HasInstall), nameof(Folder), nameof(IsOwnFolder), nameof(BuildText), nameof(LoaderText), nameof(RunText), nameof(RunTone),
+        Raise(nameof(HasInstall), nameof(Folder), nameof(FolderProblem), nameof(IsOwnFolder), nameof(BuildText), nameof(LoaderText), nameof(RunText), nameof(RunTone),
             nameof(HasProfiles), nameof(SelectedProfile), nameof(CanStart), nameof(CanStartWithProfile));
         RaiseServer();
     }
@@ -469,8 +471,6 @@ public sealed class ShellViewModel : ObservableObject
         if (!selectedPage.IsFor(next))
             selectedPage = Mods;
         Raise(nameof(SelectedPage));
-        FolderProblem = targets[next].Install == null && settings.FolderOf(next).Length > 0
-            ? $"Der gewählte Ordner wurde nicht gefunden: {settings.FolderOf(next)}" : "";
         await RefreshAsync();
     }
 
@@ -494,7 +494,6 @@ public sealed class ShellViewModel : ObservableObject
             return () =>
             {
                 targets[found].Use(install);
-                FolderProblem = "";
                 if (found != wanted)
                     Show($"In diesem Ordner liegt der {found.Title()}.", Tone.Neutral);
             };

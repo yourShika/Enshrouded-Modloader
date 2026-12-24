@@ -9,6 +9,7 @@ public sealed class ExclusionsViewModel : PageViewModel
     private string summary = "";
     private string problem = "";
     private bool canChange;
+    private bool canReset;
 
     internal ExclusionsViewModel(ShellViewModel shell) : base(shell, "Ausschlüsse")
     {
@@ -27,6 +28,9 @@ public sealed class ExclusionsViewModel : PageViewModel
 
     /// <summary>False for a damaged list and for one of a newer version.</summary>
     public bool CanChange { get => canChange; private set => Set(ref canChange, value); }
+
+    /// <summary>Only for a damaged list: starting again deletes nothing that is still readable.</summary>
+    public bool CanReset { get => canReset; private set => Set(ref canReset, value); }
 
     public Command ResetCommand { get; }
 
@@ -49,7 +53,8 @@ public sealed class ExclusionsViewModel : PageViewModel
                 _ => "",
             };
             CanChange = list.State is not (ExclusionState.Paused or ExclusionState.ReadOnly);
-            Summary = $"{list.Items.Count switch { 0 => "Nichts ist ausgeschlossen", 1 => "1 Gegenstand ausgeschlossen", _ => $"{list.Items.Count} Gegenstände ausgeschlossen" }} im Profil „{profile.Name}“.";
+            CanReset = list.State == ExclusionState.Paused;
+            Summary = CanReset ? "" : $"{list.Items.Count switch { 0 => "Nichts ist ausgeschlossen", 1 => "1 Gegenstand ausgeschlossen", _ => $"{list.Items.Count} Gegenstände ausgeschlossen" }} im Profil „{profile.Name}“.";
             Rows.Sync(list.Items.Select(i => (i.Id, Name: ItemRow.NameOf(catalog, i.Id, i.Memo))).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList(),
                 (row, item) => row.Id == item.Id && row.Name == item.Name,
                 item => new ItemRow(item.Id, item.Name, new Command(() => Change(l => l.Remove(item.Id)))), (_, _) => { });

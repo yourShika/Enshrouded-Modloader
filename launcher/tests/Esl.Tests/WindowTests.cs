@@ -101,6 +101,7 @@ public static class WindowTests
     {
         TestWindow window = await TestWindow.Open();
         Check.That(window.Shell is { HasInstall: false, CanStart: false, CanStop: false, CanKill: false, HasProfiles: false, HasMessage: false });
+        Check.That(window.Shell.FolderProblem.Contains("„enshrouded.exe“"));
         // Every page and the timer have to live with it.
         foreach (PageViewModel page in window.Shell.Pages)
             await window.Show(page);
@@ -350,13 +351,13 @@ public static class WindowTests
             client.Write(LootFolder + file, "{ damaged");
         await window.Shell.PollAsync();
         await window.Shell.Settled();
-        Check.That(!page.CanChange && page.Problem.StartsWith("Ausschlussliste beschädigt - Sammeln pausiert", StringComparison.Ordinal));
+        Check.That(page is { CanChange: false, CanReset: true, Summary: "" } && page.Problem.StartsWith("Ausschlussliste beschädigt - Sammeln pausiert", StringComparison.Ordinal));
         await window.Press(page, nameof(page.ResetCommand));
         await window.Answer(yes: false);
         Check.That(!page.CanChange);
         await window.Press(page, nameof(page.ResetCommand));
         await window.Answer(yes: true);
-        Check.That(page is { CanChange: true, Rows.Count: 0, Problem: "" });
+        Check.That(page is { CanChange: true, CanReset: false, Rows.Count: 0, Problem: "" });
     });
 
     [Test(6)]
@@ -493,7 +494,7 @@ public static class WindowTests
         Check.Equal(config, client.Read("shroudtopia.json"));
         await window.Press(page, nameof(page.SwitchOffCommand));
         await window.Answer(yes: true);
-        Check.That(!ForeignScanner.IsShroudtopiaActive(client.Folder) && page is { CanSwitchOff: false, CanUndo: true });
+        Check.That(!ForeignScanner.IsShroudtopiaActive(client.Folder) && page is { CanSwitchOff: false, CanUndo: true } && page.Rows[0].State == "lädt keine Mods");
         await window.Press(page, nameof(page.UndoCommand));
         await window.Answer(yes: true);
         Check.Equal(config, client.Read("shroudtopia.json"));

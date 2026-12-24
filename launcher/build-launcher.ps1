@@ -24,9 +24,11 @@ if (-not $SkipTests) {
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 Push-Location $PSScriptRoot
 try {
-    & dotnet publish Esl.Cli/Esl.Cli.csproj -c Release -r win-x64 --self-contained false -m:1 -nodeReuse:false `
-        -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -v:minimal -o $out
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit code $LASTEXITCODE)" }
+    foreach ($project in "Esl.Cli/Esl.Cli.csproj", "Esl.Launcher/Esl.Launcher.csproj") {
+        & dotnet publish $project -c Release -r win-x64 --self-contained false -m:1 -nodeReuse:false `
+            -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -v:minimal -o $out
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $project (exit code $LASTEXITCODE)" }
+    }
 } finally { Pop-Location }
 
 # No private data in what is published.

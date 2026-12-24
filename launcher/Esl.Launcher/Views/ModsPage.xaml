@@ -1,0 +1,83 @@
+<UserControl x:Class="Esl.Launcher.Views.ModsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Esl.Launcher">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Margin="0,0,20,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition MaxWidth="880" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Notices}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource ToneBar}" Margin="0,0,0,10">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="12,0,-6,0" Content="{Binding ActionText}" Command="{Binding ActionCommand}" Visibility="{Binding HasAction, Converter={StaticResource Visible}}" />
+                                    <TextBlock Style="{StaticResource Body}" VerticalAlignment="Center" Text="{Binding Text}" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button HorizontalAlignment="Left" Content="Zu den Paketen" Command="{Binding OpenPackagesCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Primary}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsReady}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Border Style="{StaticResource Panel}" Padding="18,4" Visibility="{Binding IsReady, Converter={StaticResource Visible}}">
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Row}" Padding="0,16">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <local:CommandToggle Style="{StaticResource Switch}" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding SwitchName}" />
+                                        <StackPanel Grid.Column="1">
+                                            <WrapPanel>
+                                                <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding Name}" />
+                                                <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Text="{Binding Version}" />
+                                                <Border Style="{StaticResource Tag}" Margin="10,0,0,0">
+                                                    <TextBlock FontSize="12" Text="{Binding Sides}" />
+                                                </Border>
+                                                <Border Style="{StaticResource Tag}" Margin="6,0,0,0" Background="{DynamicResource AttentionSoft}" Visibility="{Binding IsExperimental, Converter={StaticResource Visible}}">
+                                                    <TextBlock FontSize="12" Foreground="{DynamicResource Attention}" Text="experimentell" />
+                                                </Border>
+                                            </WrapPanel>
+                                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Description}" />
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Ellipse Style="{StaticResource ToneDot}" />
+                                                <TextBlock Style="{StaticResource ToneText}" Text="{Binding StatusText}" />
+                                                <Border Style="{StaticResource Tag}" Margin="10,0,0,0" Background="{DynamicResource AttentionSoft}" Visibility="{Binding IsUntested, Converter={StaticResource Visible}}">
+                                                    <TextBlock FontSize="12" Foreground="{DynamicResource Attention}" Text="nicht geprüft" />
+                                                </Border>
+                                            </WrapPanel>
+                                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Explanation}" />
+                                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Counterpart}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="16,0,0,0" MinWidth="130">
+                                            <Button Content="Einstellungen" Command="{Binding SettingsCommand}" Visibility="{Binding HasSettings, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Name, StringFormat=Einstellungen von {0}}" />
+                                            <Button Margin="0,8,0,0" Content="{Binding PanelText}" Command="{Binding PanelCommand}" Visibility="{Binding HasPanel, Converter={StaticResource Visible}}" />
+                                            <Button Margin="0,8,0,0" Content="Sperre aufheben" Command="{Binding ReleaseCommand}" Visibility="{Binding IsQuarantined, Converter={StaticResource Visible}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

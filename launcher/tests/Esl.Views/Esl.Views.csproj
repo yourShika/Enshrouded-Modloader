@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Esl.Launcher/Esl.Launcher.csproj" />
+    <!-- For the prepared game folders and the window without a window. -->
+    <ProjectReference Include="../Esl.Tests/Esl.Tests.csproj" />
+  </ItemGroup>
+</Project>

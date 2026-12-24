@@ -36,12 +36,12 @@ public sealed class OthersViewModel : PageViewModel
     internal override Action Read(TargetState state)
     {
         ForeignReport report = state.Foreign;
-        List<OtherRow> found = report.Hits.Select(h => new OtherRow(h.Name, h.File, h.Active ? "aktiv" : "ausgeschaltet", h.Active ? Tone.Attention : Tone.Neutral, h.Remedy))
+        bool switchable = ForeignScanner.IsShroudtopiaActive(state.Install.Root);
+        List<OtherRow> found = report.Hits.Select(ToRow)
             .Concat(report.UnknownProxies.Select(p => new OtherRow(p, p, "unbekannt", Tone.Attention, "Unbekannte Datei, nicht verwaltet."))).ToList();
         string text = found.Count == 0 ? "Hier wurden keine anderen Loader und keine bekannten fremden Mods gefunden."
             : "Der Launcher zeigt diese Programme nur an. Er ändert und entfernt nichts davon, solange du es nicht ausdrücklich bestätigst."
                 + (report.ShroudtopiaMods.Count > 0 ? $" Shroudtopia lädt zurzeit: {string.Join(", ", report.ShroudtopiaMods.Order())}." : "");
-        bool switchable = ForeignScanner.IsShroudtopiaActive(state.Install.Root);
         bool undoable = Ledger.Read(state.Install).Root.Objects("foreignEdits").Any();
         bool exportable = Directory.Exists(Path.Combine(state.Install.Root, "mods", LegacyExport.ModId)) && LegacyExport.Plan(state.Install).Count > 0;
         return () =>
@@ -52,6 +52,13 @@ public sealed class OthersViewModel : PageViewModel
             CanSwitchOff = switchable;
             CanUndo = undoable;
             CanExport = exportable;
+        };
+
+        OtherRow ToRow(ForeignHit hit) => hit switch
+        {
+            { Active: false } => new OtherRow(hit.Name, hit.File, "ausgeschaltet", Tone.Neutral, hit.Remedy),
+            { Id: "shroudtopia" } when !switchable => new OtherRow(hit.Name, hit.File, "lädt keine Mods", Tone.Neutral, "Shroudtopia startet mit dem Spiel, lädt aber keine Mods."),
+            _ => new OtherRow(hit.Name, hit.File, "aktiv", Tone.Attention, hit.Remedy),
         };
     }
 
