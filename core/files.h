@@ -16,7 +16,8 @@ namespace Esl
     constexpr std::size_t kMaxTextFile = 1u << 20;
     constexpr std::size_t kMaxBinaryFile = 256u << 20;
 
-    enum class ReadResult { Ok, Missing, Failed };
+    // Failed: the file is there but cannot be read now, which says nothing about its content.
+    enum class ReadResult { Ok, Missing, TooLarge, Failed };
 
     std::wstring Wide(std::string_view utf8);
     std::string Utf8(std::wstring_view wide);
@@ -32,7 +33,7 @@ namespace Esl
     bool MakeFolders(const std::wstring& path);
     bool CopyFolder(const std::wstring& from, const std::wstring& to);
 
-    // Failed also covers files above the limit.
+    // Waits up to 100 ms for a program that holds the file without sharing.
     ReadResult ReadFileBytes(const std::wstring& path, std::string& out, std::size_t limit);
     // <file>.tmp, flush, replace. The old file stays if anything fails.
     bool WriteFileAtomic(const std::wstring& path, std::string_view text);

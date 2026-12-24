@@ -108,27 +108,41 @@ namespace Esl
     ReadResult ReadFileBytes(const std::wstring& path, std::string& out, std::size_t limit)
     {
         out.clear();
-        const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
-                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                        OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-        if (file == INVALID_HANDLE_VALUE)
+        const ULONGLONG end = GetTickCount64() + 100;
+        HANDLE file;
+        for (;;)
         {
+            file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+            if (file != INVALID_HANDLE_VALUE)
+                break;
             const DWORD error = GetLastError();
-            return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? ReadResult::Missing
-                                                                                  : ReadResult::Failed;
+            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+                return ReadResult::Missing;
+            if (error != ERROR_SHARING_VIOLATION || GetTickCount64() >= end)
+                return ReadResult::Failed;
+            Sleep(5);
         }
         LARGE_INTEGER size;
-        bool ok = GetFileSizeEx(file, &size) && static_cast<std::uint64_t>(size.QuadPart) <= limit;
-        if (ok)
+        ReadResult result = ReadResult::Failed;
+        if (GetFileSizeEx(file, &size))
         {
-            out.resize(static_cast<std::size_t>(size.QuadPart));
-            DWORD read = 0;
-            ok = ReadFile(file, out.data(), static_cast<DWORD>(out.size()), &read, nullptr) && read == out.size();
+            if (static_cast<std::uint64_t>(size.QuadPart) > limit)
+            {
+                result = ReadResult::TooLarge;
+            }
+            else
+            {
+                out.resize(static_cast<std::size_t>(size.QuadPart));
+                DWORD read = 0;
+                if (ReadFile(file, out.data(), static_cast<DWORD>(out.size()), &read, nullptr) && read == out.size())
+                    result = ReadResult::Ok;
+                else
+                    out.clear();
+            }
         }
         CloseHandle(file);
-        if (!ok)
-            out.clear();
-        return ok ? ReadResult::Ok : ReadResult::Failed;
+        return result;
     }
 
     bool WriteFileAtomic(const std::wstring& path, std::string_view text)

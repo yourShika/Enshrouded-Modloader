@@ -51,7 +51,7 @@ namespace Esl
             std::string data;
             const ReadResult read = ReadFileBytes(path, data, kMaxBinaryFile);
             if (read != ReadResult::Ok)
-                return read == ReadResult::Failed && contains == nullptr && hash == nullptr;
+                return read != ReadResult::Missing && contains == nullptr && hash == nullptr;
             if (const Json* wanted = probe.Find("size"); wanted != nullptr && (!wanted->ToUnsigned(size) || size != data.size()))
                 return false;
             if ((contains != nullptr && !ContainsText(data, *contains)) ||
