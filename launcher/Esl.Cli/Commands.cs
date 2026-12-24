@@ -31,6 +31,7 @@ internal sealed class Commands
         start [--profile <id> | --no-mods]
         stop [--timeout <Sekunden>] | restart | kill --confirm      (nur Dedicated Server)
         exclusions list | add <Nummer|Name> [--all-with-name] | remove <Nummer> | reset [--profile <id>]
+                (nur Spielclient)
         players list | validate | enable <Schlüssel> --confirmed-by-player [--categories a,b]
                 | disable <Schlüssel> | set <Schlüssel> [--categories a,b] [--radius <Kategorie>=<Meter>,..]
                 [--label <Text>] | exclude <Schlüssel> add|remove <Nummer>
@@ -78,7 +79,7 @@ internal sealed class Commands
     {
         if (arguments.Flag("--help"))
         {
-            output.Line(Help);
+            output.Line(Help.ReplaceLineEndings());
             return;
         }
         string command = arguments.Word("ein Befehl");
@@ -123,7 +124,7 @@ internal sealed class Commands
         {
             ["side"] = i.Side.Id(), ["path"] = i.Folder, ["build"] = i.Build, ["ready"] = i.Ready,
         }));
-        output.Lines(found.Select(i => $"{i.Side.Title()}: {i.Folder} (Build {i.Build}{(i.Ready ? "" : ", Steam ist noch nicht fertig")})"));
+        output.Lines(found.Select(i => $"{i.Side.Title()}: {i.Folder} (Build {Installation.BuildTextOf(i.Build)}{(i.Ready ? "" : ", Steam ist noch nicht fertig")})"));
         if (found.Count == 0)
             throw new EslException(ExitCode.InstallNotFound, "Steam kennt keine Installation von Enshrouded. Ein anderer Ordner geht mit --install.");
     }
@@ -133,11 +134,13 @@ internal sealed class Commands
         arguments.End();
         InstallStatus status = StatusReader.Read(Target);
         ProxyState proxy = Proxy.StateOf(Target);
+        bool isIncomplete = proxy is ProxyState.Ours or ProxyState.Off && Target.IsCoreMissing;
         LoadMode mode = ModeSwitch.Read(Target);
         ServerPhase? phase = Target.Side == Side.Server ? new ServerControl(Target).Phase() : null;
         output.Data["side"] = Target.Side.Id();
         output.Data["build"] = Target.Build;
         output.Data["loader"] = proxy.ToString().ToLowerInvariant();
+        output.Data["coreMissing"] = isIncomplete;
         output.Data["on"] = mode.On;
         output.Data["profile"] = status.Profile;
         string ledgerProblem = Ledger.Read(Target).Problem;
@@ -152,9 +155,10 @@ internal sealed class Commands
             ["id"] = m.Id, ["version"] = m.Version, ["status"] = m.Text, ["detail"] = m.Detail, ["remedy"] = m.Remedy, ["untested"] = m.IsUntested,
         }));
 
-        output.Line($"{Target.Side.Title()}, Build {Target.Build}");
+        output.Line($"{Target.Side.Title()}, Build {Target.BuildText}");
         output.Line(proxy switch
         {
+            _ when isIncomplete => "Modloader: unvollständig, esl/loader/esl_core.dll fehlt. Bitte den Modloader neu installieren.",
             ProxyState.Ours => $"Modloader: installiert, {(mode.On ? "an" : "aus")}",
             ProxyState.Off => "Modloader: installiert, abgeschaltet",
             ProxyState.Foreign => "Modloader: „dinput8.dll“ gehört einem anderen Programm",
@@ -192,7 +196,13 @@ internal sealed class Commands
                 string active = Profiles.Active(Target)?.Id ?? "";
                 List<Profile> profiles = Profiles.List(Target);
                 output.Data["profiles"] = Array(profiles.Select(p => new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["active"] = p.Id == active, ["mods"] = Array(p.EnabledMods.Order()) }));
-                output.Lines(profiles.Select(p => $"{(p.Id == active ? "*" : " ")} {p.Id}: {p.Name} ({(p.EnabledMods.Count == 0 ? "keine Mods" : string.Join(", ", p.EnabledMods.Order()))})"));
+                List<ModCandidate> installed = ModStore.Load(Target);
+                output.Lines(profiles.Select(p =>
+                {
+                    List<string> missing = p.MissingMods(installed);
+                    string mods = string.Join(", ", p.EnabledMods.Order().Select(m => missing.Contains(m) ? $"{m} (nicht installiert)" : m));
+                    return $"{(p.Id == active ? "*" : " ")} {p.Id}: {p.Name} ({(mods.Length == 0 ? "keine Mods" : mods)})";
+                }));
                 if (profiles.Count == 0)
                     output.Line("Noch keine Profile. Sie entstehen bei der ersten Installation.");
                 break;
@@ -202,6 +212,9 @@ internal sealed class Commands
                 Profile profile = Profiles.Require(Target, arguments.Word("die ID des Profils"));
                 arguments.End();
                 ModeSwitch.UseProfile(Target, profile.Id, ChangedBy);
+                List<string> missing = profile.MissingMods(ModStore.Load(Target));
+                if (missing.Count > 0)
+                    output.Line($"Nicht installiert: {string.Join(", ", missing)}.");
                 Done($"Profil „{profile.Name}“ gilt ab dem nächsten Start.");
                 break;
             }
@@ -408,7 +421,8 @@ internal sealed class Commands
                 output.Data["hits"] = Array(report.Hits.Select(h => new JsonObject { ["id"] = h.Id, ["name"] = h.Name, ["file"] = h.File, ["active"] = h.Active }));
                 output.Data["shroudtopiaMods"] = Array(report.ShroudtopiaMods.Order());
                 output.Data["unknown"] = Array(report.UnknownProxies);
-                output.Lines(report.Hits.Select(h => $"{h.Name} ({h.File}){(h.Active ? "" : ", ausgeschaltet")}: {h.Remedy}"));
+                output.Lines(report.Hits.Select(h => ForeignScanner.IsIdleShroudtopia(Target.Root, h) ? $"{h.Name} ({h.File}), lädt keine Mods: {ForeignScanner.IdleShroudtopia}"
+                    : $"{h.Name} ({h.File}){(h.Active ? "" : ", ausgeschaltet")}: {h.Remedy}"));
                 output.Lines(report.UnknownProxies.Select(p => $"{p}: unbekannte Datei, nicht verwaltet"));
                 if (report.ShroudtopiaMods.Count > 0)
                     output.Line($"Shroudtopia lädt: {string.Join(", ", report.ShroudtopiaMods.Order())}");
@@ -570,9 +584,12 @@ internal sealed class Commands
                 bool isConfirmed = arguments.Flag("--confirmed-by-player");
                 string[]? categories = arguments.List("--categories");
                 arguments.End();
+                if (!isConfirmed)
+                    throw new EslException(ExitCode.Usage, "Ein Spieler wird nur freigegeben, wenn er zugestimmt hat. Zum Bestätigen --confirmed-by-player anhängen.");
                 permissions.Enable(key, isConfirmed, categories);
                 string obstacle = permissions.WhyNothingIsCollected();
-                output.Line($"Der Spieler ist freigegeben. {(obstacle.Length > 0 ? obstacle : "Der Server übernimmt das innerhalb von 2 Sekunden.")}");
+                output.Line($"Der Spieler ist freigegeben. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
+                NoteWithoutEffect(categories);
                 break;
             }
             case "disable":
@@ -592,6 +609,10 @@ internal sealed class Commands
                 arguments.End();
                 permissions.Set(key, categories, radii, label);
                 output.Line("Gespeichert.");
+                NoteWithoutEffect(categories);
+                double limit = permissions.Limits().MaxRadius;
+                if (radii.Values.Any(r => r > limit))
+                    output.Line($"Es gilt die Grenze des Servers: {limit:0.0} m.");
                 break;
             }
             case "exclude":
@@ -622,6 +643,12 @@ internal sealed class Commands
                 throw Unknown("players " + action);
         }
 
+        void NoteWithoutEffect(string[]? categories)
+        {
+            if (categories?.Contains(ServerPermissions.WithoutEffect) == true)
+                output.Line($"{ServerPermissions.WithoutEffect} wertet der Server in dieser Version nicht aus.");
+        }
+
         // "enemy_corpses=6" sets a value, "enemy_corpses=" removes it.
         static double? RadiusOf(string text)
         {
@@ -632,13 +659,16 @@ internal sealed class Commands
         }
     }
 
+    private static string CategoryList(IEnumerable<string> categories) =>
+        string.Join(", ", categories.Select(c => c == ServerPermissions.WithoutEffect ? c + " (ohne Wirkung)" : c));
+
     private void ListLimits(ServerLimits limits)
     {
         output.Data["limits"] = new JsonObject
         {
             ["enabled"] = limits.Enabled, ["observeOnly"] = limits.ObserveOnly, ["categories"] = Array(limits.Categories), ["maxRadius"] = limits.MaxRadius,
         };
-        output.Line($"Server-Teil: {(limits.Enabled ? "an" : "aus")}{(limits.ObserveOnly ? ", nur beobachten" : "")}. Erlaubt: {string.Join(", ", limits.Categories)}, höchstens {limits.MaxRadius:0.0} m.");
+        output.Line($"Server-Teil: {(limits.Enabled ? "an" : "aus")}{(limits.ObserveOnly ? ", nur beobachten" : "")}. Erlaubt: {CategoryList(limits.Categories)}, höchstens {limits.MaxRadius:0.0} m.");
     }
 
     private void ListPlayers(ServerPermissions permissions)
@@ -652,7 +682,9 @@ internal sealed class Commands
             ["radius"] = new JsonObject(p.Radii.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
         }));
         output.Data["seen"] = Array(seen.Select(s => new JsonObject { ["key"] = s.Key, ["slot"] = s.Slot, ["last"] = s.Last, ["online"] = s.Online, ["mayOpenInventories"] = s.MayOpenInventories }));
-        output.Lines(players.Select(p => $"{p.Key} {p.Label}: {(p.IsActive ? "freigegeben für " + string.Join(", ", p.Categories) : "aus")}"));
+        output.Lines(players.Select(p => $"{p.Key} {p.Label}: {(p.IsActive ? "freigegeben für " + CategoryList(p.Categories) : "aus")}"
+            + (p.Radii.Count > 0 ? $"; Radius {string.Join(", ", p.Radii.Select(r => $"{r.Key}={r.Value:0.##} m"))}" : "")
+            + (p.Exclude.Count > 0 ? $"; ausgenommene Gegenstände: {p.Exclude.Count}" : "")));
         output.Lines(seen.Where(s => players.All(p => p.Key != s.Key)).Select(s => $"{s.Key} gesehen am {s.Last}, Platz {s.Slot}{(s.Online ? ", online" : "")}: nicht freigegeben"));
         output.Lines(seen.Where(s => !s.MayOpenInventories).Select(s => $"{s.Key}: Die Rechte seiner Gruppe reichen nicht für Gegner, Truhen und Pflanzen."));
     }

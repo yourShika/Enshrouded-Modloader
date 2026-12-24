@@ -27,6 +27,23 @@ public class EslException : Exception
     public ExitCode Code { get; }
 }
 
+/// <summary>German texts for the common errors of Windows with files. .NET has only English ones.</summary>
+public static class FileErrors
+{
+    public static string TextOf(Exception e)
+    {
+        // The path stands in quotes in the English text.
+        int first = e.Message.IndexOf('\''), last = e.Message.LastIndexOf('\'');
+        string path = last > first ? $"„{e.Message[(first + 1)..last]}“" : "";
+        return e switch
+        {
+            UnauthorizedAccessException => path.Length > 0 ? $"Kein Zugriff auf {path}." : "Kein Zugriff.",
+            DirectoryNotFoundException or FileNotFoundException => path.Length > 0 ? $"{path} wurde nicht gefunden." : "Ordner oder Datei nicht gefunden.",
+            _ => e.Message,
+        };
+    }
+}
+
 /// <summary>The zip is not the one that the user saw in the preview.</summary>
 public sealed class PackageChangedException : EslException
 {

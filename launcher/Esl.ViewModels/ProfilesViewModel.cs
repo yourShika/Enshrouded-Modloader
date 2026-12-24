@@ -137,7 +137,9 @@ public sealed class ProfileRow : ObservableObject
     {
         Name = profile.Name;
         IsActive = isActive;
-        ModsText = profile.EnabledMods.Count == 0 ? "Keine Mods" : string.Join(", ", profile.EnabledMods.Select(state.NameOf).Order());
+        List<string> missing = profile.MissingMods(state.Mods);
+        ModsText = profile.EnabledMods.Count == 0 ? "Keine Mods"
+            : string.Join(", ", profile.EnabledMods.Select(m => state.NameOf(m) + (missing.Contains(m) ? " (nicht installiert)" : "")).Order());
         Raise("");
     }
 

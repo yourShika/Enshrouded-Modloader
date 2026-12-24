@@ -52,7 +52,10 @@ public sealed class ModsViewModel : PageViewModel
             found.Add(new Notice("Der Modloader fehlt. Ohne ihn startet keine dieser Mods.", Tone.Problem, "Zu den Paketen", OpenPackagesCommand));
         if (state.Proxy == ProxyState.Foreign)
             found.Add(new Notice("Im Spielordner liegt eine „dinput8.dll“ von einem anderen Programm. Der Modloader kann deshalb nicht starten.", Tone.Problem, "Andere Loader ansehen", ShowOthers()));
-        if (state.Proxy is ProxyState.Ours or ProxyState.Off && !state.Mode.On && state.Mods.Count > 0)
+        bool isIncomplete = state.Proxy is ProxyState.Ours or ProxyState.Off && state.IsCoreMissing;
+        if (isIncomplete && state.Mods.Count > 0)
+            found.Add(new Notice("Der Modloader ist unvollständig, „esl/loader/esl_core.dll“ fehlt. So startet keine dieser Mods. Bitte den Modloader neu installieren.", Tone.Problem, "Zu den Paketen", OpenPackagesCommand));
+        if (state.Proxy is ProxyState.Ours or ProxyState.Off && !isIncomplete && !state.Mode.On && state.Mods.Count > 0)
             found.Add(new Notice($"Eigene Mods sind aus. „{(state.Install.Side == Side.Server ? "Server starten" : "Mit Profil starten")}“ oder ein anderes Profil schaltet sie wieder ein.", Tone.Neutral));
         if (state.Status.Running && state.Status.Mode is "safe" or "fallback")
             found.Add(new Notice($"Abgesicherter Start. {state.Status.FallbackReason}", Tone.Attention));

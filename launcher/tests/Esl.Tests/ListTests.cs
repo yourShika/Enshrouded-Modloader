@@ -38,6 +38,42 @@ public static class ExclusionTests
             Check.Equal(2, Output.Esl(test, "exclusions", "add", bad).Code, bad);
     }
 
+    /// <summary>Imported entries are there at once, also before the profile has settings of its own.</summary>
+    [Test(6)]
+    public static void ImportedListIsShownBeforeTheFirstChange()
+    {
+        const string template = "esl/config/_vorlage/loot_mod/loot_exclusions.json";
+        TestInstall test = new TestInstall().WithLoader();
+        test.Write("mods/loot_mod/loot_exclusions.json", """{"schema": 1, "revision": 3, "items": [{"id": "0x00000001"}, {"id": "0x00000002"}]}""");
+        test.Add(Packages.Mod("loot_mod", "2.0.0", m => m["imports"] = new JsonArray(new JsonObject
+        {
+            ["kind"] = "file", ["from"] = "mods/loot_mod/loot_exclusions.json", ["to"] = "config/loot_exclusions.json",
+        })));
+        string imported = test.Read(template);
+        Check.Equal(2, Output.Esl(test, "exclusions", "list").Json.Object("data")!.Objects("items").Count());
+        Check.Equal(2, new Exclusions(test.Install, "nur-loot").Read().Items.Count);
+        Check.That(!Directory.Exists(test.PathOf("esl/config/beide")), "reading creates nothing");
+        Check.Equal(3, Output.Esl(test, "exclusions", "add", "0x00000003").Json.Object("data")!.Objects("items").Count());
+        new Exclusions(test.Install, "nur-loot").Reset();
+        Check.Equal(0, new Exclusions(test.Install, "nur-loot").Read().Items.Count);
+        Check.Equal(imported, test.Read(template));
+        Check.Equal(2, new Exclusions(test.Install, "vanilla").Read().Items.Count, "per profile");
+    }
+
+    /// <summary>The server part has a list per player and never reads this one.</summary>
+    [Test(6)]
+    public static void OnlyForTheClient()
+    {
+        TestInstall server = new TestInstall(Side.Server, "27410843").WithLoader();
+        string before = server.Snapshot();
+        foreach (string[] args in new[] { new[] { "list" }, new[] { "add", "0xacb994b8" }, new[] { "remove", "0xacb994b8" }, new[] { "reset" } })
+        {
+            (int code, JsonObject json) = Output.Esl(server, args.Prepend("exclusions").ToArray());
+            Check.That(code == 2 && json.Text("error").Contains("esl players exclude"), json.Text("error"));
+        }
+        Check.Equal(before, server.Snapshot());
+    }
+
     [Test(6)]
     public static void DamagedListUsesTheCopyOrPauses()
     {
@@ -144,7 +180,8 @@ public static class PermissionTests
     public static void EditableWithTheCli()
     {
         TestInstall test = Server();
-        Check.Equal(2, Output.Esl(test, "players", "enable", Key).Code, "without the confirmation");
+        (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key);
+        Check.That(code == 2 && json.Text("error").Contains("--confirmed-by-player"), "without the confirmation: " + json.Text("error"));
         Check.That(!File.Exists(test.PathOf(FilePath)));
         Check.Equal(0, Output.Esl(test, "players", "enable", Key, "--confirmed-by-player", "--categories", "ground_pickables,enemy_corpses").Code);
         JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
@@ -215,6 +252,23 @@ public static class PermissionTests
         Check.That(json.Texts("messages").Single().Contains("„Nur beobachten“ ist an"), json.Texts("messages").Single());
     }
 
+    /// <summary>What is saved, but has no effect or less, is said at once and in the list.</summary>
+    [Test(6)]
+    public static void SaysWhatTheServerDoesNotApply()
+    {
+        TestInstall test = Server();
+        const string ignored = "mined_drops wertet der Server in dieser Version nicht aus.";
+        Check.That(Say("enable", Key, "--confirmed-by-player", "--categories", "mined_drops").Contains(ignored));
+        Check.Equal("Gespeichert.", string.Join("|", Say("set", Key, "--radius", "enemy_corpses=8")));
+        Check.Equal("Gespeichert.|" + ignored + "|Es gilt die Grenze des Servers: 8.0 m.",
+            string.Join("|", Say("set", Key, "--categories", "mined_drops,enemy_corpses", "--radius", "enemy_corpses=10.5", "--label", "Beispiel")));
+        Say("exclude", Key, "add", "0xacb994b8");
+        Check.Equal($"{Key} Beispiel: freigegeben für mined_drops (ohne Wirkung), enemy_corpses; Radius enemy_corpses=10.5 m; ausgenommene Gegenstände: 1", Say("list")[1]);
+        Check.That(Say("limits", "--categories", "mined_drops").Single().Contains("mined_drops (ohne Wirkung)"));
+
+        List<string> Say(params string[] args) => Output.Esl(test, args.Prepend("players").ToArray()).Json.Texts("messages");
+    }
+
     /// <summary>The page must not replace the permissions of a damaged file with an empty list.</summary>
     [Test(6)]
     public static void SingleSettingLeavesADamagedFileAlone()
@@ -225,7 +279,15 @@ public static class PermissionTests
             test.Write(FilePath, text);
             Check.Fails(ExitCode.InternalError, () => Core.Settings.Set(test.Install, "dedicated-server", "loot_mod_server", "observe_only", "an"));
             Check.Equal(text, test.Read(FilePath));
+            foreach (string[] args in new[] { new[] { "list" }, new[] { "disable", Key } })
+            {
+                (int code, JsonObject json) = Output.Esl(test, args.Prepend("players").ToArray());
+                Check.That(code == 1 && json.Text("error").EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), json.Text("error"));
+            }
         }
+        // The way out that the message names.
+        File.Delete(test.PathOf(FilePath));
+        Check.Equal(0, Output.Esl(test, "players", "list").Code);
     }
 
     [Test(6)]

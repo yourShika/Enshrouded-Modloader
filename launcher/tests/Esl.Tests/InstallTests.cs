@@ -163,7 +163,8 @@ public static class InstallTests
         TestInstall test = new();
         test.Write("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "kiln", true, "Kiln"));
         string before = test.Snapshot();
-        Check.Fails(ExitCode.ForeignFileInTheWay, () => test.Add(Packages.Loader()));
+        EslException e = Check.Fails(ExitCode.ForeignFileInTheWay, () => test.Add(Packages.Loader()));
+        Check.That(e.Message.Contains("„dinput8-chain.ini“ unter „[Chain]“"), "a name without the section has no effect");
         Check.Equal(before, test.Snapshot());
 
         test = new TestInstall().WithLoader();
@@ -352,7 +353,10 @@ public static class InstallTests
         test.Write("plugins/AutolootCoop.dll", "x");
         report = Installer.PreviewInstall(test.Install, Packages.Zip(Packages.FromExample("esl.mod.json")));
         Check.That(report.Warnings.Any(w => w.Contains("AutolootCoop")), string.Join("|", report.Warnings));
-        Check.Fails(ExitCode.DependencyOrConflict, () => Installer.PreviewInstall(new TestInstall(Side.Server).Install, Packages.Zip(Packages.FromExample("esl.mod.json"))));
+        EslException e = Check.Fails(ExitCode.DependencyOrConflict, () => Installer.PreviewInstall(new TestInstall(Side.Server).Install, Packages.Zip(Packages.FromExample("esl.mod.json"))));
+        Check.That(e.Message.Contains("„Loot-Magnet-Server“"), "names the package for the server");
+        e = Check.Fails(ExitCode.DependencyOrConflict, () => Installer.PreviewInstall(new TestInstall(Side.Server).Install, Packages.Zip(Packages.FromExample("esl.mod.minimap.json"))));
+        Check.That(!e.Message.Contains("Loot-Magnet"), e.Message);
     }
 
     [Test(2)]

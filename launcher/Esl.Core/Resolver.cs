@@ -138,7 +138,7 @@ public static class Resolver
         if (input.LoaderVersion is ModVersion loader && !mod.LoaderRange.Contains(loader))
             return new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt den Modloader in Version {mod.LoaderRange}, installiert ist {loader}.");
         if (mod.BlocksUntestedBuilds && !mod.TestedBuilds.Contains(input.Build))
-            return new ModDecision(mod.Id, ModState.MissingDep, $"Die Mod ist für diese Spielversion ({input.Build}) nicht freigegeben.");
+            return new ModDecision(mod.Id, ModState.MissingDep, $"Die Mod ist für diese Spielversion ({Installation.BuildTextOf(input.Build)}) nicht freigegeben.");
         ModReference? missing = mod.Requires.FirstOrDefault(r => !remaining.Any(o => r.Matches(o.Id, o.Version)));
         return missing == null ? null
             : new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt „{missing.Id}“{(missing.Range == null ? "" : $" in Version {missing.Range}")}. Diese Mod fehlt oder startet nicht.");

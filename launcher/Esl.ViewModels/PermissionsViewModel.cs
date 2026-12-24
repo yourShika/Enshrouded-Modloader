@@ -77,7 +77,7 @@ public sealed class PermissionsViewModel : PageViewModel
         ServerPermissions permissions = new(state.Install, profile.Id);
         List<string> problems = permissions.Validate();
         if (problems.Count > 0)
-            return () => Reject($"Die Freigaben sind nicht lesbar, deshalb sammelt der Server für niemanden. {string.Join(" ", problems)}");
+            return () => Reject($"Die Freigaben sind nicht lesbar. {string.Join(" ", problems)} {ServerPermissions.DamagedHelp}");
         ServerLimits limits = permissions.Limits();
         List<PlayerPermission> allowed = permissions.Players();
         List<SeenPlayer> seen = permissions.Seen();
@@ -94,7 +94,7 @@ public sealed class PermissionsViewModel : PageViewModel
             IsObserveOnly = limits.ObserveOnly;
             maxRadius = Texts.Number(limits.MaxRadius);
             foreach (CategoryRow category in Categories)
-                category.Update(limits.Categories.Contains(category.Id), "", category.Id == "mined_drops" ? "In dieser Version ohne Wirkung." : "");
+                category.Update(limits.Categories.Contains(category.Id), "", category.Id == ServerPermissions.WithoutEffect ? "In dieser Version ohne Wirkung." : "");
             Raise(nameof(IsEnabled), nameof(IsObserveOnly), nameof(MaxRadius));
             Players.Sync(players, (row, p) => row.Key == p.Key, p => new PlayerRow(this, p.Key), (row, p) => row.Update(p.Permission, p.Seen, limits, catalog));
             selected = Players.FirstOrDefault(p => p.Key == selectedKey) ?? Players.FirstOrDefault();
@@ -278,9 +278,10 @@ public sealed class PlayerRow : ObservableObject
         foreach (CategoryRow category in Categories)
         {
             bool isAllowed = limits.Categories.Contains(category.Id);
-            category.Update(permission?.Categories.Contains(category.Id) ?? false,
-                permission != null && permission.Radii.TryGetValue(category.Id, out double radius) ? Texts.Number(radius) : "",
-                !isAllowed ? "Auf dem Server ausgeschaltet." : category.Id == "mined_drops" ? "In dieser Version ohne Wirkung." : "");
+            double? radius = permission != null && permission.Radii.TryGetValue(category.Id, out double own) ? own : null;
+            category.Update(permission?.Categories.Contains(category.Id) ?? false, radius != null ? Texts.Number(radius.Value) : "",
+                !isAllowed ? "Auf dem Server ausgeschaltet." : category.Id == ServerPermissions.WithoutEffect ? "In dieser Version ohne Wirkung."
+                : radius > limits.MaxRadius ? $"Es gilt die Grenze des Servers: {Texts.Number(limits.MaxRadius)} m." : "");
         }
         Exclusions.Sync((permission?.Exclude ?? Array.Empty<string>()).Select(i => (Id: i, Name: ItemRow.NameOf(catalog, i))).ToList(),
             (row, item) => row.Id == item.Id && row.Name == item.Name,
@@ -297,7 +298,7 @@ public sealed class PlayerRow : ObservableObject
             p.Enable(Key, agreed, null);
             string obstacle = p.WhyNothingIsCollected();
             return obstacle.Length > 0 ? ($"{Name} ist freigegeben. {obstacle}", Tone.Attention)
-                : ($"Der Server sammelt jetzt für {Name}. Er übernimmt das innerhalb von 2 Sekunden.", Tone.Good);
+                : ($"{Name} ist freigegeben. {ServerPermissions.AppliesWhen}", Tone.Good);
         });
         HasAgreed = false;
     }

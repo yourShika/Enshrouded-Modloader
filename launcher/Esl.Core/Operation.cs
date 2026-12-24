@@ -163,7 +163,7 @@ internal sealed class Journal
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or EslException)
         {
             Recover(install);
-            throw new EslException(ExitCode.RolledBack, $"Nichts wurde geändert, alle Schritte wurden zurückgenommen. Grund: {e.Message}", e);
+            throw new EslException(ExitCode.RolledBack, $"Nichts wurde geändert, alle Schritte wurden zurückgenommen. Grund: {FileErrors.TextOf(e)}", e);
         }
     }
 

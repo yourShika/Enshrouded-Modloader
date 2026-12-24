@@ -122,9 +122,10 @@ public static class Installer
     private static Plan PlanMod(Installation install, Manifest manifest, Package package)
     {
         if (!manifest.Sides.Contains(install.Side))
-            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ gehört nicht auf den {install.Side.Title()}.");
+            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ gehört nicht auf den {install.Side.Title()}."
+                + (install.Side == Side.Server && manifest.Id == "loot_mod" ? " Für den Server gibt es die Zip mit „Loot-Magnet-Server“ im Namen." : ""));
         if (manifest.BlocksUntestedBuilds && !manifest.TestedBuilds.Contains(install.Build))
-            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ ist für diese Spielversion ({install.Build}) nicht freigegeben.");
+            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ ist für diese Spielversion ({install.BuildText}) nicht freigegeben.");
         Manifest? previous = ModStore.Find(install, manifest.Id);
         Plan plan = new()
         {
@@ -140,6 +141,7 @@ public static class Installer
         AddFolder(install, plan, $"esl/mods/{manifest.Id}", "new", content, f => IsUserFile(f, manifest) || (previous != null && IsUserFile(f, previous)));
         plan.LedgerFiles.AddRange(content.Where(f => !manifest.IsUserFile(f.Key)).Select(f => ($"esl/mods/{manifest.Id}/{f.Key}", f.Value)));
         plan.Report.Notes.AddRange(package.Notes);
+        NoteIfInstalled(plan.Report);
         if (manifest.CounterpartRequired)
             plan.Report.Warnings.Add($"Diese Mod wird auch auf der Gegenseite gebraucht. {manifest.CounterpartNote}");
         AddWarnings(install, manifest, plan.Report.Warnings);
@@ -152,7 +154,7 @@ public static class Installer
     private static void AddWarnings(Installation install, Manifest manifest, List<string> warnings)
     {
         if (!manifest.TestedBuilds.Contains(install.Build))
-            warnings.Add($"Mit dieser Spielversion ({(install.Build == Installation.UnknownBuild ? "unbekannt" : install.Build)}) nicht geprüft.");
+            warnings.Add($"Mit dieser Spielversion ({install.BuildText}) nicht geprüft.");
         string? loader = Ledger.Read(install).VersionOf(Installation.LoaderOwner);
         if (loader == null)
             warnings.Add("Der Modloader selbst ist hier noch nicht installiert.");
@@ -169,7 +171,7 @@ public static class Installer
     {
         ProxyState state = Proxy.StateOf(install);
         if (state == ProxyState.Foreign)
-            throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt schon eine „dinput8.dll“ von einem anderen Programm. Sie wird nicht überschrieben. Wenn du sie weiter brauchst, benenne sie um und trage den neuen Namen in „dinput8-chain.ini“ ein.");
+            throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt schon eine „dinput8.dll“ von einem anderen Programm. Sie wird nicht überschrieben. Wenn du sie weiter brauchst, benenne sie um und trage den neuen Namen in „dinput8-chain.ini“ unter „[Chain]“ ein.");
         Plan plan = new() { Report = NewReport(install, "install", Installation.LoaderOwner, Proxy.ProductName, "") };
         Dictionary<string, string> folder = package.Content.Where(f => f.Key.StartsWith(LoaderFolder + "/", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(f => f.Key[(LoaderFolder.Length + 1)..], f => f.Value, StringComparer.OrdinalIgnoreCase);
@@ -177,11 +179,20 @@ public static class Installer
         // Switched off stays switched off.
         string target = state == ProxyState.Off ? Installation.ProxyOffName : Installation.ProxyName;
         plan.Parts.Add(new Part(target, "new/" + Installation.ProxyName, new List<string>()));
-        plan.Report.Changes.Add(new PlannedChange(target, state == ProxyState.Missing ? "neu" : "ersetzt"));
+        string proxyHash = package.Content[Installation.ProxyName];
+        plan.Report.Changes.Add(new PlannedChange(target, state == ProxyState.Missing ? "neu"
+            : Files.Sha256(Path.Combine(install.Root, target)) == proxyHash ? "unverändert" : "ersetzt"));
         plan.LedgerFiles.AddRange(folder.Select(f => ($"{LoaderFolder}/{f.Key}", f.Value)));
-        plan.LedgerFiles.Add((Installation.ProxyName, package.Content[Installation.ProxyName]));
+        plan.LedgerFiles.Add((Installation.ProxyName, proxyHash));
         plan.Report.Notes.AddRange(package.Notes);
+        NoteIfInstalled(plan.Report);
         return plan;
+    }
+
+    private static void NoteIfInstalled(OperationReport report)
+    {
+        if (report.Changes.All(c => c.Action is "unverändert" or "bleibt"))
+            report.Notes.Add("Diese Version ist schon installiert. Alle Dateien stimmen.");
     }
 
     private static Plan PlanUninstall(Installation install, string mod)

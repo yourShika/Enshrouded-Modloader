@@ -89,11 +89,11 @@ ausschalten“ unter „Andere Loader“ oder `esl foreign shroudtopia-off` stel
 
 | Anzeige | Bedeutung |
 |---|---|
-| aus | im Profil ausgeschaltet oder Modloader aus |
+| aus | im Profil ausgeschaltet, oder der Modloader ist aus, fehlt oder ist unvollständig |
 | aktiviert | startet beim nächsten Mal mit; läuft noch nicht nachweislich |
 | tatsächlich geladen | der Modloader im laufenden Spiel meldet die Mod als aktiv |
 | tatsächlich geladen, eingeschränkt | aktiv, aber ein Teil fehlt; der Grund steht dabei |
-| wartet auf Neustart | nach dem Start geändert |
+| wartet auf Neustart | es läuft etwas anderes als jetzt gewählt: anderes Profil, andere Mods oder eine aufgehobene Sperre |
 | auf diesem Server inaktiv | die Mod läuft, kann hier aber nichts tun |
 | Konflikt | eine andere Mod oder ein anderer Loader erledigt dasselbe |
 | Fehler | Grund und Abhilfe stehen dabei |
@@ -122,7 +122,9 @@ eigene Aktion, dabei kann der letzte Spielstand fehlen.
 
 Der Server-Teil sammelt nur für Spieler, die du freigibst und die zugestimmt haben. Ohne Freigabe
 passiert nichts. Die erste Freigabe schaltet den Server-Teil mit ein. Ist er später ausgeschaltet oder
-steht auf „Nur beobachten“, sagt es die Meldung nach der Freigabe. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
+steht auf „Nur beobachten“, sagt es die Meldung nach der Freigabe. Ein laufender Server übernimmt Änderungen
+innerhalb von 2 Sekunden, sonst gelten sie ab dem nächsten Start mit dem Profil. Ist die Datei beschädigt, nutzt
+er die letzten gültigen Freigaben. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
 „Spielerschlüssel“ sind persönliche Daten: Sie stehen nur auf dem Server und nie im Diagnosebericht.
 
 ## Diagnosebericht

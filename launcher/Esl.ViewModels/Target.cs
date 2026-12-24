@@ -7,6 +7,8 @@ namespace Esl.ViewModels;
 internal sealed record TargetState(Installation Install, ProxyState Proxy, LoadMode Mode, IReadOnlyList<Profile> Profiles, Profile? Active,
     bool IsRunning, ServerPhase Phase, InstallStatus Status, ForeignReport Foreign, IReadOnlyList<ModCandidate> Mods, CutOffOperation CutOff, string LedgerProblem)
 {
+    public bool IsCoreMissing { get; } = Install.IsCoreMissing;
+
     public Profile RequireProfile() => Active ?? throw new EslException(ExitCode.Usage, "Es gibt noch kein Profil. Installiere zuerst den Modloader.");
 
     public string NameOf(string mod) => mod == Installation.LoaderOwner ? Core.Proxy.ProductName : Mods.FirstOrDefault(m => m.Id == mod)?.Manifest?.Name ?? mod;

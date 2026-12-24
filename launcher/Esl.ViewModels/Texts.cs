@@ -34,8 +34,6 @@ internal static class Texts
         DateTime.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTime time)
             ? time.ToString("dd.MM.yyyy, HH:mm", CultureInfo.InvariantCulture) + " Uhr" : utc;
 
-    public static string Build(string build) => build == Installation.UnknownBuild ? "unbekannt" : build;
-
     public static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
 
     public static double? ParseNumber(string text) =>

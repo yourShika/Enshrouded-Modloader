@@ -44,9 +44,6 @@ public static class ModeSwitch
         return document with { Root = root };
     }
 
-    /// <summary>Time of the last change, for "wartet auf Neustart".</summary>
-    public static string ChangedAt(Installation install) => ReadFile(install).Root?.Text("changedAt") ?? "";
-
     /// <summary>Next start with this profile. Puts our dinput8.dll back in place if it was switched off.</summary>
     public static void UseProfile(Installation install, string profile, string changedBy)
     {

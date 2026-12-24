@@ -200,6 +200,116 @@ public static class CliTests
         Check.Equal(4, Output.Esl(test, "verify").Code);
         test.Write("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "other", true, "Other"));
         Check.Equal(6, Output.Esl(test, "verify").Code);
+
+        // Copied by hand: nothing is recorded, but dinput8.dll alone does nothing.
+        test = new TestInstall();
+        test.Write("dinput8.dll", Packages.Loader().First(f => f.Name == "dinput8.dll").Data);
+        (int code, JsonObject json) = Output.Esl(test, "verify");
+        Check.Equal(4, code);
+        Check.Equal("esl/loader/esl_core.dll: fehlt", json.Texts("messages").Single());
+        test.WithLoader();
+        Check.Equal(0, Output.Esl(test, "verify").Code);
+        File.Delete(test.PathOf("esl/loader/esl_core.dll"));
+        Check.Equal(1, Verifier.Run(test.Install).Count, "said once");
+    }
+
+    [Test(8)]
+    public static void WhatIsNoPackageGetsItsOwnText()
+    {
+        TestInstall test = new();
+        string zip = Packages.Zip(Packages.Loader()), folder = Path.GetDirectoryName(zip)!;
+        (int code, JsonObject json) = Output.Esl(test, "install", folder);
+        Check.That(code == 2 && json.Text("error") == "Das ist ein Ordner. Bitte die Zip-Datei selbst angeben, nicht entpackt.", json.Text("error"));
+        string file = Path.Combine(folder, "loot_mod.dll");
+        File.WriteAllText(file, "MZ");
+        (code, json) = Output.Esl(test, "install", file);
+        Check.That(code == 4 && json.Text("error") == "Paket abgelehnt: Das ist keine Zip-Datei. Bitte die Zip-Datei selbst angeben, nicht entpackt.", json.Text("error"));
+        foreach (int length in new[] { 0, 300 })
+        {
+            File.WriteAllBytes(file, File.ReadAllBytes(zip)[..length]);
+            (code, json) = Output.Esl(test, "install", file);
+            Check.That(code == 4 && json.Text("error").Contains("beschädigt oder unvollständig"), json.Text("error"));
+        }
+    }
+
+    [Test(8)]
+    public static void SameVersionAgainSaysSo()
+    {
+        const string text = "Diese Version ist schon installiert. Alle Dateien stimmen.";
+        TestInstall test = new();
+        string loader = Packages.Zip(Packages.Loader()), mod = Packages.Zip(Packages.Mod("a_mod", "1.0.0"));
+        foreach (string zip in new[] { loader, mod })
+        {
+            Check.That(!Says("install", zip), "first time");
+            Check.That(Says("install", zip, "--dry-run") && Says("install", zip));
+        }
+        ModeSwitch.SwitchOff(test.Install, "cli");
+        Check.That(Says("install", loader, "--dry-run"), "also if it is switched off");
+        test.Write("esl/mods/a_mod/a_mod.dll", "x");
+        Check.That(!Says("install", mod, "--dry-run"), "a changed file is replaced");
+
+        bool Says(params string[] args) => Output.Esl(test, args).Json.Texts("messages").Contains(text);
+    }
+
+    [Test(8)]
+    public static void ProfilesNameMissingMods()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.FromExample("esl.mod.json"));
+        List<string> list = Output.Esl(test, "profile", "list").Json.Texts("messages");
+        Check.That(list.Contains("  nur-minimap: Nur Minimap (minimap_mod (nicht installiert))") && list.Contains("  nur-loot: Nur Loot (loot_mod)"), string.Join("|", list));
+        (int code, JsonObject json) = Output.Esl(test, "profile", "use", "nur-minimap");
+        Check.That(code == 0 && json.Texts("messages")[0] == "Nicht installiert: minimap_mod.", string.Join("|", json.Texts("messages")));
+        Check.Equal(1, Output.Esl(test, "profile", "use", "nur-loot").Json.Texts("messages").Count);
+    }
+
+    [Test(8)]
+    public static void SwitchedOffShroudtopiaLoadsNothing()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Write("shroudtopia.dll", "x");
+        test.Write("winmm.dll", "shroudtopia.dll");
+        test.Write("shroudtopia.json", """{"active": true}""");
+        Check.That(Line().Contains("ist aktiv"), Line());
+        Check.Equal(0, Output.Esl(test, "foreign", "shroudtopia-off", "--allow-foreign-edit").Code);
+        Check.Equal("Shroudtopia (winmm.dll), lädt keine Mods: Shroudtopia startet mit dem Spiel, lädt aber keine Mods.", Line());
+        Check.That(ForeignScanner.Scan(test.Install).StillActive().Contains("Shroudtopia"), "its DLLs still run");
+        string zip = Path.Combine(TestFolder.New("diag"), "bericht.zip");
+        Diagnosis.Export(test.Install, zip, null);
+        using ZipArchive report = ZipFile.OpenRead(zip);
+        using StreamReader reader = new(report.GetEntry("uebersicht.txt")!.Open());
+        string text = reader.ReadToEnd();
+        Check.That(text.Contains("Fremd: Shroudtopia (winmm.dll), lädt keine Mods"), text);
+
+        string Line() => Output.Esl(test, "foreign", "list").Json.Texts("messages")[0];
+    }
+
+    [Test(8)]
+    public static void NoEnglishInCommonMessages()
+    {
+        TestInstall test = new(build: "x");
+        (_, JsonObject json) = Output.Esl(test, "status");
+        Check.That(json.Texts("messages")[0] == "Spielclient, Build unbekannt" && json.Object("data")!.Text("build") == "unknown", json.Texts("messages")[0]);
+
+        string folder = TestFolder.New("errors"), gone = Path.Combine(folder, "it's gone", "x.txt");
+        Check.Equal($"Kein Zugriff auf „{folder}“.", TextOf(folder));
+        Check.Equal($"„{gone}“ wurde nicht gefunden.", TextOf(gone));
+        Check.Equal($"„{Path.Combine(folder, "x.txt")}“ wurde nicht gefunden.", TextOf(Path.Combine(folder, "x.txt")));
+        Check.Equal("Kein Zugriff.", FileErrors.TextOf(new UnauthorizedAccessException("no")));
+        Check.Equal("other", FileErrors.TextOf(new IOException("other")));
+
+        static string TextOf(string path)
+        {
+            try
+            {
+                File.ReadAllBytes(path);
+                return "";
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return FileErrors.TextOf(e);
+            }
+        }
     }
 
     [Test(8)]

@@ -83,7 +83,7 @@ public static class Documents
             {
                 // Another program is replacing the file right now. That must not look like damage.
                 if (attempt == 20)
-                    throw new EslException(ExitCode.InternalError, $"„{Path.GetFileName(path)}“ kann nicht gelesen werden: {e.Message}", e);
+                    throw new EslException(ExitCode.InternalError, $"„{Path.GetFileName(path)}“ kann nicht gelesen werden: {FileErrors.TextOf(e)}", e);
                 Thread.Sleep(10);
             }
         }

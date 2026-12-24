@@ -9,15 +9,13 @@ public static class StatusTests
     private const long Started = 134113567890123456;
     private static readonly ProcessIdentity Process = new(4242, Started, "enshrouded.exe");
 
-    /// <summary>An installation whose profile was chosen before the prepared process was started.</summary>
+    /// <summary>An installation whose prepared process was started with the chosen profile.</summary>
     private static TestInstall Prepared(string state, int status, Action<JsonObject>? change = null)
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Add(Packages.FromExample("esl.mod.json"));
         DateTime before = DateTime.FromFileTimeUtc(Started).AddMinutes(-5);
         test.Write("esl/state/mode.json", $$"""{"schema":1,"mode":"profile","profile":"nur-loot","changedAt":"{{before:yyyy-MM-ddTHH:mm:ssZ}}"}""");
-        foreach (string file in Directory.GetFiles(test.PathOf("esl/profiles")))
-            File.SetLastWriteTimeUtc(file, before);
         JsonObject root = new()
         {
             ["schema"] = 1, ["pid"] = Process.Pid, ["processCreated"] = Process.CreatedText, ["exe"] = "enshrouded.exe", ["exeSize"] = 1,
@@ -68,8 +66,53 @@ public static class StatusTests
         ModeSwitch.UseProfile(test.Install, "beide", "cli");
         Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
         test = Prepared("active", 7);
-        ModeSwitch.UseProfile(test.Install, "nur-loot", "cli");
+        ModeSwitch.SwitchOff(test.Install, "cli");
         Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
+        test = Prepared("quarantined", 0);
+        ModeSwitch.ReleaseQuarantine(test.Install, "loot_mod", "cli");
+        Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
+    }
+
+    /// <summary>What runs is what is chosen again, so the message of the mod is shown and no restart is asked for.</summary>
+    [Test(5)]
+    public static void ChangeThatWasTakenBack()
+    {
+        TestInstall test = Prepared("active", 4);
+        ModeSwitch.UseProfile(test.Install, "nur-loot", "cli");
+        Check.Equal("Text der Mod.", Expect(ModStatusKind.Loaded, "tatsächlich geladen, eingeschränkt", test).Detail);
+        ModeSwitch.UseProfile(test.Install, "beide", "cli");
+        ModeSwitch.UseProfile(test.Install, "nur-loot", "cli");
+        Expect(ModStatusKind.Loaded, "tatsächlich geladen, eingeschränkt", test);
+        Profiles.SetEnabled(test.Install, "nur-loot", "loot_mod", false);
+        Profiles.SetEnabled(test.Install, "nur-loot", "loot_mod", true);
+        Profiles.Rename(test.Install, "nur-loot", "Anders");
+        Expect(ModStatusKind.Loaded, "tatsächlich geladen, eingeschränkt", test);
+
+        // A second folder with the same mod: the core names the folder, the profile the id.
+        test = Prepared("duplicate_id", 0, s => s["mods"]![0]!["id"] = "copy");
+        Directory.Move(test.PathOf("esl/mods/loot_mod"), test.PathOf("esl/mods/copy"));
+        Expect(ModStatusKind.Error, "Fehler", test);
+    }
+
+    /// <summary>Without a whole loader nothing starts, whatever the profile says.</summary>
+    [Test(5)]
+    public static void NothingIsPlannedWithoutTheLoader()
+    {
+        TestInstall test = Prepared("active", 1);
+        File.Delete(test.PathOf("esl/loader/esl_core.dll"));
+        Check.That(Of(test, null) is { Text: "aus", Detail: "Der Modloader ist unvollständig." });
+        (int code, JsonObject json) = Output.Esl(test, "status");
+        Check.That(code == 0 && json.Object("data")!.Flag("coreMissing"));
+        Check.That(json.Texts("messages").Contains("Modloader: unvollständig, esl/loader/esl_core.dll fehlt. Bitte den Modloader neu installieren."), string.Join("|", json.Texts("messages")));
+        test.WithLoader();
+        Check.Equal("aktiviert", Of(test, null).Text);
+        Installer.Uninstall(test.Install, "loader");
+        Check.That(Of(test, null) is { Text: "aus", Detail: "Der Modloader ist nicht installiert." });
+        Check.That(!Output.Esl(test, "status").Json.Object("data")!.Flag("coreMissing"), "not installed at all is another case");
+        test.Write("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "kiln", true, "Kiln"));
+        Check.That(Of(test, null) is { Text: "aus", Detail: "„dinput8.dll“ gehört einem anderen Programm." });
+        Profiles.SetEnabled(test.Install, "nur-loot", "loot_mod", false);
+        Check.That(Of(test, null) is { Text: "aus", Detail: "" }, "off in the profile needs no other reason");
     }
 
     [Test(5)]
@@ -124,7 +167,10 @@ public static class StatusTests
     [Test(5)]
     public static void DisabledAndLoaded()
     {
-        Expect(ModStatusKind.Off, "aus", Prepared("disabled", 0));
+        TestInstall test = Prepared("disabled", 0);
+        Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
+        Profiles.SetEnabled(test.Install, "nur-loot", "loot_mod", false);
+        Expect(ModStatusKind.Off, "aus", test);
         Expect(ModStatusKind.Enabled, "aktiviert", Prepared("loaded", 0));
     }
 

@@ -56,6 +56,8 @@ public sealed class Package : IDisposable
 
     public static Package Open(string path)
     {
+        if (Directory.Exists(path))
+            throw new EslException(ExitCode.Usage, "Das ist ein Ordner. Bitte die Zip-Datei selbst angeben, nicht entpackt.");
         if (!File.Exists(path))
             throw new EslException(ExitCode.Usage, $"Die Datei „{Path.GetFileName(path)}“ wurde nicht gefunden.");
         FileStream? stream = null;
@@ -63,6 +65,10 @@ public sealed class Package : IDisposable
         try
         {
             stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // An empty file is a broken download, so it gets the text for damage.
+            if (stream.Length > 0 && (stream.ReadByte() != 'P' || stream.ReadByte() != 'K'))
+                throw Refuse("Das ist keine Zip-Datei. Bitte die Zip-Datei selbst angeben, nicht entpackt.");
+            stream.Position = 0;
             package = new Package(stream, new ZipArchive(stream, ZipArchiveMode.Read));
             package.CheckEntries();
             package.Recognise();

@@ -105,13 +105,14 @@ public sealed class ShellViewModel : ObservableObject
         : $"In deiner Steam-Bibliothek ist er nicht zu finden. Wähle den Ordner, in dem „{(IsServer ? "enshrouded_server.exe" : "enshrouded.exe")}“ liegt.";
     /// <summary>True if the user chose another folder than the one that Steam names.</summary>
     public bool IsOwnFolder => settings.FolderOf(side).Length > 0;
-    public string BuildText => Current.Install == null ? "" : Texts.Build(Current.Install.Build);
+    public string BuildText => Current.Install == null ? "" : Current.Install.BuildText;
 
     public string LoaderText => state switch
     {
         null => "",
         { Proxy: ProxyState.Missing } => "nicht installiert",
         { Proxy: ProxyState.Foreign } => "fremde „dinput8.dll“ im Weg",
+        { IsCoreMissing: true } => "unvollständig",
         { Mode.On: false } => "aus",
         _ => "an",
     };
@@ -345,12 +346,14 @@ public sealed class ShellViewModel : ObservableObject
     internal Task UseProfile(string id, string name)
     {
         Installation install = state!.Install;
+        List<string> missing = state.Profiles.FirstOrDefault(p => p.Id == id)?.MissingMods(state.Mods) ?? new List<string>();
+        string notInstalled = missing.Count > 0 ? $" Nicht installiert: {string.Join(", ", missing)}." : "";
         // The user may have started without mods before and not think of it any more.
         string switchedOn = state.Mode.On ? "" : " Eigene Mods sind damit wieder eingeschaltet.";
         return RunAsync("Profil wird gewählt …", () =>
         {
             ModeSwitch.UseProfile(install, id, ChangedBy);
-            return () => ShowForNextStart($"Das Profil „{name}“ gilt ab dem nächsten Start.{switchedOn}");
+            return () => ShowForNextStart($"Das Profil „{name}“ gilt ab dem nächsten Start.{notInstalled}{switchedOn}");
         });
     }
 
@@ -412,7 +415,7 @@ public sealed class ShellViewModel : ObservableObject
     private static string Failure(Exception e) => e switch
     {
         EslException known => known.Message,
-        IOException or UnauthorizedAccessException => $"Dateizugriff fehlgeschlagen: {e.Message}",
+        IOException or UnauthorizedAccessException => $"Dateizugriff fehlgeschlagen: {FileErrors.TextOf(e)}",
         _ => $"Interner Fehler: {e.GetType().Name}: {e.Message}",
     };
 
@@ -421,7 +424,7 @@ public sealed class ShellViewModel : ObservableObject
         Installation install = shown.Install;
         IEnumerable<string> files = new[] { "status.json", "mode.json", "ledger.json", "quarantine.json", "journal.json" }.Select(install.State)
             .Concat(shown.Profiles.Select(p => Path.Combine(install.ProfilesDirectory, p.Id + ".json")))
-            .Append(install.ProfilesDirectory).Append(install.ProxyPath).Concat(page.WatchedFiles(shown));
+            .Append(install.ProfilesDirectory).Append(install.ProxyPath).Append(install.CorePath).Concat(page.WatchedFiles(shown));
         return string.Join("|", files.Select(f => new FileInfo(f)).Select(f => f.Exists ? $"{f.LastWriteTimeUtc.Ticks},{f.Length}" : $"{Directory.GetLastWriteTimeUtc(f.FullName).Ticks}"))
             + target.Look();
     }

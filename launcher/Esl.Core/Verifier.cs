@@ -34,6 +34,10 @@ public static class Verifier
         }
         foreach (ModCandidate mod in ModStore.Load(install).Where(m => m.ManifestProblem.Length > 0))
             findings.Add(new VerifyFinding($"esl/mods/{mod.Folder}/{Manifest.FileName}", mod.ManifestProblem, false));
+        const string core = "esl/loader/esl_core.dll";
+        // Copied by hand there is no entry for it, and dinput8.dll alone does nothing.
+        if (Proxy.StateOf(install) is ProxyState.Ours or ProxyState.Off && install.IsCoreMissing && findings.All(f => f.Path != core))
+            findings.Add(new VerifyFinding(core, "fehlt", false));
         return findings;
     }
 }

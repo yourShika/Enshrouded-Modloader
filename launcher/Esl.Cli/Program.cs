@@ -22,7 +22,7 @@ catch (EslException e)
 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 {
     output.Code = ExitCode.InternalError;
-    error = $"Dateizugriff fehlgeschlagen: {e.Message}";
+    error = $"Dateizugriff fehlgeschlagen: {FileErrors.TextOf(e)}";
 }
 catch (Exception e)
 {

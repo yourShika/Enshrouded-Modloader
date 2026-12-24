@@ -39,15 +39,15 @@ Ablauf der Wartezeit: Der Server hat sein Signal dann schon bekommen und speiche
 | Befehl | Wirkung |
 |---|---|
 | `detect` | gefundene Installationen mit Build |
-| `status` | Modloader, Profil, Zustand jeder Mod, andere Loader; `data.ledgerProblem`, wenn die Liste der installierten Dateien beschädigt ist |
-| `verify` | vergleicht alle installierten Dateien mit den Prüfsummen |
+| `status` | Modloader, Profil, Zustand jeder Mod, andere Loader; `data.ledgerProblem`, wenn die Liste der installierten Dateien beschädigt ist; `data.coreMissing`, wenn `esl\loader\esl_core.dll` fehlt: Dann startet keine Mod |
+| `verify` | vergleicht alle installierten Dateien mit den Prüfsummen; meldet auch bei einer Einrichtung von Hand, wenn `esl_core.dll` fehlt |
 | `diag <zip>` | Diagnosebericht ohne persönliche Daten |
 
 ## Pakete
 
 | Befehl | Wirkung |
 |---|---|
-| `install <zip> [--dry-run]` | prüft und installiert; mit `--dry-run` nur Vorschau |
+| `install <zip> [--dry-run]` | prüft und installiert; mit `--dry-run` nur Vorschau. Ist dieselbe Version schon da und unverändert, steht das in der Ausgabe |
 | `uninstall <Mod>\|loader [--dry-run]` | entfernt eigene, unveränderte Dateien; Einstellungen bleiben |
 | `rollback [<Mod>\|loader]` | nimmt die letzte Änderung zurück; ein zweites Mal stellt sie wieder her |
 | `import <Mod>` | wiederholt die Übernahme alter Einstellungen; vorhandene bleiben |
@@ -58,8 +58,8 @@ Liegt neben `name.zip` eine Datei `name.sha256.txt` mit der Prüfsumme der Zip-D
 
 | Befehl | Wirkung |
 |---|---|
-| `profile list` | alle Profile, `*` ist das aktive |
-| `profile use <id>` | gilt ab dem nächsten Start |
+| `profile list` | alle Profile, `*` ist das aktive; fehlende Mods haben den Zusatz „nicht installiert“ |
+| `profile use <id>` | gilt ab dem nächsten Start; nennt Mods, die nicht installiert sind |
 | `profile create <Name> [--template <id>]` | neu; Vorlagen: `vanilla`, `nur-minimap`, `nur-loot`, `beide`, `dedicated-server` |
 | `profile copy <id> <Name>`, `rename <id> <Name>` | kopieren, umbenennen |
 | `profile reset <id>` | zurück zur Vorlage; der alte Stand kommt in die Sicherung. Ist eine Datei gerade offen, bleibt alles wie es war (11) |
@@ -82,6 +82,9 @@ Liegt neben `name.zip` eine Datei `name.sha256.txt` mit der Prüfsumme der Zip-D
 
 `exclusions list | add <Nummer|Name> [--all-with-name] | remove <Nummer> | reset [--profile <id>]`
 
+Nur für den Spielclient. Auf dem Server hat jeder Spieler eine eigene Liste, siehe `players exclude`.
+Hat ein Profil noch keine eigenen Einstellungen, zeigt `list` die übernommenen, die es beim nächsten Start bekommt.
+
 Namen kennt das Programm erst, wenn das Spiel einmal mit Loot Magnet gestartet wurde. Heißen mehrere
 Gegenstände gleich, nennt es alle Nummern. `--all-with-name` nimmt sie zusammen auf. Höchstens 1.024
 Einträge. Ist die Liste mitsamt ihrer Kopie beschädigt, sammelt Loot Magnet nichts von selbst, bis du
@@ -93,7 +96,7 @@ Nur mit `--side server` oder dem Serverordner.
 
 | Befehl | Wirkung |
 |---|---|
-| `players list` | Freigaben und gesehene Spieler (persönliche Daten) |
+| `players list` | Freigaben mit eigenen Radien und Zahl der ausgenommenen Gegenstände, dazu gesehene Spieler (persönliche Daten) |
 | `players enable <Schlüssel> --confirmed-by-player [--categories a,b]` | freigeben, wenn der Spieler zugestimmt hat; die erste Freigabe schaltet den Server-Teil mit ein |
 | `players disable <Schlüssel>` | ausschalten |
 | `players set <Schlüssel> [--categories a,b] [--radius enemy_corpses=6,…] [--label <Text>]` | ändern; `enemy_corpses=` ohne Wert löscht den eigenen Radius |
@@ -102,13 +105,17 @@ Nur mit `--side server` oder dem Serverordner.
 | `players validate` | prüft die Datei |
 
 Kategorien: `ground_pickables`, `enemy_corpses`, `world_chests`. `mined_drops` ist erlaubt, der
-Server wertet es aber nicht aus. Ein Radius hat höchstens 12 m, bei Truhen 8 m.
+Server wertet es aber nicht aus und die Ausgabe sagt es. Ein Radius hat höchstens 12 m, bei Truhen 8 m.
+Ist die Grenze des Servers (`--max-radius`) kleiner, gilt sie; auch das steht in der Ausgabe.
+
+Ist `loot_server_settings.json` beschädigt, wird sie nicht geändert. Ein laufender Server nutzt so lange die
+letzten gültigen Freigaben. Berichtige die Datei oder lösche sie: Dann ist niemand mehr freigegeben.
 
 ## Fremde Dateien und gesperrte Mods
 
 | Befehl | Wirkung |
 |---|---|
-| `foreign list` | andere Loader, bekannte Mods, unbekannte DLLs |
+| `foreign list` | andere Loader, bekannte Mods, unbekannte DLLs; ein ausgeschaltetes Shroudtopia „lädt keine Mods“ |
 | `foreign shroudtopia-off` | zeigt die Änderung an `shroudtopia.json` |
 | `foreign shroudtopia-off --allow-foreign-edit` | führt sie nach einer Sicherung aus |
 | `foreign undo` | nennt die Dateien, die zurückgeholt würden |

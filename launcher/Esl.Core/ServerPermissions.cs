@@ -28,6 +28,15 @@ public sealed class ServerPermissions
     public const string ModId = "loot_mod_server";
     public const string OnlyHere = "Verwaltung nur auf dem Server möglich.";
 
+    /// <summary>When a change counts. True for a running server, a stopped one and one without the mod.</summary>
+    public const string AppliesWhen = "Läuft der Server mit dieser Mod, gilt das innerhalb von 2 Sekunden, sonst ab dem nächsten Start mit dem Profil.";
+
+    /// <summary>What a damaged file means and the way out.</summary>
+    public const string DamagedHelp = "Ein laufender Server nutzt so lange die letzten gültigen Freigaben. Berichtige die Datei oder lösche sie: Dann ist niemand mehr freigegeben.";
+
+    /// <summary>May be stored, but the server part of this version does not collect it (contracts 11 rule 7).</summary>
+    public const string WithoutEffect = "mined_drops";
+
     internal const string FileName = SchemaName + ".json";
 
     private const string SchemaName = "loot_server_settings";
@@ -179,7 +188,7 @@ public sealed class ServerPermissions
         return document.State switch
         {
             DocumentState.Missing => NewFile(),
-            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist ungültig. {document.Problem}"),
+            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist ungültig. {document.Problem} {DamagedHelp}"),
             _ => document.Root!,
         };
     }
@@ -216,7 +225,7 @@ public sealed class ServerPermissions
         if (current.State == DocumentState.Damaged)
         {
             Documents.KeepDamaged(FilePath);
-            throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist beschädigt und wird nicht geändert. {current.Problem}");
+            throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist beschädigt und wird nicht geändert. {current.Problem} {DamagedHelp}");
         }
         JsonObject root = current.Root ?? NewFile();
         if (root.Number("schema") > 1)

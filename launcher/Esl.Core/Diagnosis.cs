@@ -65,7 +65,7 @@ public static class Diagnosis
         StringBuilder text = new();
         text.AppendLine($"Modloader: {typeof(Diagnosis).Assembly.GetName().Version?.ToString(3)}");
         text.AppendLine($"Windows: {Environment.OSVersion.Version}");
-        text.AppendLine($"Ziel: {install.Side.Title()}, Build {install.Build}");
+        text.AppendLine($"Ziel: {install.Side.Title()}, Build {install.BuildText}");
         text.AppendLine($"Programm: {install.ExeName}, {new FileInfo(install.ExePath).Length} Bytes");
         text.AppendLine($"dinput8.dll: {Proxy.StateOf(install)}");
         LoadMode mode = ModeSwitch.Read(install);
@@ -76,7 +76,7 @@ public static class Diagnosis
             text.AppendLine($"Mod {mod.Id} {mod.Version}: {mod.Text}{(mod.IsUntested ? ", nicht geprüft" : "")}. {mod.Detail}");
         ForeignReport foreign = ForeignScanner.Scan(install);
         foreach (ForeignHit hit in foreign.Hits)
-            text.AppendLine($"Fremd: {hit.Name} ({hit.File}), {(hit.Active ? "aktiv" : "inaktiv")}");
+            text.AppendLine($"Fremd: {hit.Name} ({hit.File}), {(!hit.Active ? "inaktiv" : ForeignScanner.IsIdleShroudtopia(install.Root, hit) ? "lädt keine Mods" : "aktiv")}");
         foreach (string proxy in foreign.UnknownProxies)
             text.AppendLine($"Fremd: unbekannte Datei {proxy}");
         foreach (VerifyFinding finding in Verifier.Run(install))

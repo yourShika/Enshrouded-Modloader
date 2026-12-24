@@ -24,6 +24,8 @@ public sealed class Installation
     public Side Side { get; }
     /// <summary>Steam build id or "unknown".</summary>
     public string Build { get; }
+    /// <summary>The build as the user reads it.</summary>
+    public string BuildText => BuildTextOf(Build);
     /// <summary>Folder of the launcher for this installation, outside the game folder.</summary>
     public string PrivateDirectory { get; }
 
@@ -33,6 +35,9 @@ public sealed class Installation
     public string ProxyOffPath => Path.Combine(Root, ProxyOffName);
     public string EslDirectory => Path.Combine(Root, "esl");
     public string LoaderDirectory => Path.Combine(EslDirectory, "loader");
+    public string CorePath => Path.Combine(LoaderDirectory, "esl_core.dll");
+    /// <summary>Our dinput8.dll does nothing without this file.</summary>
+    public bool IsCoreMissing => !File.Exists(CorePath);
     public string ModsDirectory => Path.Combine(EslDirectory, "mods");
     public string ProfilesDirectory => Path.Combine(EslDirectory, "profiles");
     public string ConfigDirectory => Path.Combine(EslDirectory, "config");
@@ -48,6 +53,8 @@ public sealed class Installation
     public string ConfigOf(string profile, string mod) => Path.Combine(ConfigDirectory, profile, mod);
 
     public string DataOf(string mod) => Path.Combine(DataDirectory, mod);
+
+    public static string BuildTextOf(string build) => build == UnknownBuild ? "unbekannt" : build;
 
     public static string ExeNameOf(Side side) => side == Side.Client ? "enshrouded.exe" : "enshrouded_server.exe";
 

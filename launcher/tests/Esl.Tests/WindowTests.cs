@@ -434,6 +434,7 @@ public static class WindowTests
         await window.Enter(() => player.HasAgreed = true);
         await window.Press(player, nameof(PlayerRow.EnableCommand));
         Check.That(player is { IsActive: true, HasAgreed: false, StatusText: "freigegeben" } && page.IsEnabled);
+        window.Says(ServerPermissions.AppliesWhen, Tone.Good);
         Check.That(!page.Players.First(p => p.Key == OtherPlayer).IsActive, "nobody else");
 
         await window.Enter(() => player.Label = "Beispiel");
@@ -443,6 +444,10 @@ public static class WindowTests
         Check.That(Stored() is { Label: "Beispiel" } saved && saved.Radii["enemy_corpses"] == 5.5 && string.Join(",", saved.Categories) == "ground_pickables,enemy_corpses");
         await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "viel");
         window.Says("eine Zahl", Tone.Problem);
+        await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "10");
+        Check.Equal("Es gilt die Grenze des Servers: 8 m.", player.Categories.First(c => c.Id == "enemy_corpses").Note);
+        await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "5,5");
+        Check.Equal("", player.Categories.First(c => c.Id == "enemy_corpses").Note);
         await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "99");
         Check.Equal(Tone.Problem, window.Shell.Message!.Tone);
         Check.Equal(5.5, Stored().Radii["enemy_corpses"]);
@@ -479,7 +484,7 @@ public static class WindowTests
         server.Write(path, "{ damaged");
         await window.Shell.PollAsync();
         await window.Shell.Settled();
-        Check.That(page.NotReady.StartsWith("Die Freigaben sind nicht lesbar", StringComparison.Ordinal), page.NotReady);
+        Check.That(page.NotReady.StartsWith("Die Freigaben sind nicht lesbar.", StringComparison.Ordinal) && page.NotReady.EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), page.NotReady);
         Check.Equal("{ damaged", server.Read(path));
 
         await window.Press(window.Shell, nameof(ShellViewModel.SelectClientCommand));
@@ -525,6 +530,32 @@ public static class WindowTests
         await window.Answer(yes: true);
         Check.That(Profiles.Require(client.Install, "beide").EnabledMods.Count == 2);
         Check.Equal(serverBefore, server.Snapshot(), "the server is not touched");
+    });
+
+    [Test(9)]
+    public static void MissingModsAndMissingCoreAreNamed() => UiThread.Run(async () =>
+    {
+        TestInstall client = new TestInstall().WithLoader();
+        client.Add(Packages.FromExample("esl.mod.json"));
+        TestWindow window = await TestWindow.Open(client);
+        ShellViewModel shell = window.Shell;
+        await window.Show(shell.ProfileList);
+        ProfileRow minimap = shell.ProfileList.Rows.First(r => r.Id == "nur-minimap");
+        Check.Equal("minimap_mod (nicht installiert)", minimap.ModsText);
+        Check.That(!shell.ProfileList.Rows.First(r => r.Id == "nur-loot").ModsText.Contains("nicht installiert"));
+        await window.Press(minimap, nameof(ProfileRow.UseCommand));
+        window.Says("Nicht installiert: minimap_mod.", Tone.Good);
+
+        await window.Show(shell.Mods);
+        Check.That(shell.LoaderText == "an" && !shell.Mods.Notices.Any(n => n.Text.Contains("esl_core.dll")));
+        File.Delete(client.PathOf("esl/loader/esl_core.dll"));
+        await shell.PollAsync();
+        await shell.Settled();
+        Check.Equal("unvollständig", shell.LoaderText);
+        Check.That(shell.Mods.Notices.Single(n => n.Text.Contains("esl_core.dll")) is { Tone: Tone.Problem, HasAction: true });
+        ModeSwitch.SwitchOff(client.Install, "cli");
+        await window.Press(shell, nameof(ShellViewModel.RefreshCommand));
+        Check.That(shell.LoaderText == "unvollständig" && !shell.Mods.Notices.Any(n => n.Text.Contains("schaltet sie wieder ein")), "a start alone would not help");
     });
 
     [Test(9)]

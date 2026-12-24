@@ -8,6 +8,9 @@ public sealed record Profile(string Id, string Name, Side Side, IReadOnlyDiction
     public bool IsEnabled(string mod) => Mods.GetValueOrDefault(mod);
 
     public IReadOnlySet<string> EnabledMods => Mods.Where(m => m.Value).Select(m => m.Key).ToHashSet();
+
+    /// <summary>Mods that are on here, but not installed. The built-in profiles name both mods in any case.</summary>
+    public List<string> MissingMods(IEnumerable<ModCandidate> installed) => EnabledMods.Except(installed.Select(m => m.Id)).Order().ToList();
 }
 
 /// <summary>
@@ -132,7 +135,7 @@ public static class Profiles
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or EslException)
         {
-            throw new EslException(ExitCode.RolledBack, $"Das Profil wurde nicht zurückgesetzt, {PutBack()}. Grund: {e.Message}", e);
+            throw new EslException(ExitCode.RolledBack, $"Das Profil wurde nicht zurückgesetzt, {PutBack()}. Grund: {FileErrors.TextOf(e)}", e);
         }
         finally
         {
@@ -198,8 +201,6 @@ public static class Profiles
             CopyFolder(source, target);
         Directory.CreateDirectory(target);
     }
-
-    internal static DateTime ChangedAt(Installation install, string id) => File.GetLastWriteTimeUtc(PathOf(install, id));
 
     private static string PathOf(Installation install, string id) => Path.Combine(install.ProfilesDirectory, id + ".json");
 

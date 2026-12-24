@@ -57,7 +57,7 @@ public sealed class OthersViewModel : PageViewModel
         OtherRow ToRow(ForeignHit hit) => hit switch
         {
             { Active: false } => new OtherRow(hit.Name, hit.File, "ausgeschaltet", Tone.Neutral, hit.Remedy),
-            { Id: "shroudtopia" } when !switchable => new OtherRow(hit.Name, hit.File, "lädt keine Mods", Tone.Neutral, "Shroudtopia startet mit dem Spiel, lädt aber keine Mods."),
+            _ when ForeignScanner.IsIdleShroudtopia(state.Install.Root, hit) => new OtherRow(hit.Name, hit.File, "lädt keine Mods", Tone.Neutral, ForeignScanner.IdleShroudtopia),
             _ => new OtherRow(hit.Name, hit.File, "aktiv", Tone.Attention, hit.Remedy),
         };
     }

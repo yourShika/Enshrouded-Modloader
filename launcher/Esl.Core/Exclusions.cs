@@ -33,11 +33,21 @@ public sealed class Exclusions
 
     public Exclusions(Installation install, string profile)
     {
+        if (install.Side != Side.Client)
+            throw new EslException(ExitCode.Usage, "Diese Liste gehört zum Spielclient. Auf dem Server hat jeder Spieler eine eigene: esl players exclude <Schlüssel> add|remove <Nummer>.");
         this.install = install;
         this.profile = Profiles.Require(install, profile).Id;
     }
 
-    private string FilePath => Path.Combine(install.ConfigOf(profile, "loot_mod"), "loot_exclusions.json");
+    // The template until the profile has settings of its own, like Settings.ReadPath. Every change makes them first.
+    private string FilePath
+    {
+        get
+        {
+            string own = install.ConfigOf(profile, "loot_mod");
+            return Path.Combine(Directory.Exists(own) ? own : install.ConfigOf(Installation.TemplateFolder, "loot_mod"), "loot_exclusions.json");
+        }
+    }
 
     public ExclusionList Read()
     {

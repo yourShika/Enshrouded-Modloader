@@ -67,6 +67,11 @@ public static class ForeignScanner
         return config.Root?.Flag("active", fallback: true) ?? true;
     }
 
+    public const string IdleShroudtopia = "Shroudtopia startet mit dem Spiel, lädt aber keine Mods.";
+
+    /// <summary>Its DLLs still start with the game, but its main switch is off.</summary>
+    public static bool IsIdleShroudtopia(string root, ForeignHit hit) => hit is { Id: "shroudtopia", Active: true } && !IsShroudtopiaActive(root);
+
     // Ids of the mods that Shroudtopia loads by itself. Its switch per mod does not help, the DLL is
     // loaded anyway.
     private static HashSet<string> ShroudtopiaMods(string root)
