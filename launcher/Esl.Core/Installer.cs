@@ -4,7 +4,11 @@ using System.Globalization;
 namespace Esl.Core;
 
 /// <summary>One line of the preview. Action: neu, ersetzt, entfernt, unverändert or bleibt.</summary>
-public sealed record PlannedChange(string Path, string Action);
+public sealed record PlannedChange(string Path, string Action)
+{
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => $"{Path}: {Action}";
+}
 
 /// <summary>What an operation will do (preview) or has done.</summary>
 public sealed class OperationReport

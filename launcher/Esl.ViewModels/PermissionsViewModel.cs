@@ -168,6 +168,9 @@ public sealed class CategoryRow : ObservableObject
     public Command ToggleCommand { get; }
     public string RadiusName => $"Reichweite in Metern: {Label}";
 
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Label;
+
     /// <summary>Own range of the player in metres; empty for the default.</summary>
     public string Radius
     {
@@ -221,6 +224,9 @@ public sealed class PlayerRow : ObservableObject
     public string ShortKey => $"{Key[..6]}…{Key[^4..]}";
 
     public string Name => permission?.Label is { Length: > 0 } label ? label : seen != null ? $"Spieler auf Platz {seen.Slot}" : $"Spieler {ShortKey}";
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
 
     /// <summary>A note of the administrator, for example the name of the friend.</summary>
     public string Label

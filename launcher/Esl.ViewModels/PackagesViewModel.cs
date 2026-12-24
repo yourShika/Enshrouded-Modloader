@@ -188,7 +188,11 @@ public sealed class PlanViewModel
         ? $"{report.OldVersion} → {report.NewVersion}" : report.NewVersion.Length > 0 ? report.NewVersion : report.OldVersion;
 }
 
-public sealed record HistoryRow(string Time, string Text);
+public sealed record HistoryRow(string Time, string Text)
+{
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => $"{Time}: {Text}";
+}
 
 /// <summary>The loader or a mod that this program installed.</summary>
 public sealed class InstalledRow : ObservableObject
@@ -208,6 +212,9 @@ public sealed class InstalledRow : ObservableObject
 
     public Command RemoveCommand { get; }
     public Command ImportCommand { get; }
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
 
     internal void Update(string name, string version, bool canImport)
     {

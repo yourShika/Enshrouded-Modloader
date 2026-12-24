@@ -110,6 +110,9 @@ public sealed class ProfileRow : ObservableObject
 
     internal string Id { get; }
 
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
+
     /// <summary>Setting it renames the profile.</summary>
     public string EditedName
     {

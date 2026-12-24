@@ -115,4 +115,8 @@ public sealed class OthersViewModel : PageViewModel
     });
 }
 
-public sealed record OtherRow(string Name, string File, string State, Tone Tone, string Remedy);
+public sealed record OtherRow(string Name, string File, string State, Tone Tone, string Remedy)
+{
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
+}

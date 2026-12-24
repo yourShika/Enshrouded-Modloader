@@ -131,6 +131,10 @@ public sealed class SettingRow : ObservableObject
     internal string Key => field.Key;
 
     public string Label => field.Label;
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Label;
+
     public bool IsSwitch => field.Type == "bool";
     public bool IsChoice => field.Type is "enum" or "key";
     public bool IsText => !IsSwitch && !IsChoice;

@@ -88,6 +88,10 @@ public sealed class ModRow : ObservableObject
 
     public string Id { get; }
     public string Name => status!.Name;
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
+
     public string Version => status!.Version;
     /// <summary>Where the mod is installed.</summary>
     public string Sides => manifest == null ? "" : string.Join(" und ", manifest.Sides.Order().Select(s => s.Title()));

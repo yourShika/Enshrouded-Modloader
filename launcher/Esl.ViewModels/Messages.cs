@@ -28,4 +28,7 @@ public sealed class Question
 public sealed record Notice(string Text, Tone Tone, string ActionText = "", Command? ActionCommand = null)
 {
     public bool HasAction => ActionCommand != null;
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Text;
 }

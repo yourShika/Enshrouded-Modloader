@@ -168,6 +168,19 @@ public static class WindowTests
         Check.Equal(1, window.Desktop.Opened.Count);
     });
 
+    /// <summary>A screen reader reads ToString of a list row: that must not be the name of the class.</summary>
+    [Test(9)]
+    public static void EveryListRowHasAReadableName()
+    {
+        // The ToString that the compiler writes for a record lists the class and all fields.
+        string[] silent = typeof(ModRow).Assembly.GetTypes().Append(typeof(PlannedChange))
+            .Where(t => t.IsPublic && (t == typeof(PlannedChange) || t.Name.EndsWith("Row") || t.Name.EndsWith("Hit") || t.Name.EndsWith("Notice")))
+            .Where(t => t.GetMethod("ToString", Type.EmptyTypes) is not { } text || text.DeclaringType != t
+                || text.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false))
+            .Select(t => t.Name).ToArray();
+        Check.Equal("", string.Join(", ", silent), "rows without a name");
+    }
+
     [Test(9)]
     public static void ModSwitchesAndLinks() => UiThread.Run(async () =>
     {

@@ -69,11 +69,17 @@ public sealed record ItemHit(string Title, string Detail, bool IsPresent, string
 {
     public bool CanAdd => !IsPresent;
     public bool HasDoubles => AllText.Length > 0;
+
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Title;
 }
 
 /// <summary>One item in a list of exclusions.</summary>
 public sealed record ItemRow(string Id, string Name, Command RemoveCommand)
 {
+    /// <summary>What a screen reader reads out for the row.</summary>
+    public override string ToString() => Name;
+
     internal static string NameOf(ItemCatalog catalog, string id, string memo = "") =>
         catalog.Find(id)?.Title ?? (memo.Length > 0 ? memo : ItemCatalog.UnknownName(id));
 }
