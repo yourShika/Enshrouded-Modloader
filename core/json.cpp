@@ -1,6 +1,7 @@
 #include "json.h"
 
 #include <cstdlib>
+#include <map>
 
 namespace Esl
 {
@@ -117,6 +118,7 @@ namespace Esl
                 SkipSpace();
                 if (Take('}'))
                     return true;
+                std::map<std::string, std::size_t> places;   // a search through all earlier keys would take seconds in a huge file
                 do
                 {
                     SkipSpace();
@@ -127,7 +129,10 @@ namespace Esl
                     Json value;
                     if (!Take(':') || !Value(value, depth + 1))
                         return false;
-                    out.Set(key, std::move(value));
+                    if (const auto [place, isNew] = places.emplace(key, out.members.size()); isNew)
+                        out.members.emplace_back(std::move(key), std::move(value));
+                    else
+                        out.members[place->second].second = std::move(value);
                     SkipSpace();
                 } while (Take(','));
                 return Take('}');
