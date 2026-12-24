@@ -51,7 +51,8 @@ if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found: install Visual St
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw "No Visual Studio 2022 with the C++ x64 tools found." }
 $msbuild = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
-$parallel = if ($LowPriority) { @("/m:1", "/nr:false", "/p:CL_MPCount=1") } else { @("/m") }
+# The type keeps a list of one entry: PowerShell would pass a plain text letter by letter.
+[string[]]$parallel = if ($LowPriority) { @("/m:1", "/nr:false", "/p:CL_MPCount=1") } else { @("/m") }
 foreach ($name in "dinput8", "esl_core", "esl_shroudtopia") {
     Invoke-Checked "MSBuild $name.dll" {
         & $msbuild "$name.vcxproj" /p:Configuration=Release /p:Platform=x64 /nologo /v:minimal @parallel
