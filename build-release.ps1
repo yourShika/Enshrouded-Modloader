@@ -108,3 +108,67 @@ if (-not $SkipTests) {
     if ($python) { Invoke-Checked "fakegame_test.py" { & $python.Source -I tests\fakegame_test.py } }
     else { Write-Warning "Python not found: the tests with the fake game were skipped." }
 }
+
+if ($NoZip) { return }
+
+# 5. Launcher
+$launcherOut = Join-Path $root "launcher\out"
+$launcher = Join-Path $root "launcher\build-launcher.ps1"
+if (Test-Path $launcher) {
+    Invoke-Checked "launcher\build-launcher.ps1" { $global:LASTEXITCODE = 0; & $launcher -LowPriority:$LowPriority -SkipTests:$SkipTests }
+}
+
+# 6. Packages
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$dist = Join-Path $root "dist"
+New-Item -ItemType Directory -Force $dist | Out-Null
+
+# The commit time in UTC as time stamp and fixed line ends: the same commit gives the same bytes.
+$stamp = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $seconds = git -C $root log -1 --format=%ct
+    if ($LASTEXITCODE -eq 0 -and $seconds) { $stamp = [DateTimeOffset]::FromUnixTimeSeconds([long]$seconds) }
+}
+function Get-Text([string[]]$files, [string]$newLine = "`r`n") {
+    $parts = foreach ($file in $files) { [System.IO.File]::ReadAllText((Join-Path $root $file)).Replace("`r`n", "`n").Trim() }
+    $text = ($parts -join ("`n`n" + "-" * 78 + "`n`n")).Replace("@VERSION@", $version) + "`n"
+    return ,[System.Text.UTF8Encoding]::new($false).GetBytes($text.Replace("`n", $newLine))
+}
+function New-Package([string]$name, [System.Collections.IDictionary]$entries) {
+    $zip = Join-Path $dist "$name.zip"
+    if (Test-Path $zip) { Remove-Item $zip }
+    $archive = [System.IO.Compression.ZipFile]::Open($zip, "Create")
+    try {
+        foreach ($path in $entries.Keys) {
+            $entry = $archive.CreateEntry($path, "Optimal")
+            $entry.LastWriteTime = $stamp
+            $stream = $entry.Open()
+            try { $stream.Write($entries[$path], 0, $entries[$path].Length) } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.IO.File]::WriteAllText((Join-Path $dist "$name.sha256.txt"), "$hash  $name.zip`r`n")
+    Write-Host "   $name.zip $hash"
+}
+
+Step "packages in dist"
+foreach ($side in "client", "server") {
+    $entries = [ordered]@{
+        "dinput8.dll"                           = [System.IO.File]::ReadAllBytes((Join-Path $bin "dinput8.dll"))
+        "esl/loader/esl_core.dll"               = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_core.dll"))
+        "esl/loader/esl_shroudtopia.dll"        = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_shroudtopia.dll"))
+        "esl/loader/foreign.json"               = Get-Text "loader\foreign.json" "`n"
+        "esl/loader/LICENSES.txt"               = Get-Text "LICENSE", "include\SHROUDTOPIA-NOTICE.md"
+        "Enshrouded-Modloader-ANLEITUNG.txt"    = Get-Text "loader\ANLEITUNG-$side.txt"
+    }
+    New-Package "Enshrouded-Modloader-v$version-$side" $entries
+}
+if (Test-Path $launcher) {
+    $entries = [ordered]@{}
+    foreach ($file in Get-ChildItem $launcherOut -File -Recurse | Sort-Object FullName) {
+        $entries[$file.FullName.Substring($launcherOut.Length + 1).Replace("\", "/")] = [System.IO.File]::ReadAllBytes($file.FullName)
+    }
+    $entries["ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-launcher.txt"
+    $entries["LICENSES.txt"] = Get-Text "LICENSE", "loader\NOTICE-dotnet.txt"
+    New-Package "Enshrouded-Launcher-v$version" $entries
+}

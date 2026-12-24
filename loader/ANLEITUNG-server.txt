@@ -1,0 +1,48 @@
+Enshrouded Modloader v@VERSION@ für den Dedicated Server
+========================================================
+
+Startet Mods zusammen mit enshrouded_server.exe. Ohne Mods und ohne Einrichtung
+ändert er nichts am Server.
+
+Voraussetzungen
+  - Windows (x64), Enshrouded Dedicated Server
+  - Linux, Wine, Proton und AMP: NICHT GETESTET. Wine lädt eine eigene dinput8.dll
+    nur mit WINEDLLOVERRIDES="dinput8=n,b".
+
+Von Hand (ohne .NET, ohne Launcher)
+  1. Den Server beenden und seinen Ordner sichern.
+  2. Gibt es im Serverordner (dort liegt enshrouded_server.exe) schon eine
+     dinput8.dll? Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
+  3. dinput8.dll und den Ordner esl aus dieser Zip in den Serverordner kopieren.
+  4. Den Server-Mod nach esl\mods\<Name des Mods>\ entpacken, zum Beispiel
+     esl\mods\loot_mod_server\. Die Datei esl.mod.json liegt dann direkt darin.
+  5. Zwei Textdateien anlegen (UTF-8):
+
+     esl\profiles\dedicated-server.json
+       { "schema": 1, "id": "dedicated-server", "name": "Dedicated Server",
+         "side": "server",
+         "mods": { "loot_mod_server": { "enabled": true } } }
+
+     esl\state\mode.json
+       { "schema": 1, "mode": "profile", "profile": "dedicated-server",
+         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "user" }
+
+  6. Den Server wie immer starten.
+
+Mit dem Launcher (braucht die .NET-8-Laufzeit)
+      esl install Enshrouded-Modloader-v@VERSION@-server.zip --install <Serverordner>
+
+Läuft es?
+  esl\logs\esl-server.log zeigt jeden Schritt, esl\state\status.json den Zustand
+  jedes Mods. "state": "active" heißt: Der Mod läuft.
+
+Ohne Mods starten
+  In esl\state\mode.json "mode": "off" eintragen.
+
+Entfernen
+  dinput8.dll und den Ordner esl löschen. In esl\config und esl\data liegen die
+  Einstellungen und Daten der Mods.
+
+Stürzt der Server beim Start ab?
+  Noch einmal starten. Der Modloader lässt den Mod weg, der gerade gestartet
+  wurde. Der Grund steht in esl\state\status.json.

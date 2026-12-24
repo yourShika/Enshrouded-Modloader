@@ -830,6 +830,26 @@ def test_unfinished_installation():
     assert game.run(*SHORT).status['mode'] == 'profile'
 
 
+# --- The install guides ---
+
+def test_examples_in_the_guides():
+    for side in 'client', 'server':
+        with open(os.path.join(ROOT, 'loader', 'ANLEITUNG-%s.txt' % side), encoding='utf-8') as file:
+            text = file.read()
+        found = re.findall(r'^     (esl\\\S+\.json)\n(       \{.*?)\n\n', text, re.S | re.M)
+        assert len(found) == 2, found
+        game = Game('guide-' + side, side=side)
+        for path, content in found:
+            value = json.loads(content)
+            errors = validate(schema('profile' if 'profiles' in path else 'mode'), value)
+            assert not errors, errors
+            game.write(path.replace('\\', '/'), content)
+            mods = list(value.get('mods', {})) or mods
+        for mod in mods:
+            game.add_mod(mod)
+        assert game.run(*SHORT).states() == {mod: 'active' for mod in mods}
+
+
 # --- The real 60 seconds, next to the other tests ---
 
 class Ready(threading.Thread):
