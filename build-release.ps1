@@ -64,6 +64,8 @@ $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
 cmd /d /c "`"$vcvars`" >nul && set" | ForEach-Object {
     if ($_ -match '^([^=]+)=(.*)$') { Set-Item -LiteralPath "env:$($Matches[1])" -Value $Matches[2] }
 }
+# dotnet would take it as a property and put the launcher into other folders than its tests expect.
+Remove-Item env:Platform -ErrorAction SilentlyContinue
 
 # 3. Checks
 Step "imports, exports, version, paths"
