@@ -30,6 +30,15 @@ public sealed class PortableExecutable
         return new PortableExecutable(isX64Dll, isX64Dll ? ReadExports(data, header) : Array.Empty<string>());
     }
 
+    /// <summary>Time stamp of a program file, from its first bytes only. Null if it is not one.</summary>
+    public static uint? TimeStampOf(string path)
+    {
+        using FileStream stream = Files.OpenShared(path);
+        byte[] data = new byte[4096];
+        stream.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+        return U16(data, 0) == 0x5A4D && U32(data, 0x3C) is uint header && U32(data, header) == 0x4550 ? U32(data, header + 8L) : null;
+    }
+
     private static List<string> ReadExports(byte[] data, long header)
     {
         List<string> names = new();

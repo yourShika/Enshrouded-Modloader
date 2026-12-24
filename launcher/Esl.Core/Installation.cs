@@ -57,6 +57,21 @@ public sealed class Installation
             ? Path.GetFullPath(path)
             : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
+    // Known programs by size and time stamp (contracts 4.3), for a copy that Steam does not know.
+    private static readonly (Side Side, long Size, uint Time, string Build)[] KnownBuilds =
+    {
+        (Side.Client, 35510216, 1797334255, "27410447"),
+        (Side.Server, 22924232, 1797334266, "27410843"),
+    };
+
+    private static string BuildOf(string root, Side side)
+    {
+        if (Steam.BuildOf(root, side) is string build && build != UnknownBuild)
+            return build;
+        FileInfo exe = new(Path.Combine(root, ExeNameOf(side)));
+        return KnownBuilds.FirstOrDefault(b => b.Side == side && b.Size == exe.Length && b.Time == PortableExecutable.TimeStampOf(exe.FullName)).Build ?? UnknownBuild;
+    }
+
     /// <summary>Opens a folder that holds one of the two programs.</summary>
     public static Installation Open(string folder, string? dataRoot = null)
     {
@@ -64,7 +79,7 @@ public sealed class Installation
         foreach (Side side in new[] { Side.Client, Side.Server })
         {
             if (File.Exists(Path.Combine(root, ExeNameOf(side))))
-                return new Installation(root, side, Steam.BuildOf(root, side) ?? UnknownBuild, dataRoot ?? DefaultDataRoot);
+                return new Installation(root, side, BuildOf(root, side), dataRoot ?? DefaultDataRoot);
         }
         throw new EslException(ExitCode.InstallNotFound, "In diesem Ordner liegt weder „enshrouded.exe“ noch „enshrouded_server.exe“.");
     }
