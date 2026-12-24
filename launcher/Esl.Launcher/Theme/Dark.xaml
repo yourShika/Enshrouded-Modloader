@@ -1,0 +1,31 @@
+<!-- Colours for the dark look. Every text colour has a contrast of at least 4.5 on the surfaces it is used on. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Window" Color="#16181B" />
+    <SolidColorBrush x:Key="Surface" Color="#1E2125" />
+    <SolidColorBrush x:Key="SurfaceMuted" Color="#2B2F35" />
+    <SolidColorBrush x:Key="SurfaceHover" Color="#262A2F" />
+    <SolidColorBrush x:Key="Line" Color="#383E45" />
+    <SolidColorBrush x:Key="LineStrong" Color="#7C8791" />
+    <SolidColorBrush x:Key="Text" Color="#ECEEF0" />
+    <SolidColorBrush x:Key="TextMuted" Color="#A6AFB8" />
+    <SolidColorBrush x:Key="TextDisabled" Color="#727B84" />
+    <SolidColorBrush x:Key="Good" Color="#72D09A" />
+    <SolidColorBrush x:Key="GoodSoft" Color="#1D3327" />
+    <SolidColorBrush x:Key="Attention" Color="#EABB62" />
+    <SolidColorBrush x:Key="AttentionSoft" Color="#382D18" />
+    <SolidColorBrush x:Key="Problem" Color="#F49188" />
+    <SolidColorBrush x:Key="ProblemSoft" Color="#3D2422" />
+    <SolidColorBrush x:Key="Shade" Color="#99000000" />
+    <SolidColorBrush x:Key="ClientAccent" Color="#F0955F" />
+    <SolidColorBrush x:Key="ClientAccentHover" Color="#F6AC80" />
+    <SolidColorBrush x:Key="ClientOnAccent" Color="#24130A" />
+    <SolidColorBrush x:Key="ClientAccentSoft" Color="#3B271C" />
+    <SolidColorBrush x:Key="ServerAccent" Color="#73C4DE" />
+    <SolidColorBrush x:Key="ServerAccentHover" Color="#94D3E7" />
+    <SolidColorBrush x:Key="ServerOnAccent" Color="#08202A" />
+    <SolidColorBrush x:Key="ServerAccentSoft" Color="#1B333D" />
+
+    <!-- Corners between two scroll bars and other parts that Windows draws. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1E2125" />
+</ResourceDictionary>

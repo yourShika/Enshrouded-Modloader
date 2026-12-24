@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>EslLauncher</AssemblyName>
+    <RootNamespace>Esl.Launcher</RootNamespace>
+    <StartupObject>Esl.Launcher.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RollForward>Major</RollForward>
+    <!-- WPF looks up the language en-us and cannot start without cultures. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Esl.ViewModels/Esl.ViewModels.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Esl.Views" />
+  </ItemGroup>
+</Project>

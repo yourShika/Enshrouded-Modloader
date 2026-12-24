@@ -1,0 +1,172 @@
+using System.Text.Json.Nodes;
+using Esl.Core;
+
+namespace Esl.Tests;
+
+public static class ExclusionTests
+{
+    private const string Config = "esl/config/beide/loot_mod/";
+    internal const string Catalog = """
+        {"schema": 1, "source": {"build": "1", "files": []}, "items": [
+          {"id": "0x00000001", "de": "Fackel", "en": "Torch", "key": "A", "category": "Tools"},
+          {"id": "0x00000002", "de": "Fackel", "en": "Old Torch", "key": "B", "category": "Tools"},
+          {"id": "0x00000003", "de": "Stein", "en": "Stone", "key": "C", "category": "Materials"}]}
+        """;
+
+    [Test(6)]
+    public static void EditableWithTheCli()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        (int code, JsonObject json) = Output.Esl(test, "exclusions", "add", "0xacb994b8");
+        Check.Equal(0, code);
+        Check.Equal("0xACB994B8", json.Object("data")!.Objects("items").Single().Text("id"));
+        Check.Equal("Unbekannter Gegenstand 0xACB994B8", json.Object("data")!.Objects("items").Single().Text("name"));
+        Check.That(json.Texts("messages").Contains("Namen erscheinen nach dem ersten Spielstart mit Loot Magnet."));
+        Check.Equal(2, Output.Esl(test, "exclusions", "add", "Fackel").Code, "no names yet");
+
+        test.Write("esl/data/loot_mod/item_catalog.json", Catalog);
+        (code, json) = Output.Esl(test, "exclusions", "add", "fackel");
+        Check.Equal(2, code, "two items have this name");
+        Check.That(json.Text("error").Contains("0x00000001 (Tools A)") && json.Text("error").Contains("0x00000002 (Tools B)"), json.Text("error"));
+        Check.Equal(0, Output.Esl(test, "exclusions", "add", "Fackel", "--all-with-name").Code);
+        Check.Equal(0, Output.Esl(test, "exclusions", "add", "Stone").Code);
+        Check.Equal(4, Output.Esl(test, "exclusions", "list").Json.Object("data")!.Objects("items").Count());
+        Check.Equal(3, Output.Esl(test, "exclusions", "remove", "0x00000002").Json.Object("data")!.Objects("items").Count());
+        Check.Equal(0, Output.Esl(test, "exclusions", "list", "--profile", "nur-loot").Json.Object("data")!.Objects("items").Count(), "per profile");
+        Check.Equal(0, Output.Esl(test, "exclusions", "reset").Json.Object("data")!.Objects("items").Count());
+        foreach (string bad in new[] { "0x00000000", "0x123", "0x100000000", "12345678", "0xGGGGGGGG" })
+            Check.Equal(2, Output.Esl(test, "exclusions", "add", bad).Code, bad);
+    }
+
+    [Test(6)]
+    public static void DamagedListUsesTheCopyOrPauses()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        Exclusions list = new(test.Install, "beide");
+        Check.Equal(ExclusionState.Empty, list.Read().State);
+        list.Add(new[] { new Exclusion("0x00000001", "x") });
+        Check.Equal(ExclusionState.Valid, list.Read().State);
+
+        test.Write(Config + "loot_exclusions.json", "{ damaged");
+        Check.Equal(ExclusionState.FromBackup, list.Read().State);
+        Check.Equal(1, list.Read().Items.Count);
+        list.Add(new[] { new Exclusion("0x00000002", "y") });
+        Check.Equal("{ damaged", test.Read(Config + "loot_exclusions.json.bad"));
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 2 });
+
+        File.Delete(test.PathOf(Config + "loot_exclusions.json"));
+        Check.That(list.Read() is { State: ExclusionState.FromBackup, Items.Count: 2 });
+
+        test.Write(Config + "loot_exclusions.json", "{ damaged");
+        test.Write(Config + "loot_exclusions.json.bak", """{"schema": 1, "revision": 1, "items": [{"id": "0x00000000"}]}""");
+        Check.Equal(ExclusionState.Paused, list.Read().State);
+        Check.Fails(ExitCode.InternalError, () => list.Add(new[] { new Exclusion("0x00000003", "z") }));
+        Check.That(Output.Esl(test, "exclusions", "list").Json.Texts("messages").Any(m => m.StartsWith("Ausschlussliste beschädigt - Sammeln pausiert", StringComparison.Ordinal)));
+        list.Reset();
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 0 });
+    }
+
+    [Test(6)]
+    public static void UnknownKeysStayAndLimitsHold()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Write(Config + "loot_exclusions.json", """{"schema": 1, "revision": 7, "x": 1.50, "items": [{"id": "0x00000001", "extra": true}]}""");
+        Exclusions list = new(test.Install, "beide");
+        list.Add(new[] { new Exclusion("0x00000001", "again"), new Exclusion("0x00000002", "new") });
+        string text = test.Read(Config + "loot_exclusions.json");
+        Check.That(text.Contains("1.50") && text.Contains("\"extra\": true") && text.Contains("\"revision\": 8"), text);
+
+        Check.Fails(ExitCode.Usage, () => list.Add(Enumerable.Range(1, Exclusions.MaxItems + 1).Select(i => new Exclusion($"0x{i:X8}", "")).ToList()));
+        Check.Equal(2, list.Read().Items.Count);
+        list.Add(Enumerable.Range(1, Exclusions.MaxItems).Select(i => new Exclusion($"0x{i:X8}", "")).ToList());
+        Check.Equal(Exclusions.MaxItems, list.Read().Items.Count);
+
+        test.Write(Config + "loot_exclusions.json", """{"schema": 2, "revision": 1, "items": [{"id": "0x00000009"}]}""");
+        Check.That(list.Read() is { State: ExclusionState.ReadOnly, Items.Count: 1 });
+        Check.Fails(ExitCode.InternalError, () => list.Remove("0x00000009"));
+        Check.Fails(ExitCode.InternalError, list.Reset);
+    }
+
+    [Test(6)]
+    public static void LockedFileGivesExit13()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        Exclusions list = new(test.Install, "beide");
+        list.Add(new[] { new Exclusion("0x00000001", "") });
+        using FileLock held = FileLock.ForFile(test.PathOf(Config + "loot_exclusions.json"));
+        Check.Fails(ExitCode.OtherOperationRunning, () => list.Remove("0x00000001"));
+        Check.Equal(1, list.Read().Items.Count, "reading works without the lock");
+    }
+}
+
+public static class PermissionTests
+{
+    private const string Key = "0x0123456789abcdef";
+    private const string FilePath = "esl/config/dedicated-server/loot_mod_server/loot_server_settings.json";
+
+    private static TestInstall Server()
+    {
+        TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
+        test.Add(Packages.FromExample("esl.mod.server.json"));
+        return test;
+    }
+
+    [Test(6)]
+    public static void EditableWithTheCli()
+    {
+        TestInstall test = Server();
+        Check.Equal(2, Output.Esl(test, "players", "enable", Key).Code, "without the confirmation");
+        Check.That(!File.Exists(test.PathOf(FilePath)));
+        Check.Equal(0, Output.Esl(test, "players", "enable", Key, "--confirmed-by-player", "--categories", "ground_pickables,enemy_corpses").Code);
+        JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+        JsonObject player = root.Object("players")!.Object(Key)!;
+        Check.That(root.Flag("enabled") && player.Flag("enabled") && player.Object("consent")!.Flag("confirmed_by_player"));
+        Check.Equal("ground_pickables,enemy_corpses", string.Join(",", player.Texts("categories")));
+
+        Check.Equal(0, Output.Esl(test, "players", "set", Key, "--radius", "enemy_corpses=6.5", "--label", "Beispiel").Code);
+        Check.Equal(2, Output.Esl(test, "players", "set", Key, "--radius", "world_chests=8.5").Code, "chests: at most 8 m");
+        Check.Equal(2, Output.Esl(test, "players", "set", Key, "--categories", "everything").Code);
+        Check.Equal(0, Output.Esl(test, "players", "exclude", Key, "add", "0xacb994b8").Code);
+        Check.Equal(0, Output.Esl(test, "players", "limits", "--observe-only", "on", "--max-radius", "6").Code);
+        Check.Equal(2, Output.Esl(test, "players", "limits", "--max-radius", "99").Code);
+        root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+        Check.That(root.Flag("observe_only"));
+        Check.Equal("0xACB994B8", root.Object("players")!.Object(Key)!.Texts("exclude").Single());
+
+        Check.Equal(0, Output.Esl(test, "players", "disable", Key).Code);
+        Check.That(!new ServerPermissions(test.Install, "dedicated-server").Players().Single().IsActive);
+        Check.Equal(2, Output.Esl(test, "players", "disable", "0x0000000000000001").Code, "unknown player");
+        Check.Equal(2, Output.Esl(test, "players", "enable", "0x123", "--confirmed-by-player").Code);
+        Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+        Check.Equal(2, Output.Esl(new TestInstall().WithLoader(), "players", "list").Code, "only on the server");
+    }
+
+    [Test(6)]
+    public static void InvalidFileIsShownAndNotUsed()
+    {
+        TestInstall test = Server();
+        JsonObject bad = Documents.ParseObject(File.ReadAllBytes(Path.Combine(Sources.Contracts, "examples", "invalid", "server-no-consent.json"))).Object("document")!;
+        test.Write(FilePath, Documents.ToBytes(bad));
+        Check.Equal(2, Output.Esl(test, "players", "validate").Code);
+        Check.Fails(ExitCode.InternalError, () => new ServerPermissions(test.Install, "dedicated-server").Players());
+        // An unrelated change does not save an invalid file, one that repairs it does.
+        string before = test.Read(FilePath);
+        Check.Fails(ExitCode.Usage, () => new ServerPermissions(test.Install, "dedicated-server").SetLimits(null, true, null, null));
+        Check.Equal(before, test.Read(FilePath));
+        string key = bad.Object("players")!.First().Key;
+        new ServerPermissions(test.Install, "dedicated-server").Enable(key, true, null);
+        Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+    }
+
+    [Test(6)]
+    public static void SeenPlayersAreListedWithRights()
+    {
+        TestInstall test = Server();
+        test.Write("esl/data/loot_mod_server/seen_players.json", """
+            {"schema": 1, "players": [{"key": "0x00000000000000aa", "slot": 2, "rights": 2, "first": "2026-12-24T12:00:00Z", "last": "2026-12-24T12:00:00Z", "online": true}]}
+            """);
+        (int code, JsonObject json) = Output.Esl(test, "players", "list");
+        Check.Equal(0, code);
+        Check.That(json.Texts("messages").Any(m => m.Contains("nicht freigegeben")) && json.Texts("messages").Any(m => m.Contains("Rechte seiner Gruppe reichen nicht")));
+    }
+}

@@ -1,0 +1,213 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace Esl.Core;
+
+/// <summary>A player of the server part. The key can be traced back to a Steam account: personal data.</summary>
+public sealed record PlayerPermission(string Key, string Label, bool Enabled, bool Confirmed, IReadOnlyList<string> Categories,
+    IReadOnlyDictionary<string, double> Radii, IReadOnlyList<string> Exclude)
+{
+    /// <summary>True only if the mod may really act for this player.</summary>
+    public bool IsActive => Enabled && Confirmed;
+}
+
+public sealed record SeenPlayer(string Key, int Slot, int Rights, string First, string Last, bool Online)
+{
+    /// <summary>The game rights that corpses, chests and plants need (contracts 11 rule 9).</summary>
+    public bool MayOpenInventories => (Rights & 0x0E) == 0x0E;
+}
+
+public sealed record ServerLimits(bool Enabled, bool ObserveOnly, IReadOnlyList<string> Categories, double MaxRadius);
+
+/// <summary>
+/// loot_server_settings.json: for whom the server collects. A player is off until the administrator
+/// confirms that the player asked for it. Invalid content is never saved.
+/// </summary>
+public sealed class ServerPermissions
+{
+    public const string ModId = "loot_mod_server";
+    public const string OnlyHere = "Verwaltung nur auf dem Server möglich.";
+
+    private const string SchemaName = "loot_server_settings";
+    private static readonly string[] AllCategories = { "ground_pickables", "mined_drops", "enemy_corpses", "world_chests" };
+
+    private readonly Installation install;
+    private readonly string profile;
+
+    public ServerPermissions(Installation install, string profile)
+    {
+        if (install.Side != Side.Server)
+            throw new EslException(ExitCode.Usage, OnlyHere);
+        this.install = install;
+        this.profile = Profiles.Require(install, profile).Id;
+    }
+
+    private string FilePath => Path.Combine(install.ConfigOf(profile, ModId), SchemaName + ".json");
+
+    /// <summary>Problems in German; empty if the file is valid or does not exist (then everybody is off).</summary>
+    public List<string> Validate()
+    {
+        Document document = Documents.Read(FilePath, null);
+        return document.State switch
+        {
+            DocumentState.Missing => new List<string>(),
+            DocumentState.Valid when document.Root!.Number("schema") > 1 => new List<string> { "Die Datei stammt von einer neueren Version." },
+            DocumentState.Valid => Schemas.Validate(SchemaName, document.Root),
+            _ => new List<string> { document.Problem },
+        };
+    }
+
+    public ServerLimits Limits()
+    {
+        JsonObject root = ReadOrDefault();
+        JsonObject limits = root.Object("limits")!;
+        return new ServerLimits(root.Flag("enabled"), root.Flag("observe_only"), limits.Texts("categories"), limits["max_radius_m"]!.GetValue<double>());
+    }
+
+    public List<PlayerPermission> Players() => ReadOrDefault().Object("players")!.Select(p => ToPlayer(p.Key, (JsonObject)p.Value!)).ToList();
+
+    /// <summary>Players that the server has seen, written by the server part of the mod.</summary>
+    public List<SeenPlayer> Seen() =>
+        (Documents.Read(Path.Combine(install.DataOf(ModId), "seen_players.json"), "seen_players").Root?.Objects("players") ?? Enumerable.Empty<JsonObject>())
+        .Select(p => new SeenPlayer(p.Text("key"), (int)p.Number("slot"), (int)p.Number("rights"), p.Text("first"), p.Text("last"), p.Flag("online"))).ToList();
+
+    /// <summary>
+    /// Switches a player on. confirmed: the administrator says that the player asked for it. Without
+    /// categories a new player gets those that the server allows.
+    /// </summary>
+    public void Enable(string key, bool confirmed, IReadOnlyList<string>? categories)
+    {
+        if (!confirmed)
+            throw new EslException(ExitCode.Usage, "Ein Spieler wird nur freigegeben, wenn er zugestimmt hat. Bitte das bestätigen.");
+        Change(root =>
+        {
+            JsonObject player = root.Child("players").Child(RequireKey(key));
+            // The first release in a new file is meant to work; later the main switch is left alone.
+            if (root.Number("revision") == 0)
+                root["enabled"] = true;
+            player["enabled"] = true;
+            player["consent"] = new JsonObject { ["confirmed_by_player"] = true, ["at"] = Documents.Now() };
+            if (categories != null || player["categories"] == null)
+                player["categories"] = JsonAccess.ToArray(categories != null ? CheckCategories(categories) : root.Object("limits")!.Texts("categories"));
+        });
+    }
+
+    public void Disable(string key) => ChangePlayer(key, player => player["enabled"] = false);
+
+    /// <summary>Changes only what is given. A radius of null removes the personal value.</summary>
+    public void Set(string key, IReadOnlyList<string>? categories, IReadOnlyDictionary<string, double?> radii, string? label) => ChangePlayer(key, player =>
+    {
+        if (categories != null)
+            player["categories"] = JsonAccess.ToArray(CheckCategories(categories));
+        foreach ((string category, double? radius) in radii)
+        {
+            CheckCategories(new[] { category });
+            if (radius == null)
+                player.Child("radius_m").Remove(category);
+            else
+                player.Child("radius_m")[category] = radius;
+        }
+        if (label != null)
+            player["label"] = label;
+    });
+
+    /// <summary>Switches one category of a player and leaves the others as the file has them now.</summary>
+    public void SetCategory(string key, string category, bool on) => ChangePlayer(key, player => Switch(player, category, on));
+
+    /// <summary>Switches one category of the whole server and leaves the others as the file has them now.</summary>
+    public void SetLimitCategory(string category, bool on) => Change(root => Switch(root.Child("limits"), category, on));
+
+    public void Exclude(string key, string itemId, bool add) => ChangePlayer(key, player =>
+    {
+        string id = ItemCatalog.RequireId(itemId);
+        List<string> items = player.Texts("exclude").Where(i => i != id).ToList();
+        if (add)
+            items.Add(id);
+        player["exclude"] = JsonAccess.ToArray(items);
+    });
+
+    public void SetLimits(bool? enabled, bool? observeOnly, IReadOnlyList<string>? categories, double? maxRadius) => Change(root =>
+    {
+        if (enabled != null)
+            root["enabled"] = enabled;
+        if (observeOnly != null)
+            root["observe_only"] = observeOnly;
+        if (categories != null)
+            root.Child("limits")["categories"] = JsonAccess.ToArray(CheckCategories(categories));
+        if (maxRadius != null)
+            root.Child("limits")["max_radius_m"] = maxRadius;
+    });
+
+    public static string RequireKey(string key) => key.Length == 18 && key.StartsWith("0x", StringComparison.Ordinal)
+        && ulong.TryParse(key.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong number) && number != 0
+        ? key.ToLowerInvariant()
+        : throw new EslException(ExitCode.Usage, "Der Spielerschlüssel hat die Form 0x und 16 Zeichen, zum Beispiel 0x0123456789abcdef.");
+
+    private static JsonObject NewFile() => new()
+    {
+        ["schema"] = 1,
+        ["revision"] = 0,
+        ["enabled"] = false,
+        ["observe_only"] = false,
+        ["limits"] = new JsonObject
+        {
+            ["categories"] = JsonAccess.ToArray(new[] { "ground_pickables", "enemy_corpses", "world_chests" }),
+            ["max_radius_m"] = 8.0,
+            ["events_per_player_pass"] = 2,
+            ["events_per_tick"] = 4,
+        },
+        ["players"] = new JsonObject(),
+    };
+
+    private JsonObject ReadOrDefault()
+    {
+        Document document = Documents.Read(FilePath, SchemaName);
+        return document.State switch
+        {
+            DocumentState.Missing => NewFile(),
+            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ ist ungültig. {document.Problem}"),
+            _ => document.Root!,
+        };
+    }
+
+    private static PlayerPermission ToPlayer(string key, JsonObject player) => new(key, player.Text("label"), player.Flag("enabled"),
+        player.Object("consent")?.Flag("confirmed_by_player") ?? false, player.Texts("categories"),
+        player.Object("radius_m")?.ToDictionary(r => r.Key, r => r.Value!.GetValue<double>()) ?? new Dictionary<string, double>(), player.Texts("exclude"));
+
+    private static IReadOnlyList<string> CheckCategories(IReadOnlyList<string> categories) =>
+        categories.FirstOrDefault(c => !AllCategories.Contains(c)) is string unknown
+            ? throw new EslException(ExitCode.Usage, $"„{unknown}“ ist keine Kategorie. Möglich sind: {string.Join(", ", AllCategories)}.")
+            : categories.Distinct().ToList();
+
+    private static void Switch(JsonObject owner, string category, bool on)
+    {
+        CheckCategories(new[] { category });
+        List<string> present = owner.Texts("categories");
+        owner["categories"] = JsonAccess.ToArray(AllCategories.Where(c => c == category ? on : present.Contains(c)));
+    }
+
+    private void ChangePlayer(string key, Action<JsonObject> change) => Change(root =>
+    {
+        if (root.Object("players")?[RequireKey(key)] is not JsonObject player)
+            throw new EslException(ExitCode.Usage, "Dieser Spieler ist noch nicht freigegeben.");
+        change(player);
+    });
+
+    // A file that is wrong only inside one player may be repaired, so the check comes after the change.
+    private void Change(Action<JsonObject> change)
+    {
+        Profiles.EnsureSettings(install, profile, ModId);
+        using FileLock fileLock = FileLock.ForFile(FilePath);
+        Document current = Documents.Read(FilePath, null);
+        if (current.State == DocumentState.Damaged)
+        {
+            Documents.KeepDamaged(FilePath);
+            throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ ist beschädigt und wird nicht geändert. {current.Problem}");
+        }
+        JsonObject root = current.Root ?? NewFile();
+        if (root.Number("schema") > 1)
+            throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ stammt von einer neueren Version und wird nicht geändert.");
+        change(root);
+        Documents.WriteRevision(FilePath, SchemaName, root);
+    }
+}
