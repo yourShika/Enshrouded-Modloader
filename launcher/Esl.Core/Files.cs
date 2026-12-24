@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -44,7 +45,7 @@ public static class Files
         }
         for (int attempt = 0; ; ++attempt)
         {
-            if (Native.MoveFileExW(temporary, path, Native.MoveReplaceExisting | Native.MoveWriteThrough))
+            if (Native.MoveFileExW(ForWindows(temporary), ForWindows(path), Native.MoveReplaceExisting | Native.MoveWriteThrough))
                 return;
             int error = Marshal.GetLastWin32Error();
             if (attempt == 20)
@@ -104,6 +105,22 @@ public static class Files
             Copy(Join(source, file), Join(target, file));
     }
 
+    /// <summary>The version resource of a program file. Nothing is executed.</summary>
+    public static FileVersionInfo VersionOf(string path) => FileVersionInfo.GetVersionInfo(ForWindows(path));
+
+    /// <summary>
+    /// Path for a direct call of Windows, which only takes long ones in this form. .NET does the same when it
+    /// opens files.
+    /// </summary>
+    private static string ForWindows(string path)
+    {
+        const int longest = 240;
+        string full = Path.GetFullPath(path);
+        if (full.Length < longest || full.StartsWith(@"\\?\", StringComparison.Ordinal))
+            return full;
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+    }
+
     /// <summary>
     /// The real path without short names and links. Windows reports running programs with it, so only so
     /// is a running game recognised for sure. Returns the input if the folder does not exist.
@@ -111,7 +128,7 @@ public static class Files
     public static string FinalPath(string path)
     {
         const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
-        using Microsoft.Win32.SafeHandles.SafeFileHandle handle = Native.CreateFileW(path, 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+        using Microsoft.Win32.SafeHandles.SafeFileHandle handle = Native.CreateFileW(ForWindows(path), 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
         System.Text.StringBuilder final = new(32768);
         if (handle.IsInvalid || Native.GetFinalPathNameByHandleW(handle, final, (uint)final.Capacity, 0) == 0)
             return path;

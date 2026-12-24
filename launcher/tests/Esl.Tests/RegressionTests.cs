@@ -588,6 +588,23 @@ public static class RegressionTests
         }
     }
 
+    // --- long paths ---
+
+    [Test(2)]
+    public static void PathsBeyond260CharactersWork()
+    {
+        string parent = Path.Combine(TestFolder.New("lang"), new string('a', 100), new string('b', 100));
+        TestInstall test = new(parent: parent);
+        test.WithLoader().Add(Packages.Mod("a_mod", "1.0.0"));
+        Check.That(test.PathOf("esl/state/ledger.json").Length > 260);
+        Check.Equal(0, Output.Esl(test, "verify").Code);
+        Check.Equal(0, Output.Esl(test, "profile", "create", "Lang").Code);
+        Check.Equal(0, Output.Esl(test, "uninstall", "a_mod").Code);
+        string deep = Path.Combine(test.Folder, new string('c', 100));
+        Directory.CreateDirectory(deep);
+        Check.Equal(deep, Files.FinalPath(deep.ToUpperInvariant()));
+    }
+
     // --- chained DLLs ---
 
     [Test(2)]

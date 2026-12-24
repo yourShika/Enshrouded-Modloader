@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 
 namespace Esl.Core;
@@ -389,7 +388,7 @@ public static class Installer
 
     private static string LoaderVersionOf(string proxy)
     {
-        FileVersionInfo info = FileVersionInfo.GetVersionInfo(proxy);
+        FileVersionInfo info = Files.VersionOf(proxy);
         if (info.ProductName != Proxy.ProductName)
             throw new EslException(ExitCode.InvalidPackage, "Paket abgelehnt: „dinput8.dll“ gehört nicht zu diesem Modloader.");
         return string.Create(CultureInfo.InvariantCulture, $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}");

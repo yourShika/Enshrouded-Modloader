@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Esl.Core;
 
 public enum ProxyState
@@ -28,7 +26,7 @@ public static class Proxy
     /// <summary>Ours is a file with the recorded hash or with our version resource. Nothing is executed.</summary>
     public static bool IsOurs(Installation install, string path) =>
         Ledger.Read(install).HashOf(Installation.ProxyName) == Files.Sha256(path)
-        || FileVersionInfo.GetVersionInfo(path).ProductName == ProductName;
+        || Files.VersionOf(path).ProductName == ProductName;
 
     /// <summary>DLLs of other mods that our dinput8.dll starts, too (dinput8-chain.ini).</summary>
     public static List<string> ChainedDlls(Installation install)

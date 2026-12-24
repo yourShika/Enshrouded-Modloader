@@ -93,9 +93,9 @@ internal static class Packages
 /// <summary>A temporary game folder. The program in it is only a text file, unless a test needs a process.</summary>
 internal sealed class TestInstall
 {
-    public TestInstall(Side side = Side.Client, string build = "27410447")
+    public TestInstall(Side side = Side.Client, string build = "27410447", string? parent = null)
     {
-        string steam = TestFolder.New("steam");
+        string steam = parent ?? TestFolder.New("steam");
         string app = side == Side.Client ? Steam.ClientAppId : Steam.ServerAppId;
         string name = side == Side.Client ? "Enshrouded" : "EnshroudedServer";
         Folder = Path.Combine(steam, "steamapps", "common", name);
