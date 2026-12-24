@@ -575,10 +575,18 @@ def test_row_damaged_or_empty_mod():
 
 def test_row_process_still_runs():
     game = two_mods('row-second')
-    first = game.start('--winmm', 20, '--run', 4000)
-    time.sleep(1.2)
-    marker = game.read('esl/state/session.json')
-    assert json.loads(marker)['stage'] == 'warmup'
+    first = game.start('--winmm', 20, '--run', 8000)
+    marker = '{}'
+    for _ in range(60):  # not a fixed time: other builds may slow this process down
+        time.sleep(0.1)
+        if os.path.exists(game.path('esl/state/session.json')):
+            try:
+                marker = game.read('esl/state/session.json') or '{}'
+                if json.loads(marker).get('stage') == 'warmup':
+                    break
+            except (OSError, ValueError):
+                pass  # just being replaced
+    assert json.loads(marker).get('stage') == 'warmup', marker
     second = game.start(*SHORT)
     result = game.watch(second)
     assert result.code == CODE and result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}, result.status
