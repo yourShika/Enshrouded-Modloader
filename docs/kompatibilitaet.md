@@ -15,8 +15,8 @@ Stand: 24.12.2026. Spielclient Build 27410447, Dedicated Server Build 27410843.
 - Bestätigte Zeilen gelten für die **bisherigen Ausgaben unserer Mods unter Shroudtopia**, wenn dort
   nichts anderes steht.
 - Der neue Enshrouded Modloader startete am 24.12.2026 als Vorabversion im echten Spiel mit Minimap Plus und
-  Loot Magnet 2.0.0 **bis ins Hauptmenü** und auf einer Kopie des Dedicated Servers **ohne eine Mod von uns**.
-  In einer Welt wurde er noch nicht gespielt. Andere Kombinationen mit den Mods 2.0.0 sind **nicht geprüft**.
+  Loot Magnet 2.0.0 **bis ins Hauptmenü** und auf einer Kopie des Dedicated Servers mit Loot Magnet Server 2.0.0, dort aber
+  **ohne Spieler**. In einer Welt wurde er noch nicht gespielt. Andere Kombinationen mit den Mods 2.0.0 sind **nicht geprüft**.
 - Fremde Mods sind auf dem Dedicated Server nicht praktisch bestätigt.
 - Für diese Liste wurde keine fremde Mod heruntergeladen. (N) heißt: Angabe nur aus einem Suchauszug der
   Nexus-Seite. Die Seite selbst lässt keinen automatischen Abruf zu, die Angabe ist also **nicht nachprüfbar**.
@@ -30,7 +30,9 @@ Stand: 24.12.2026. Spielclient Build 27410447, Dedicated Server Build 27410843.
 | [Shroudtopia](https://github.com/s0t7x/shroudtopia) 0.1.1 vom 16.02.2026 (`winmm.dll`) | 27410447, 27234833, 27093864 | Client | Minimap Plus und Loot Magnet, allein gespielt | praktisch bestätigt | keine nötig |
 | Shroudtopia 0.1.1 | 27410447, 27234833, 26430625 | Client | dieselben Mods, als Gast auf einem Server | teilweise | Minimap läuft; gesammelt wird nur dort, wo die Welt läuft |
 | Enshrouded Modloader, Vorabversion, zusammen mit Shroudtopia 0.1.1 und Greeneye Loader 1.2.5 | 27410447 | Client | alle drei Loader, dazu Minimap Plus und Loot Magnet unter Shroudtopia | teilweise | Start bis ins Hauptmenü ist belegt, das Spielen in einer Welt nicht |
-| Enshrouded Modloader, Vorabversion | 27410843 | Server | allein, leeres Profil | praktisch bestätigt | Start und geordnetes Beenden; keine Mod geprüft |
+| Enshrouded Modloader 0.9.0 | 27410843 | Server | allein, ohne Mods | praktisch bestätigt | Start und geordnetes Beenden |
+| Enshrouded Modloader 0.9.0 | 27410843 | Server | mit Loot Magnet Server 2.0.0 | teilweise | Start, Freigaben im laufenden Betrieb und geordnetes Beenden sind belegt; mit echten Spielern nicht geprüft |
+| Enshrouded Modloader, Vorabversion | 27410447 | Client | Minimap Plus und Loot Magnet 2.0.0, Shroudtopia abgeschaltet | teilweise | Start bis ins Hauptmenü ist belegt, das Spielen in einer Welt nicht |
 | Shroudtopia 0.1.1 | 27410843 | Server | Laden auf dem Dedicated Server | nur dokumentiert | erst mit einer Testwelt ausprobieren |
 | Shroudtopia 0.1.1 | 27410447 | Client | dieselbe Mod in `mods` und im Enshrouded Modloader | nicht geprüft | der Modloader lässt seine Kopie weg; `esl foreign shroudtopia-off` schaltet Shroudtopia ab |
 | [Shroudtopia 1.0 compatibility](https://github.com/Aerox912/shroudtopia-1.0-compatibility) r2 vom 16.10.2026 (`winmm.dll`) | 25966634 laut Autor | Client | statt Shroudtopia 0.1.1 | nicht geprüft | nicht nötig, 0.1.1 läuft; gleicher Dateiname, nie beide |
