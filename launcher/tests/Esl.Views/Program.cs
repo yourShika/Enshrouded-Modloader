@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -51,6 +52,8 @@ internal static class Program
                 await Client(new Stage(folder, isDark: true));
                 await Server(new Stage(folder, isDark: true));
                 await SwitchesFollowTheirCommand(new Stage(folder, isDark: false));
+                await WheelOverAListScrollsThePage(new Stage(folder, isDark: false));
+                WindowIsComplete();
                 code = Report();
             }
             catch (Exception e)
@@ -235,6 +238,34 @@ internal static class Program
             await window.Shell.Settled();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         }
+    }
+
+    private static async Task WheelOverAListScrollsThePage(Stage stage)
+    {
+        TestWindow window = await TestWindow.Open(WindowTests.Client());
+        stage.Use(window.Shell);
+        stage.Resize(944, 400);
+        window.Shell.Settings.Choose("loot_mod");
+        await window.Show(window.Shell.Settings);
+        ComboBox list = stage.Find<ComboBox>("Taste für das Menü");
+        DependencyObject parent = list;
+        while (parent is not ScrollViewer)
+            parent = VisualTreeHelper.GetParent(parent);
+        MouseWheelEventArgs wheel = new(Mouse.PrimaryDevice, 0, -Mouse.MouseWheelDeltaForOneLine) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+        list.RaiseEvent(wheel);
+        stage.Find<ComboBox>("Taste für das Menü");
+        Check.That(wheel.Handled && ((ScrollViewer)parent).VerticalOffset > 0, $"offset {((ScrollViewer)parent).VerticalOffset}");
+        Check.Equal("F9", window.Shell.Settings.Fields[2].Text);
+        Console.WriteLine("ok    the wheel over a closed list scrolls the page");
+    }
+
+    /// <summary>Creates the real window object, which reads nothing and has no handle before it is shown.</summary>
+    private static void WindowIsComplete()
+    {
+        MainWindow window = new();
+        Check.That(window.View.DataContext is ShellViewModel && new WindowInteropHelper(window).Handle == IntPtr.Zero);
+        Check.That(window is { Title: "Enshrouded Modloader", MinWidth: 960, MinHeight: 640 });
+        Console.WriteLine("ok    the window can be created");
     }
 
     /// <summary>A client with everything a page can show, among it Shroudtopia and a locked mod.</summary>

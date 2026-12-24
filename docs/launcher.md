@@ -1,17 +1,44 @@
 # Launcher und Kommandozeile
 
-Der Launcher installiert Mods, verwaltet Profile und startet den Spielclient oder den Dedicated
-Server. Alles, was er kann, geht auch mit der Kommandozeile `esl.exe`, siehe
+Der Launcher `EslLauncher.exe` installiert Mods, verwaltet Profile und startet den Spielclient oder den
+Dedicated Server. Fast alles geht auch mit der Kommandozeile `esl.exe`, siehe
 [launcher-cli.md](launcher-cli.md). Welche fremden Mods sich vertragen, steht in
 [kompatibilitaet.md](kompatibilitaet.md).
 
-Voraussetzung: Windows 10 oder 11 (x64) mit der .NET-8-Laufzeit. Das Programm lädt nichts aus dem
+Voraussetzung: Windows 10 oder 11 (x64) mit der .NET-8-Desktoplaufzeit. Für `esl.exe` allein reicht die
+.NET-8-Laufzeit. Das Programm lädt nichts aus dem
 Internet und braucht keine Administratorrechte. Unter Linux, Wine, Proton oder AMP wurde es nicht getestet.
+
+## Das Fenster
+
+Oben wählst du das Ziel: **Spielclient** (orange) oder **Dedicated Server** (blau). Daneben startest du
+es, darunter stehen Ordner, aktives Profil, Zustand, Modloader und Spielversion. Links sind die Bereiche:
+
+| Bereich | Was du dort tust |
+|---|---|
+| Mods | Mods im Profil an- und ausschalten, Zustand und Abhilfe lesen |
+| Einstellungen | Werte je Mod und Profil ändern, einzeln auf die Vorgabe zurücksetzen |
+| Ausschlüsse | Gegenstände suchen, die Loot Magnet liegen lässt (nur Spielclient) |
+| Freigaben | bestimmen, für wen der Server sammelt (nur Dedicated Server) |
+| Profile | anlegen, kopieren, umbenennen, zurücksetzen, verwenden |
+| Pakete | installieren mit Vorschau, entfernen, rückgängig machen |
+| Andere Loader | fremde Programme sehen, Shroudtopia ausschalten und wieder einschalten |
+| Protokoll | Protokolle lesen und filtern |
+| Diagnose | anonymen Bericht speichern, installierte Dateien prüfen |
+
+- Hell oder dunkel richtet sich nach Windows.
+- Alles geht mit der Tastatur: Tab und Pfeiltasten, Leertaste zum Schalten, Alt mit dem unterstrichenen
+  Buchstaben, Enter übernimmt ein Textfeld, Esc bricht eine Rückfrage ab, F5 liest neu ein.
+- Änderungen von außen, etwa durch das Menü im Spiel, erscheinen nach etwa zwei Sekunden.
+- Das Schließen beendet weder das Spiel noch den Server.
+- Das Fenster merkt sich nur das Ziel und selbst gewählte Ordner, in
+  `%LOCALAPPDATA%\EnshroudedModloader\launcher.json`.
 
 ## Was wo liegt
 
 Alles Eigene liegt im Spielordner unter `esl`, dazu kommt nur `dinput8.dll`. In den Ordner `mods`
-von Shroudtopia schreibt der Launcher nichts, außer du verlangst es mit `export-legacy`.
+von Shroudtopia schreibt der Launcher nichts, außer du verlangst es mit „Höhlenkarten an die alte
+Minimap geben“ oder `export-legacy`.
 
 | Ort | Inhalt |
 |---|---|
@@ -20,7 +47,7 @@ von Shroudtopia schreibt der Launcher nichts, außer du verlangst es mit `export
 | `esl\config\<Profil>\<Mod>` | Einstellungen, je Profil getrennt |
 | `esl\config\_vorlage` | Stand nach der Übernahme aus der alten Installation |
 | `esl\data\<Mod>` | Daten für alle Profile, zum Beispiel die Höhlenkarte |
-| `%LOCALAPPDATA%\EnshroudedModloader` | Sicherungen |
+| `%LOCALAPPDATA%\EnshroudedModloader` | Sicherungen, gemerkte Ordner des Fensters |
 
 Spielclient und Dedicated Server haben eigene Ordner. Eine Änderung am Client ändert nie den Server.
 
@@ -45,8 +72,8 @@ Dateien bleiben unverändert. Gibt es im neuen Ordner schon Daten, bleiben diese
 Pakete für Shroudtopia (Ordner `mods/<Name>/` mit `mod.json`) nimmt der Launcher auch an. Er zeigt
 dann „Herkunft nicht geprüft“ und behandelt sie als experimentell.
 
-Lädt Shroudtopia dieselbe Mod schon, startet der Modloader sie nicht noch einmal. `esl foreign
-shroudtopia-off` kann den Hauptschalter von Shroudtopia ausschalten. Vorher siehst du, was sich
+Lädt Shroudtopia dieselbe Mod schon, startet der Modloader sie nicht noch einmal. „Shroudtopia
+ausschalten“ unter „Andere Loader“ oder `esl foreign shroudtopia-off` stellt dessen Hauptschalter aus. Vorher siehst du, was sich
 ändert, es wird gesichert, und du kannst es zurücknehmen.
 
 ## Was die Zustände bedeuten
@@ -86,7 +113,7 @@ passiert nichts. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes
 
 ## Diagnosebericht
 
-`esl diag bericht.zip` sammelt Zustand, Profile, Paketbeschreibungen, Dateiliste und Protokolle des
+„Bericht speichern“ oder `esl diag bericht.zip` sammelt Zustand, Profile, Paketbeschreibungen, Dateiliste und Protokolle des
 Modloaders. Benutzer- und Computername, Pfade, Steam-Namen und -Nummern, Adressen, Servername,
 Passwörter und Spielerschlüssel werden ersetzt. Servereinstellungen, Freigaben und die Liste gesehener
 Spieler kommen gar nicht hinein. Schau trotzdem kurz hinein, bevor du ihn weitergibst.
@@ -97,8 +124,12 @@ Nötig ist das .NET SDK aus `launcher/global.json`. Es werden keine Pakete gelad
 
 ```
 powershell -ExecutionPolicy Bypass -File launcher\build-launcher.ps1 [-LowPriority] [-SkipTests]
-powershell -ExecutionPolicy Bypass -File launcher\run-tests.ps1 [-Filter criterion=2] [-Baseline <Ordner>]
+powershell -ExecutionPolicy Bypass -File launcher\run-tests.ps1 [-Filter criterion=2] [-Baseline <Ordner>] [-Previews <Ordner>]
 ```
+
+Zu den Tests gehört ein Durchgang, der jede Seite des Fensters im Speicher zeichnet und als Bild ablegt
+(`-Previews`, sonst `launcher\out\previews`). Dabei öffnet sich kein Fenster. Er meldet falsche Bindungen,
+Knöpfe ohne Funktion, Befehle ohne Knopf, fehlende Namen für Vorleseprogramme und abgeschnittene Texte.
 
 `-Baseline` zeigt auf Kopien der alten Dateien (`shroudtopia.json`, `mods\…`). Ohne sie werden drei
 Tests übersprungen und als `SKIP` gemeldet. Das Ergebnis liegt in `launcher\out`.
@@ -106,10 +137,43 @@ Tests übersprungen und als `SKIP` gemeldet. Das Ergebnis liegt in `launcher\out
 | Projekt | Inhalt |
 |---|---|
 | `launcher/Esl.Core` | alle Regeln, ohne Fenster |
+| `launcher/Esl.ViewModels` | was das Fenster zeigt und was seine Knöpfe tun, ohne Oberfläche |
+| `launcher/Esl.Launcher` | `EslLauncher.exe`, die Oberfläche (WPF) |
 | `launcher/Esl.Cli` | `esl.exe` |
 | `launcher/tests/Esl.Tests` | Testprogramm; die Zahl in Klammern ist das Abnahmekriterium |
+| `launcher/tests/Esl.Views` | zeichnet und prüft alle Seiten im Speicher |
 | `launcher/tests/FakeServer` | Ersatz für den Server, zählt die Signale |
 | `launcher/tests/resolve` | eigene Fälle für die Modauswahl; die gemeinsamen liegen in `tests/fixtures/resolve` |
+
+## Prüfliste: Anforderungen, Ort im Fenster, Test
+
+Alle Tests stehen in `launcher/tests/Esl.Tests/WindowTests.cs`, wenn nichts anderes dabeisteht. Der Test
+`EveryCommandWasPressedByATest` schlägt fehl, sobald ein Befehl von keinem Test ausgelöst wird.
+`Esl.Views` schlägt fehl, sobald ein Befehl an keinem Bedienelement hängt.
+
+| Anforderung | Ort und Befehl | Test |
+|---|---|---|
+| Ziel „Spielclient“ oder „Dedicated Server“ | Kopf: `SelectClientCommand`, `SelectServerCommand` | `FindsTheTargetsAndSwitchesBetweenThem` |
+| Pfad, Build, aktives Profil | Kopf: `Folder`, `BuildText`, `SelectedProfile`; `ChooseFolderCommand`, `UseSteamFolderCommand`, `ShowFolderCommand` | `SteamFolderAndOwnFolder`, `NothingFound` |
+| „Ohne Mods starten“, ehrliches „Vanilla“ | Kopf: `StartWithoutModsCommand` | `StartWithProfileAndWithoutMods` |
+| „Mit Profil starten“, Hinweis auf die Gegenseite vor dem Start | Kopf: `StartCommand` | `StartWithProfileAndWithoutMods`, `RemarksComeBeforeTheStart` |
+| „Server starten“, „Geordnet stoppen“, „Neu starten“, „Server startet noch“ | Kopf: `StartCommand`, `StopCommand`, `RestartCommand` | `ServerStartStopRestartKill` |
+| nur selbst gestartete Server beenden, Doppelklick sendet ein Signal | Kopf: `StopCommand` | `ServerStartStopRestartKill`; `ServerTests` |
+| sofort beenden, getrennt und mit Rückfrage | Kopf: `KillCommand` | `ServerStartStopRestartKill` |
+| Schließen beendet nichts | `PrepareToCloseAsync` | `ServerStartStopRestartKill` |
+| Name, Version, Seite, Schalter, Zustand und Abhilfe je Mod | Mods: `ToggleCommand`, `ReleaseCommand` | `ModSwitchesAndLinks`; `StatusTests` |
+| Wege zu Einstellungen, Ausschlüssen, Freigaben | Mods: `SettingsCommand`, `PanelCommand` | `ModSwitchesAndLinks` |
+| Einstellungen ohne JSON, aus `esl.settings.json` erzeugt | Einstellungen: `ToggleCommand`, `ResetCommand`, `Text` | `SettingsPageIsGenerated` |
+| Ausschlussliste | Ausschlüsse: `AddCommand`, `AddAllCommand`, `RemoveCommand`, `ResetCommand` | `ExclusionsInTheWindow` |
+| Freigaben: Zustimmung, Schalter, Arten, Reichweiten, Ausschlüsse, gesehene Spieler | Freigaben: `EnableCommand`, `DisableCommand`, `EnabledCommand`, `ObserveCommand`, `ToggleCommand` | `PermissionsInTheWindow` |
+| „Verwaltung nur auf dem Server möglich“ | Freigaben am Client: `ServerCommand` | `PermissionsInTheWindow` |
+| Profile anlegen, kopieren, umbenennen, zurücksetzen; Client ändert Server nicht | Profile: `CreateCommand`, `CopyCommand`, `EditedName`, `ResetCommand`, `UseCommand` | `ProfilesInTheWindow` |
+| Paket: Vorschau, Konflikte, Sicherung, Rückgängig | Pakete: `OpenCommand`, `ExecuteCommand`, `CloseCommand`, `RemoveCommand`, `UndoCommand`, `ImportCommand` | `InstallConflictRemoveUndo`, `EmptyInstallationLeadsToThePackages` |
+| Dateien fremder Programme nur nach Rückfrage ändern | Andere Loader: `SwitchOffCommand`, `UndoCommand`, `ExportCommand` | `OtherLoaders` |
+| Protokollansicht | Protokoll: `ProblemsCommand`, `FolderCommand`, `Filter` | `LogView` |
+| anonymer Diagnosebericht | Diagnose: `ExportCommand`, `ShowReportCommand`, `VerifyCommand` | `DiagnosisAndVerify`; `DiagnosisTests` |
+| Änderungen während das Spiel läuft: „Neustart erforderlich“ | Meldung | `RunningClient` |
+| Kommandozeile mit Rückgabewerten | [launcher-cli.md](launcher-cli.md) | `Esl.Tests` |
 
 ## Stand
 
@@ -119,5 +183,5 @@ Tests übersprungen und als `SKIP` gemeldet. Das Ergebnis liegt in `launcher\out
 | Start des Spiels über Steam | implementiert, Live-Test offen |
 | Start und Stopp des echten Dedicated Servers | implementiert, Live-Test offen |
 | Zustand aus dem laufenden Spiel | implementiert, Live-Test offen |
-| Fenster | noch nicht umgesetzt |
+| Fenster | implementiert, Befehle geprüft und Seiten im Speicher gezeichnet, Live-Test offen |
 | Linux, Wine, Proton, AMP | nicht geprüft |

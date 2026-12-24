@@ -12,10 +12,12 @@ Stand: 24.12.2026. Spielclient Build 27410447, Dedicated Server Build 27410843.
 | teilweise | ein Teil geht, der Rest steht in der Zeile |
 | nicht geprüft | weder Beleg noch Test |
 
-- Alle bestätigten Zeilen gelten für die **bisherigen Ausgaben unserer Mods unter Shroudtopia**. Der
-  neue Enshrouded Modloader lief noch in keinem echten Spiel. Jede Kombination mit ihm ist deshalb
-  **nicht geprüft**, bis ein Live-Test vorliegt.
-- Auf dem Dedicated Server ist nichts praktisch bestätigt.
+- Bestätigte Zeilen gelten für die **bisherigen Ausgaben unserer Mods unter Shroudtopia**, wenn dort
+  nichts anderes steht.
+- Der neue Enshrouded Modloader startete am 24.12.2026 als Vorabversion im echten Spiel bis ins Hauptmenü
+  und auf einer Kopie des Dedicated Servers, beide Male **ohne eine Mod von uns**. Die Mods 2.0.0 liefen
+  noch nicht mit ihm im Spiel. Jede Kombination mit ihnen ist **nicht geprüft**, bis ein Live-Test vorliegt.
+- Fremde Mods sind auf dem Dedicated Server nicht praktisch bestätigt.
 - Für diese Liste wurde keine fremde Mod heruntergeladen. (N) heißt: Angabe aus einem Suchauszug der
   Nexus-Seite, nicht von der Seite selbst. Vor einer Entscheidung bitte dort nachsehen.
 
@@ -25,6 +27,8 @@ Stand: 24.12.2026. Spielclient Build 27410447, Dedicated Server Build 27410843.
 |---|---|---|---|---|---|
 | [Shroudtopia](https://github.com/s0t7x/shroudtopia) 0.1.1 | 27410447, 27234833, 27093864 | Client | Minimap Plus und Loot Magnet, allein gespielt | praktisch bestätigt | keine nötig |
 | Shroudtopia 0.1.1 | 27410447, 27234833, 26430625 | Client | dieselben Mods, als Gast auf einem Server | teilweise | Minimap läuft; gesammelt wird nur dort, wo die Welt läuft |
+| Enshrouded Modloader, Vorabversion, zusammen mit Shroudtopia 0.1.1 und Greeneye Loader 1.2.5 | 27410447 | Client | alle drei Loader, dazu Minimap Plus und Loot Magnet unter Shroudtopia | teilweise | Start bis ins Hauptmenü ist belegt, das Spielen in einer Welt nicht |
+| Enshrouded Modloader, Vorabversion | 27410843 | Server | allein, leeres Profil | praktisch bestätigt | Start und geordnetes Beenden; keine Mod geprüft |
 | Shroudtopia 0.1.1 | 27410843 | Server | Laden auf dem Dedicated Server | nur dokumentiert | erst mit einer Testwelt ausprobieren |
 | Shroudtopia 0.1.1 | 27410447 | Client | dieselbe Mod in `mods` und im Enshrouded Modloader | nicht geprüft | der Modloader lässt seine Kopie weg; `esl foreign shroudtopia-off` schaltet Shroudtopia ab |
 | [Shroudtopia 1.0 compatibility](https://github.com/Aerox912/shroudtopia-1.0-compatibility) r2 | 25966634 laut Autor | Client | statt Shroudtopia 0.1.1 | nicht geprüft | nicht nötig, 0.1.1 läuft |
