@@ -1,4 +1,7 @@
 
+# The same line ends everywhere: some sources are compiled in as they are.
+* text=auto eol=lf
+
 # frozen SDK copy, compared by hash
 sdk/** -text
 tests/fixtures/** -text

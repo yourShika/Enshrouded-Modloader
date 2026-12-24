@@ -126,12 +126,8 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-# The commit time in UTC as time stamp and fixed line ends: the same commit gives the same bytes.
+# Fixed time stamp and line ends (.gitattributes): the same sources give the same bytes, also without git.
 $stamp = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-if (Get-Command git -ErrorAction SilentlyContinue) {
-    $seconds = git -C $root log -1 --format=%ct
-    if ($LASTEXITCODE -eq 0 -and $seconds) { $stamp = [DateTimeOffset]::FromUnixTimeSeconds([long]$seconds) }
-}
 function Get-Text([string[]]$files, [string]$newLine = "`r`n") {
     $parts = foreach ($file in $files) { [System.IO.File]::ReadAllText((Join-Path $root $file)).Replace("`r`n", "`n").Trim() }
     $text = ($parts -join ("`n`n" + "-" * 78 + "`n`n")).Replace("@VERSION@", $version) + "`n"

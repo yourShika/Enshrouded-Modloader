@@ -21,7 +21,7 @@ Server-Teil von Loot Magnet mit echten Spielern, Linux und AMP.
 
 1. `Enshrouded-Launcher-v0.9.0.zip` in einen eigenen Ordner entpacken und `EslLauncher.exe` starten. Nötig
    ist die .NET Desktop Runtime 8 (x64) von Microsoft, für Minimap Plus und Loot Magnet außerdem die
-   Microsoft Visual C++ 2015-2022 Redistributable (x64).
+   Microsoft Visual C++ 2015-2022 Redistributable (x64) in der aktuellen Version.
 2. Unter „Pakete“ zuerst die Zip des Modloaders installieren, dann die Zip jeder Mod. Es muss die mit
    `-esl.zip` am Ende sein, zum Beispiel `Enshrouded-Minimap-Plus-v2.0.0-esl.zip` und
    `Enshrouded-Loot-Magnet-v2.0.0-esl.zip`, nicht die mit „shroudtopia“ im Namen.
@@ -52,7 +52,8 @@ Er ändert keine Datei des Spiels, verbindet sich nicht mit dem Internet und sch
 ## Selbst bauen
 
 Nötig: Visual Studio 2022 mit „Desktopentwicklung mit C++“ (v143), für die Tests Python 3.8 oder neuer,
-für den Launcher das .NET SDK aus `launcher/global.json`.
+für den Launcher das .NET SDK aus `launcher/global.json`. Ohne dieses SDK entsteht gar kein Paket, auch
+nicht die Zips des Modloaders. Nur `-NoZip` geht ohne.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-release.ps1                 # alles, Pakete in dist
@@ -60,6 +61,7 @@ powershell -ExecutionPolicy Bypass -File build-release.ps1 -LowPriority    # ein
 ```
 
 `-SkipTests` lässt die Tests weg, `-NoZip` die Pakete und den Launcher. Es wird nichts heruntergeladen.
+Dieselben Quellen und Werkzeuge ergeben Byte für Byte dieselben Pakete, auch ohne Git.
 
 | Ordner | Inhalt |
 |---|---|
