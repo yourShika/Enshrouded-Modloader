@@ -1,0 +1,4 @@
+#define ESL_FILE "esl_shroudtopia.dll"
+#define ESL_NAME "EslShroudtopia"
+#define ESL_TEXT "Enshrouded Modloader: adapter for Shroudtopia mods"
+#include "../loader/version.rc.h"

@@ -1,0 +1,108 @@
+#pragma once
+// Crash marker, last good set and quarantine (CONTRACTS.md 4.3).
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "files.h"
+#include "json.h"
+#include "resolve.h"
+
+namespace Esl
+{
+    struct Session
+    {
+        std::uint64_t pid = 0;
+        std::string processCreated;
+        std::string profile;
+        std::string snapshot;
+        std::string stage;                      // resolve, load, start, warmup, ready
+        std::string currentMod;
+        std::string currentSha256;              // own extra key: the DLL that currentMod stands for
+        std::vector<std::string> failedOnce;    // own extra key: sets that broke once and were never ready
+        bool clean = false;
+    };
+
+    bool ParseSession(const std::string& text, Session& out);
+    std::string WriteSession(const Session& session);
+
+    struct LastGood
+    {
+        std::string snapshot;
+        std::vector<ModHash> mods;
+    };
+
+    enum class StartKind { Normal, Fallback, Safe };
+
+    // What the marker of the last start means for this one.
+    struct Verdict
+    {
+        StartKind kind = StartKind::Normal;
+        std::string reason;                         // German, for status.json
+        bool readPackages = true;                   // false: our own resolving may be what broke
+        bool chainBroke = false;                    // a DLL of dinput8-chain.ini did it
+        bool ownMarker = true;                      // false: another instance is running
+        std::optional<ModHash> quarantine;          // sha256 empty if the marker does not say
+        std::string quarantineReason;               // crash_in_load, crash_in_start
+        std::string brokenSnapshot;                 // a set that broke during warm-up
+    };
+
+    enum class MarkerFile { Missing, Damaged, Valid };
+    Verdict JudgeMarker(MarkerFile file, const Session& last, bool stillRunning, const std::optional<LastGood>& lastGood);
+
+    // A set that broke in warm-up: fall back to the last good mods, or start without mods.
+    Verdict JudgeBrokenSet(const std::string& snapshot, const std::optional<LastGood>& lastGood);
+
+    std::optional<LastGood> ReadLastGood(const std::wstring& path);
+    bool WriteLastGood(const std::wstring& path, const std::string& profile, const std::string& gameBuild,
+                       const std::string& snapshot, const std::vector<Package*>& mods);
+
+    // quarantine.json. Every change reads the file again under its lock.
+    class Quarantine
+    {
+    public:
+        explicit Quarantine(std::wstring path);
+        const std::vector<ModHash>& Mods() const { return m_mods; }
+        bool HasSnapshot(const std::string& snapshot) const;
+        // The changes stay valid in memory even if the file could not be written (false).
+        bool AddMod(const ModHash& mod, const std::string& reason);
+        bool AddSnapshot(const std::string& snapshot);
+        bool Release(const std::vector<std::string>& ids);      // these mods and all sets
+
+    private:
+        template <typename Change> bool Edit(Change change);
+        void Take(const Json& json);
+
+        std::wstring m_path;
+        std::vector<ModHash> m_mods;
+        std::vector<std::string> m_snapshots;
+    };
+
+    // esl\state\session.json of this process.
+    class Marker
+    {
+    public:
+        void Open(std::wstring path, Session session);           // nothing is written yet
+        bool Write(const char* stage, const Package* current);   // current = mod that is being called
+        bool WriteChain();                                       // the chained DLLs are being loaded
+        // DLL_PROCESS_DETACH: one prepared write, no lock and no heap. Only if no mod is being called.
+        void OnDetach();
+        void ForgetFailure(const std::string& snapshot);
+        void SetSnapshot(const std::string& snapshot) { m_session.snapshot = snapshot; }
+        bool IsOwn() const { return m_own; }
+
+    private:
+        bool Save();
+
+        std::wstring m_path;
+        Session m_session;
+        bool m_own = false;
+        HANDLE m_file = INVALID_HANDLE_VALUE;   // open between two writes, for OnDetach
+        char m_clean[4096] = {};                // the same marker with ended = clean
+        DWORD m_cleanSize = 0;                  // 0 while a mod is being called
+    };
+
+    std::string ProcessCreated(HANDLE process);                  // FILETIME as decimal text
+    bool IsRunning(std::uint64_t pid, const std::string& created);
+}
