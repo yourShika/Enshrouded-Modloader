@@ -2,7 +2,10 @@
 // Order and rules: CONTRACTS.md section 4.
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <memory>
+#include <utility>
 
 #include "../proxy/chain.h"
 #include "../sdk/esl_sdk.h"
@@ -92,12 +95,39 @@ namespace Esl
             return "unknown";
         }
 
-        std::string ExeStamp()
+        std::uint32_t ExeStamp()
         {
             const auto* base = reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
             const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
             const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-            return std::to_string(nt->FileHeader.TimeDateStamp);
+            return nt->FileHeader.TimeDateStamp;
+        }
+
+        // A copy outside a Steam library has no manifest. Extend this table and the one in
+        // launcher/Esl.Core/Installation.cs with every game update.
+        std::string KnownBuild(std::uint64_t size, std::uint32_t stamp)
+        {
+            if (size == 35510216 && stamp == 1797334255)
+                return "27410447";      // client
+            if (size == 22924232 && stamp == 1797334266)
+                return "27410843";      // server
+            return "unknown";
+        }
+
+        std::string Milliseconds(double value)
+        {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.1f ms", value);
+            return text;
+        }
+
+        // The rules are written for the game; on a server the reader wants to see "server".
+        std::string ForServer(std::string text)
+        {
+            for (const auto& [from, to] : { std::pair("Das Spiel ", "Der Server "), std::pair("das Spiel ", "den Server ") })
+                for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += std::strlen(to))
+                    text.replace(at, std::strlen(from), to);
+            return text;
         }
 
         DWORD WINAPI HostThread(void* host)
@@ -135,6 +165,8 @@ namespace Esl
             m_status.exe = Utf8(name);
             m_status.exeSize = (static_cast<std::uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
             m_status.gameBuild = ReadGameBuild(m_paths.install, m_status.server);
+            if (m_status.gameBuild == "unknown")
+                m_status.gameBuild = KnownBuild(m_status.exeSize, ExeStamp());
             m_status.mode = "off";
             return true;
         }
@@ -328,13 +360,13 @@ namespace Esl
         void Core::SetMode(const Verdict& verdict)
         {
             m_status.mode = verdict.kind == StartKind::Safe ? "safe" : verdict.kind == StartKind::Fallback ? "fallback" : "profile";
-            m_status.fallbackReason = verdict.reason;
+            m_status.fallbackReason = m_status.server ? ForServer(verdict.reason) : verdict.reason;
         }
 
         void Core::LogStart(double milliseconds)
         {
             LogInfo("Enshrouded Modloader " ESL_VERSION_TEXT ", " + m_status.exe + " (" + (m_status.server ? "server" : "client") +
-                    "), size " + std::to_string(m_status.exeSize) + ", time stamp " + ExeStamp() + ", build " + m_status.gameBuild);
+                    "), size " + std::to_string(m_status.exeSize) + ", time stamp " + std::to_string(ExeStamp()) + ", build " + m_status.gameBuild);
             LogInfo("mode " + m_status.mode + ", profile \"" + m_status.profile + "\"" +
                     (m_status.fallbackReason.empty() ? "" : ", " + m_status.fallbackReason));
             for (const Foreign& entry : m_status.foreign)
@@ -343,7 +375,7 @@ namespace Esl
                 LogInfo(mod.id + " " + mod.version + " " + mod.sha256.substr(0, 12) + " " +
                         (mod.state.empty() ? "chosen" : mod.state) + (mod.reason.empty() ? "" : ", " + mod.reason) +
                         (mod.testedBuild || !mod.state.empty() ? "" : ", not tested with this build"));
-            LogInfo("decided after " + std::to_string(milliseconds) + " ms");
+            LogInfo("decided after " + Milliseconds(milliseconds));
         }
 
         // Hands the result to the host, which owns status.json from now on.
@@ -357,7 +389,7 @@ namespace Esl
                 mod.sha256 = package.sha256;
                 mod.state = package.state;
                 mod.testedBuild = package.testedBuild;
-                mod.reason = package.reason;
+                mod.reason = m_status.server ? ForServer(package.reason) : package.reason;
                 m_status.mods.push_back(std::move(mod));
             }
             m_host.Prepare(m_paths, m_status, std::move(order), &m_marker);
@@ -446,7 +478,7 @@ namespace Esl
             m_host.PublishStatus();
             if (const HANDLE thread = CreateThread(nullptr, 0, &HostThread, &m_host, 0, nullptr))
                 CloseHandle(thread);
-            LogInfo("start phase took " + std::to_string(elapsed()) + " ms");
+            LogInfo("start phase took " + Milliseconds(elapsed()));
         }
 
         void StartCore()

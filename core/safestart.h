@@ -87,8 +87,9 @@ namespace Esl
         void Open(std::wstring path, Session session);           // nothing is written yet
         bool Write(const char* stage, const Package* current);   // current = mod that is being called
         bool WriteChain();                                       // the chained DLLs are being loaded
-        // DLL_PROCESS_DETACH: one prepared write, no lock and no heap. Only if no mod is being called
-        // and the game did not crash in its start phase.
+        // DLL_PROCESS_DETACH: one prepared write, no lock and no heap. Not clean if the mod that is being
+        // called ends the process itself, while chained DLLs load, or after a crash in the start phase.
+        // The game may end in the middle of a mod's start, for example before Steam starts it again.
         void OnDetach(DWORD exitCode);
         void ForgetFailure(const std::string& snapshot);
         void SetSnapshot(const std::string& snapshot) { m_session.snapshot = snapshot; }
@@ -102,7 +103,8 @@ namespace Esl
         bool m_own = false;
         HANDLE m_file = INVALID_HANDLE_VALUE;   // open between two writes, for OnDetach
         char m_clean[4096] = {};                // the same marker with ended = clean
-        DWORD m_cleanSize = 0;                  // 0 while a mod is being called
+        DWORD m_cleanSize = 0;                  // 0 while the chained DLLs load
+        DWORD m_callThread = 0;                 // the thread that is inside a mod, or 0
         bool m_startPhase = true;               // not ready yet
     };
 

@@ -16,7 +16,7 @@ public static class Files
 
     public static string Sha256(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
-    /// <summary>Reads without blocking a program that replaces the file at the same time.</summary>
+    /// <summary>Reads with all sharing allowed. Replacing the file still has to wait until it is closed.</summary>
     public static FileStream OpenShared(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
@@ -43,12 +43,15 @@ public static class Files
             stream.Write(data);
             stream.Flush(flushToDisk: true);
         }
-        for (int attempt = 0; ; ++attempt)
+        // Windows refuses to replace a file while anybody has it open, whatever sharing they allow.
+        // Half a second, as the mods wait on their side.
+        long end = Environment.TickCount64 + 500;
+        for (;;)
         {
             if (Native.MoveFileExW(ForWindows(temporary), ForWindows(path), Native.MoveReplaceExisting | Native.MoveWriteThrough))
                 return;
             int error = Marshal.GetLastWin32Error();
-            if (attempt == 20)
+            if (Environment.TickCount64 >= end)
             {
                 File.Delete(temporary);
                 throw new IOException($"„{Path.GetFileName(path)}“ konnte nicht geschrieben werden: {new Win32Exception(error).Message}");

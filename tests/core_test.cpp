@@ -508,7 +508,11 @@ namespace
         std::string text;
         Check(WriteFileAtomic(path, "text"), "file");
         HANDLE holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-        std::thread release([&] { Sleep(30); CloseHandle(holder); });
+        std::thread release([&] {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);     // 30 ms also on a busy PC
+            Sleep(30);
+            CloseHandle(holder);
+        });
         Check(ReadFileBytes(path, text, 100) == ReadResult::Ok && text == "text", "a short lock is waited for");
         release.join();
         holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);

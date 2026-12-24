@@ -347,18 +347,24 @@ namespace Esl
         if (m_file != INVALID_HANDLE_VALUE)
             CloseHandle(m_file);
         m_file = INVALID_HANDLE_VALUE;
-        if (m_session.currentMod.empty())
+        m_callThread = m_session.currentMod.empty() ? 0 : GetCurrentThreadId();
+        const std::string open = WriteSession(m_session);
+        if (m_session.currentMod != "chain")
         {
             Session clean = m_session;
             clean.clean = true;
-            const std::string text = WriteSession(clean);
+            clean.currentMod.clear();
+            clean.currentSha256.clear();
+            std::string text = WriteSession(clean);
+            if (text.size() < open.size())
+                text.resize(open.size(), ' ');      // it is written over the open one
             if (text.size() <= sizeof m_clean)
             {
                 std::memcpy(m_clean, text.data(), text.size());
                 m_cleanSize = static_cast<DWORD>(text.size());
             }
         }
-        if (!WriteFileAtomic(m_path, WriteSession(m_session)))
+        if (!WriteFileAtomic(m_path, open))
             return false;
         m_file = CreateFileW(m_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                              nullptr, OPEN_EXISTING, 0, nullptr);
@@ -367,9 +373,9 @@ namespace Esl
 
     void Marker::OnDetach(DWORD exitCode)
     {
-        if (m_cleanSize == 0 || (m_startPhase && IsCrashCode(exitCode)))
+        if (m_cleanSize == 0 || m_callThread == GetCurrentThreadId() || (m_startPhase && IsCrashCode(exitCode)))
             return;
-        // The clean text is longer than the open one, so it covers the whole file.
+        // The clean text is at least as long as the open one, so it covers the whole file.
         if (m_file == INVALID_HANDLE_VALUE)
             m_file = CreateFileW(m_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
         DWORD written = 0;

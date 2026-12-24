@@ -77,8 +77,8 @@ er dadurch, was zuletzt passiert ist:
 - Das Spiel fängt eigene Abstürze oft selbst ab und beendet sich dann ordentlich, mit dem Code 42 oder 41. In den
   ersten 60 Sekunden zählt auch das als Absturz.
 - **Starte das Spiel über Steam oder den Launcher, nicht direkt über `enshrouded.exe`.** Sonst beendet es sich
-  sofort wieder und Steam startet es neu. Trifft dieses Ende einen Mod, der gerade startet, kommt er zu Unrecht
-  in Quarantäne. Dasselbe passiert, wenn du das Spiel genau in diesem Moment beendest. Dann den Mod freigeben.
+  sofort wieder und Steam startet es neu. Den Mods schadet das nicht: Ein ordentliches Ende während eines
+  Modstarts zählt nicht als Absturz, außer der Mod selbst hat das Spiel beendet.
 - Die Quarantäne eines Mods endet mit einer neuen Version oder durch Freigabe im Launcher. Von Hand:
   `"clearQuarantine": ["<Mod>"]` in `mode.json` eintragen. Das gibt auch gesperrte Auswahlen frei; der Loader
   entfernt den Eintrag danach.
@@ -120,8 +120,9 @@ sie nach `esl\state\adapter\shroudtopia.json`.
 - Linux, Wine, Proton und AMP: **nicht getestet.**
 - Ein Mod ist fremder Code mit allen Rechten des Spiels. Prüfsummen zeigen, dass eine Datei unverändert ist,
   nicht, dass sie harmlos ist.
-- Der Loader schreibt den Spielstand (`gameBuild`) aus Steams `appmanifest`. Ohne diese Datei steht dort
-  `unknown`, und jeder Mod gilt als „nicht geprüft“.
+- Der Loader liest den Spielstand (`gameBuild`) aus Steams `appmanifest`. In einer Kopie ohne diese Datei erkennt
+  er nur die Stände 27410447 (Spiel) und 27410843 (Server); sonst steht dort `unknown`, und jeder Mod gilt als
+  „nicht geprüft“.
 
 ## Tests
 

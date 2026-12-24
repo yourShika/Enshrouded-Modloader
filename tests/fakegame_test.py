@@ -559,6 +559,21 @@ def test_row_detach_with_current_mod():
     kill_step('row-detach-open', 'exit_open', 'start', 0)
 
 
+def test_row_normal_end_during_start():
+    """The game ends normally on its own thread while a mod still starts, as before the restart by Steam."""
+    game = two_mods('row-normal-end')
+    slow = lambda code: game.run('--winmm', 5, '--run', 200, '--exit', code, code=code, alpha='start_takes=900')
+    slow(0)
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == ('start', '', 'clean'), session
+    assert not validate(schema('session'), session), session
+    assert game.run(*SHORT).states() == {'alpha': 'active', 'beta': 'active'}
+    # A crash code in the same moment is still no clean end.
+    slow(GAME_CRASH)
+    assert game.json('esl/state/session.json')['currentMod'] == 'alpha'
+    assert game.run(*SHORT).states() == {'alpha': 'quarantined', 'beta': 'active'}
+
+
 def test_row_warmup_without_last_good():
     game = two_mods('row-warmup')
     game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)

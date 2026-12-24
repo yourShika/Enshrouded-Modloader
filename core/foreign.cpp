@@ -30,6 +30,9 @@ namespace Esl
                 return {};
             std::uint16_t part[4];
             std::memcpy(part, data.data() + at + 8, sizeof part);
+            // Proxies copy the version of the Windows DLL they stand for: that says nothing about the mod.
+            if (part[1] == 10 && part[0] == 0)
+                return {};
             return std::to_string(part[1]) + "." + std::to_string(part[0]) + "." + std::to_string(part[3]);
         }
 
