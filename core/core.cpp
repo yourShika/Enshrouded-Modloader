@@ -31,7 +31,12 @@ namespace Esl
             std::string problem;                // German
         };
 
-        // Lives until the process ends.
+    }
+
+    // Lives until the process ends. Not in the unnamed namespace: the names of its lambdas are type
+    // information in the DLL, and there they would carry a hash of the build folder.
+    namespace Startup
+    {
         class Core
         {
         public:
@@ -455,7 +460,7 @@ namespace Esl
 extern "C" __declspec(dllexport) void __cdecl EslCoreStart1()
 {
     // Faults are left to the proxy, which has the only frame below us.
-    Esl::StartCore();
+    Esl::Startup::StartCore();
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)

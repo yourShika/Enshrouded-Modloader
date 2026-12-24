@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Common settings of dinput8.vcxproj, esl_core.vcxproj and esl_shroudtopia.vcxproj: Release x64, v143, C++17.
-     The version comes from version.txt only. /Brepro makes the same source give the same bytes,
-     /PDBALTPATH keeps the build folder out of the DLL. -->
+     The version comes from version.txt only. /Brepro makes the same source give the same bytes in every
+     folder. That is why there is no PDB: its signature depends on the folder and goes into the DLL. The map
+     file next to the DLL has the address of every function for reading a crash address. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <EslVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)version.txt').Trim())</EslVersion>
@@ -13,6 +14,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <DebugInformationFormat>None</DebugInformationFormat>
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
       <Optimization>MaxSpeed</Optimization>
@@ -33,10 +35,12 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)$(TargetName).map</MapFileName>
       <EnableUAC>false</EnableUAC>
       <AdditionalDependencies>kernel32.lib</AdditionalDependencies>
-      <AdditionalOptions>/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
     </Link>
   </ItemDefinitionGroup>
 </Project>

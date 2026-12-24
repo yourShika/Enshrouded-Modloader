@@ -77,6 +77,7 @@ foreach ($name in "dinput8", "esl_core", "esl_shroudtopia") {
     }
     $bytes = [System.IO.File]::ReadAllBytes($dll)
     foreach ($text in [System.Text.Encoding]::ASCII.GetString($bytes), [System.Text.Encoding]::Unicode.GetString($bytes)) {
+        if ($text -match '\?A0x[0-9a-f]{8}') { throw "$name.dll contains '$($Matches[0])', a hash of the build folder" }
         if ($text -match '[A-Za-z]:\\[A-Za-z0-9_ .-]{2,}') { throw "$name.dll contains the path '$($Matches[0])'" }
         if ($text.IndexOf([Environment]::UserName, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.dll contains the user name" }
     }
