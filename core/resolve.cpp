@@ -213,20 +213,21 @@ namespace Esl
                         open.push_back(&package);
                 std::sort(open.begin(), open.end(),
                           [](const Package* a, const Package* b) { return a->manifest.id < b->manifest.id; });
-                const auto placed = [&](const std::vector<Dependency>& list) {
+                // No mod waits for itself.
+                const auto placed = [&](const Package* package, const std::vector<Dependency>& list) {
                     return std::none_of(list.begin(), list.end(), [&](const Dependency& entry) {
                         return std::any_of(open.begin(), open.end(),
-                                           [&](const Package* other) { return other->manifest.id == entry.id; });
+                                           [&](const Package* other) { return other != package && other->manifest.id == entry.id; });
                     });
                 };
                 while (!open.empty())
                 {
                     auto next = std::find_if(open.begin(), open.end(), [&](const Package* package) {
-                        return placed(package->manifest.needs) && placed(package->manifest.optional);
+                        return placed(package, package->manifest.needs) && placed(package, package->manifest.optional);
                     });
                     if (next == open.end())
                         next = std::find_if(open.begin(), open.end(),
-                                            [&](const Package* package) { return placed(package->manifest.needs); });
+                                            [&](const Package* package) { return placed(package, package->manifest.needs); });
                     order.push_back(*next);
                     open.erase(next);
                 }
