@@ -67,6 +67,7 @@ namespace Esl
         void MakeModFolders(Mod& mod);
         int32_t OpenMod(Mod& mod, DWORD& fault);
         void StartOne(Mod& mod);
+        bool GaveUp(Mod& mod);
         void StopIfSecondCopy(Mod& mod);
         void TickDue(ULONGLONG now);
         void BecomeReady();
@@ -85,6 +86,7 @@ namespace Esl
         std::string m_adapterProblem;
         std::wstring m_adapterConfig, m_modsFolder, m_legacyConfig;
         bool m_winmmEarly = false;               // winmm.dll was there before the game code ran
-        ULONGLONG m_warmupStart = 0;
+        ULONGLONG m_quietSince = 0;              // start of the warm-up or last failure
+        bool m_warmupOver = false;
     };
 }

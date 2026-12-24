@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <malloc.h>
 
 #include "files.h"
 #include "log.h"
@@ -36,6 +37,8 @@ namespace Esl
             }
             __except (Catch(GetExceptionCode(), fault))
             {
+                if (fault == EXCEPTION_STACK_OVERFLOW)
+                    _resetstkoflw();   // without its guard page the next overflow would end the process
                 return ESL_E_FAILED;
             }
         }
@@ -219,6 +222,8 @@ namespace Esl
             entry.status = ESL_STATUS_ACTIVE;   // the mod did not say anything itself
         m_dirty = true;
         ReleaseSRWLockExclusive(&m_lock);
+        if (entry.state == "failed")
+            m_quietSince = GetTickCount64();
         const bool good = entry.state == "loaded" || entry.state == "active";
         Log(good ? ESL_LOG_INFO : ESL_LOG_ERROR, "loader",
             mod.id + ": " + state + (reason.empty() ? "" : ", " + reason));
@@ -409,6 +414,8 @@ namespace Esl
 
         DWORD fault = 0;
         int32_t result = OpenMod(mod, fault);
+        if (result == ESL_OK && GaveUp(mod))
+            return;
         if (result == ESL_OK)
             result = Guarded([&] { return mod.functions.start(mod.functions.self); }, fault);
         if (fault != 0)
@@ -418,7 +425,9 @@ namespace Esl
         case ESL_OK:
             mod.functions.tick_ms = mod.functions.tick_ms == 0 ? 500 : std::clamp<uint32_t>(mod.functions.tick_ms, 50, 5000);
             mod.nextTick = GetTickCount64() + mod.functions.tick_ms;
-            return SetState(mod, "active", "");
+            SetState(mod, "active", "");
+            GaveUp(mod);
+            return;
         case ESL_E_SIDE:
             return SetState(mod, "wrong_side", m_status.server ? "Dieser Mod läuft nur im Spielclient."
                                                                : "Dieser Mod läuft nur auf dem Server.");
@@ -429,9 +438,23 @@ namespace Esl
         }
     }
 
+    // The mod reported its own fatal fault, maybe from another thread. From then on it is not called again.
+    bool Host::GaveUp(Mod& mod)
+    {
+        AcquireSRWLockShared(&m_lock);
+        const ModStatus& entry = StatusOf(mod);
+        const bool gaveUp = entry.status == ESL_STATUS_FAILED && (entry.state == "loaded" || entry.state == "active");
+        ReleaseSRWLockShared(&m_lock);
+        if (gaveUp)
+            SetState(mod, "failed", "Der Mod hat einen Fehler gemeldet und wurde angehalten.");
+        return gaveUp;
+    }
+
     void Host::StopIfSecondCopy(Mod& mod)
     {
         if (InterlockedExchange(&mod.secondCopy, 0) == 0)
+            return;
+        if (GaveUp(mod))
             return;
         const bool active = IsState(mod, "active");
         if (!active && !IsState(mod, "loaded"))
@@ -448,7 +471,7 @@ namespace Esl
     {
         for (Mod& mod : m_mods)
         {
-            if (!IsState(mod, "active"))
+            if (GaveUp(mod) || !IsState(mod, "active"))
                 continue;
             if (now >= mod.nextTick)
             {
@@ -458,13 +481,9 @@ namespace Esl
                     Guarded([&] { mod.functions.tick(mod.functions.self); return ESL_OK; }, fault);
                 if (fault != 0)
                     Fail(mod, "im Betrieb", fault);
+                else
+                    GaveUp(mod);
             }
-            // The mod reports its own fatal fault. From then on it is not called again.
-            AcquireSRWLockShared(&m_lock);
-            const bool gaveUp = StatusOf(mod).status == ESL_STATUS_FAILED;
-            ReleaseSRWLockShared(&m_lock);
-            if (gaveUp && IsState(mod, "active"))
-                SetState(mod, "failed", "Der Mod hat einen Fehler gemeldet und wurde angehalten.");
         }
     }
 
@@ -473,21 +492,24 @@ namespace Esl
         return std::any_of(m_mods.begin(), m_mods.end(), [&](const Mod& mod) { return IsState(mod, "failed"); });
     }
 
-    // 60 s of ticks without a fault: this set of mods is good.
+    // 60 s of ticks without a fault: the game has survived its start with what runs now. The set as a
+    // whole is good only if none of its mods failed.
     void Host::BecomeReady()
     {
+        m_warmupOver = true;
+        const bool good = !AnyFailed();
         AcquireSRWLockExclusive(&m_lock);
-        m_status.ready = true;
+        m_status.ready = good;
         m_dirty = true;
         ReleaseSRWLockExclusive(&m_lock);
         const std::string snapshot = Snapshot(m_order);
         m_marker->ForgetFailure(snapshot);
         if (!m_marker->Write("ready", nullptr))
             LogError("session.json cannot be written");
-        if (!m_order.empty() && m_marker->IsOwn() &&
+        if (good && !m_order.empty() && m_marker->IsOwn() &&
             !WriteLastGood(m_paths.state + L"\\last_good.json", m_status.profile, m_status.gameBuild, snapshot, m_order))
             LogError("last_good.json cannot be written");
-        LogInfo("ready");
+        LogInfo(good ? "ready" : "60 s without a fault, but not all mods run");
     }
 
     DWORD Host::WaitTime(ULONGLONG now)
@@ -513,14 +535,14 @@ namespace Esl
         }
         if (!m_marker->Write("warmup", nullptr))
             LogError("session.json cannot be written");
-        m_warmupStart = GetTickCount64();
+        m_quietSince = GetTickCount64();
         for (;;)
         {
             const ULONGLONG now = GetTickCount64();
             for (Mod& mod : m_mods)
                 StopIfSecondCopy(mod);
             TickDue(now);
-            if (!m_status.ready && now - m_warmupStart >= kReadyMs && !AnyFailed())
+            if (!m_warmupOver && GetTickCount64() - m_quietSince >= kReadyMs)
                 BecomeReady();
             PublishStatus();
             WaitForSingleObject(m_wake, WaitTime(GetTickCount64()));
