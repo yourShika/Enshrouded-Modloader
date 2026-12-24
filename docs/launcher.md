@@ -47,7 +47,7 @@ Minimap geben“ oder `export-legacy`.
 | `esl\config\<Profil>\<Mod>` | Einstellungen, je Profil getrennt |
 | `esl\config\_vorlage` | Stand nach der Übernahme aus der alten Installation |
 | `esl\data\<Mod>` | Daten für alle Profile, zum Beispiel die Höhlenkarte |
-| `%LOCALAPPDATA%\EnshroudedModloader` | Sicherungen, gemerkte Ordner des Fensters |
+| `%LOCALAPPDATA%\EnshroudedModloader` | Sicherungen, Kopie der Liste installierter Dateien, gemerkte Ordner des Fensters |
 
 Spielclient und Dedicated Server haben eigene Ordner. Eine Änderung am Client ändert nie den Server.
 
@@ -58,11 +58,17 @@ Spielclient und Dedicated Server haben eigene Ordner. Eine Änderung am Client �
    512 MB. Aus dem Paket wird dabei nichts ausgeführt.
 2. Prüfsummen zeigen, dass ein Paket vollständig ist. Sie beweisen nicht, von wem es stammt.
 3. Vor jeder Änderung entsteht eine Sicherung. Bricht etwas ab, auch durch einen Stromausfall, gilt
-   beim nächsten Aufruf wieder der alte oder schon der neue Stand, nie eine Mischung.
+   beim nächsten Start von Launcher oder `esl` wieder der alte oder schon der neue Stand, nie eine
+   Mischung. Du bekommst eine Meldung. Läuft das Spiel noch, wird erst danach aufgeräumt. Was du
+   inzwischen selbst gespeichert hast, bleibt.
 4. Ersetzt und entfernt werden nur Dateien, die der Launcher selbst angelegt hat und die unverändert
    sind. Geänderte, fremde und eigene Dateien bleiben liegen, ebenso alle Einstellungen.
 5. Eine fremde `dinput8.dll` wird nie überschrieben.
 6. Solange das Spiel oder der Server aus diesem Ordner läuft, wird nichts installiert oder entfernt.
+7. Installiert wird genau das Paket aus der Vorschau. Ist die Datei inzwischen eine andere, gibt es
+   zuerst eine neue Vorschau.
+8. Ist die Liste der installierten Dateien (`esl\state\ledger.json`) beschädigt, gilt ihre Kopie. Fehlt
+   auch die, installierst du den Modloader und die Mods einfach noch einmal. „Ohne Mods starten“ geht immer.
 
 ## Übernahme der alten Installation
 
@@ -90,12 +96,15 @@ ausschalten“ unter „Andere Loader“ oder `esl foreign shroudtopia-off` stel
 | Fehler | Grund und Abhilfe stehen dabei |
 | nicht geprüft (Zusatz) | mit dieser Spielversion nicht getestet |
 
+Die Spielversion kommt von Steam. Bei einer Kopie außerhalb von Steam erkennt der Launcher nur die
+geprüften Versionen, an Größe und Zeitstempel des Programms.
+
 ## „Ohne Mods starten“
 
 Unsere `dinput8.dll` wird dafür umbenannt, von uns läuft dann nichts. Hängen andere DLLs daran
 (`dinput8-chain.ini`), wird stattdessen nur der Modloader abgeschaltet. Das Wort „Vanilla“ erscheint
-nur, wenn kein anderer Loader und keine bekannte Mod gefunden wurde. Sonst steht dort: „Eigene Mods
-aus. Fremde Loader sind noch aktiv: …“.
+nur, wenn kein anderer Loader und keine bekannte Mod gefunden wurde, auch keine ausgeschaltete. Sonst
+steht dort: „Eigene Mods aus. Fremde Loader sind noch aktiv: …“ oder „Vorhanden, aber ausgeschaltet: …“.
 
 ## Dedicated Server beenden
 
@@ -147,7 +156,8 @@ Tests übersprungen und als `SKIP` gemeldet. Das Ergebnis liegt in `launcher\out
 
 ## Prüfliste: Anforderungen, Ort im Fenster, Test
 
-Alle Tests stehen in `launcher/tests/Esl.Tests/WindowTests.cs`, wenn nichts anderes dabeisteht. Der Test
+Die Tests stehen in `launcher/tests/Esl.Tests/WindowTests.cs`, wenn nichts anderes dabeisteht. Zu jedem
+Fehler aus der unabhängigen Prüfung gibt es einen Test in `RegressionTests.cs`. Der Test
 `EveryCommandWasPressedByATest` schlägt fehl, sobald ein Befehl von keinem Test ausgelöst wird.
 `Esl.Views` schlägt fehl, sobald ein Befehl an keinem Bedienelement hängt.
 
@@ -168,7 +178,9 @@ Alle Tests stehen in `launcher/tests/Esl.Tests/WindowTests.cs`, wenn nichts ande
 | Freigaben: Zustimmung, Schalter, Arten, Reichweiten, Ausschlüsse, gesehene Spieler | Freigaben: `EnableCommand`, `DisableCommand`, `EnabledCommand`, `ObserveCommand`, `ToggleCommand` | `PermissionsInTheWindow` |
 | „Verwaltung nur auf dem Server möglich“ | Freigaben am Client: `ServerCommand` | `PermissionsInTheWindow` |
 | Profile anlegen, kopieren, umbenennen, zurücksetzen; Client ändert Server nicht | Profile: `CreateCommand`, `CopyCommand`, `EditedName`, `ResetCommand`, `UseCommand` | `ProfilesInTheWindow` |
-| Paket: Vorschau, Konflikte, Sicherung, Rückgängig | Pakete: `OpenCommand`, `ExecuteCommand`, `CloseCommand`, `RemoveCommand`, `UndoCommand`, `ImportCommand` | `InstallConflictRemoveUndo`, `EmptyInstallationLeadsToThePackages` |
+| Paket: Vorschau, Konflikte, Sicherung, Rückgängig | Pakete: `OpenCommand`, `ExecuteCommand`, `CloseCommand`, `RemoveCommand`, `UndoCommand`, `ImportCommand` | `InstallConflictRemoveUndo`, `EmptyInstallationLeadsToThePackages`, `PackageThatWasExchangedAfterThePreviewIsNotInstalled` |
+| unterbrochene Installation beim Start zurücknehmen und melden | Meldung und Hinweis über „Mods“ | `WindowTakesACutOffInstallationBackAndSaysSo`, `WindowNamesACutOffInstallationWhileTheGameRuns` |
+| Doppelklick löst nichts zweimal aus | alle Knöpfe zum Starten, Installieren, Anlegen | `DoubleClickOnInstallKeepsTheWayBack`, `DoubleClickStartsAndCreatesOnce` |
 | Dateien fremder Programme nur nach Rückfrage ändern | Andere Loader: `SwitchOffCommand`, `UndoCommand`, `ExportCommand` | `OtherLoaders` |
 | Protokollansicht | Protokoll: `ProblemsCommand`, `FolderCommand`, `Filter` | `LogView` |
 | anonymer Diagnosebericht | Diagnose: `ExportCommand`, `ShowReportCommand`, `VerifyCommand` | `DiagnosisAndVerify`; `DiagnosisTests` |

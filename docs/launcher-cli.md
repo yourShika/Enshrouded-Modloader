@@ -8,6 +8,10 @@ Ohne `--install` wird die Installation über Steam gesucht, Vorgabe ist der Spie
 <Ordner>` nennt einen anderen Steam-Ordner. Mit `--json` kommt genau ein JSON-Objekt:
 `exitCode`, `messages` (Texte), `data` (Werte) und bei einem Fehler `error`. Umgeleitete Ausgabe ist UTF-8.
 
+Wurde eine Installation unterbrochen, räumt jeder Befehl für diesen Ordner zuerst auf und sagt es
+(`data.recovered`). Geht das gerade nicht, weil das Spiel oder eine andere Installation läuft, steht der
+Grund in `data.pending`. Bis dahin lädt der Modloader keine Mods.
+
 ## Ergebniscodes
 
 | Code | Bedeutung |
@@ -35,7 +39,7 @@ Ablauf der Wartezeit: Der Server hat sein Signal dann schon bekommen und speiche
 | Befehl | Wirkung |
 |---|---|
 | `detect` | gefundene Installationen mit Build |
-| `status` | Modloader, Profil, Zustand jeder Mod, andere Loader |
+| `status` | Modloader, Profil, Zustand jeder Mod, andere Loader; `data.ledgerProblem`, wenn die Liste der installierten Dateien beschädigt ist |
 | `verify` | vergleicht alle installierten Dateien mit den Prüfsummen |
 | `diag <zip>` | Diagnosebericht ohne persönliche Daten |
 
@@ -58,7 +62,7 @@ Liegt neben `name.zip` eine Datei `name.sha256.txt` mit der Prüfsumme der Zip-D
 | `profile use <id>` | gilt ab dem nächsten Start |
 | `profile create <Name> [--template <id>]` | neu; Vorlagen: `vanilla`, `nur-minimap`, `nur-loot`, `beide`, `dedicated-server` |
 | `profile copy <id> <Name>`, `rename <id> <Name>` | kopieren, umbenennen |
-| `profile reset <id>` | zurück zur Vorlage; der alte Stand kommt in die Sicherung |
+| `profile reset <id>` | zurück zur Vorlage; der alte Stand kommt in die Sicherung. Ist eine Datei gerade offen, bleibt alles wie es war (11) |
 | `mod list` | was mit dem aktiven Profil startet, sonst der Grund |
 | `mod enable\|disable <Mod> [--profile <id>]` | ein- und ausschalten; ein Konflikt wird abgelehnt (5) |
 | `mod settings <Mod>` | alle Einstellungen mit Wert |
@@ -108,7 +112,7 @@ Server wertet es aber nicht aus. Ein Radius hat höchstens 12 m, bei Truhen 8 m.
 | `foreign shroudtopia-off` | zeigt die Änderung an `shroudtopia.json` |
 | `foreign shroudtopia-off --allow-foreign-edit` | führt sie nach einer Sicherung aus |
 | `foreign undo --allow-foreign-edit` | nimmt die letzte Änderung an fremden Dateien zurück |
-| `export-legacy minimap_mod --allow-foreign-edit` | kopiert neuere Höhlenkarten zur alten Minimap zurück |
+| `export-legacy minimap_mod --allow-foreign-edit` | kopiert neuere Höhlenkarten zur alten Minimap zurück; `foreign undo` nimmt es zurück |
 | `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, freigeben |
 
 Ohne `--allow-foreign-edit` zeigen diese Befehle nur, was sie tun würden, und enden mit Code 2.
