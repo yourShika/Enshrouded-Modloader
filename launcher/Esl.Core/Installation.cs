@@ -66,7 +66,8 @@ public sealed class Installation
 
     private static string BuildOf(string root, Side side)
     {
-        if (Steam.BuildOf(root, side) is string build && build != UnknownBuild)
+        string build = Steam.BuildOf(root, side);
+        if (build != UnknownBuild)
             return build;
         FileInfo exe = new(Path.Combine(root, ExeNameOf(side)));
         return KnownBuilds.FirstOrDefault(b => b.Side == side && b.Size == exe.Length && b.Time == PortableExecutable.TimeStampOf(exe.FullName)).Build ?? UnknownBuild;

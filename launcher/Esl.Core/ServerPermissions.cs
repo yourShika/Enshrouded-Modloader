@@ -83,16 +83,25 @@ public sealed class ServerPermissions
             throw new EslException(ExitCode.Usage, "Ein Spieler wird nur freigegeben, wenn er zugestimmt hat. Bitte das bestätigen.");
         Change(root =>
         {
-            JsonObject player = root.Child("players").Child(RequireKey(key));
-            // The first release in a new file is meant to work; later the main switch is left alone.
-            if (root.Number("revision") == 0)
+            JsonObject players = root.Child("players");
+            // The first release is meant to work; later the main switch is left alone.
+            if (players.Count == 0)
                 root["enabled"] = true;
+            JsonObject player = players.Child(RequireKey(key));
             player["enabled"] = true;
             player["consent"] = new JsonObject { ["confirmed_by_player"] = true, ["at"] = Documents.Now() };
             if (categories != null || player["categories"] == null)
                 player["categories"] = JsonAccess.ToArray(categories != null ? CheckCategories(categories) : root.Object("limits")!.Texts("categories"));
         });
     }
+
+    /// <summary>Why the server collects for nobody although a player is released; empty if it does.</summary>
+    public string WhyNothingIsCollected() => Limits() switch
+    {
+        { Enabled: false } => "Gesammelt wird noch nicht: Der Server-Teil ist aus.",
+        { ObserveOnly: true } => "Gesammelt wird noch nicht: „Nur beobachten“ ist an.",
+        _ => "",
+    };
 
     public void Disable(string key) => ChangePlayer(key, player => player["enabled"] = false);
 

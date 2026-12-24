@@ -118,7 +118,7 @@ public static class WindowTests
         TestInstall client = Client();
         TestWindow window = await TestWindow.Open(client);
         ShellViewModel shell = window.Shell;
-        Check.That(shell.Mods.Notices.Any(n => n.Text.StartsWith("Eigene Mods sind aus.", StringComparison.Ordinal)));
+        Check.Equal("Eigene Mods sind aus. „Mit Profil starten“ oder ein anderes Profil schaltet sie wieder ein.", shell.Mods.Notices.Single().Text);
         await window.Press(shell, nameof(shell.StartCommand));
         Check.Equal(Steam.ClientStartUri, window.Desktop.Opened.Single());
         window.Says("mit dem Profil „Beide“", Tone.Good);
@@ -132,6 +132,11 @@ public static class WindowTests
         Check.Equal(ProxyState.Off, Proxy.StateOf(client.Install));
         Check.Equal("aus", shell.LoaderText);
         Check.Equal("Beide", shell.SelectedProfile!.Name, "the profile is remembered");
+        await window.Enter(() => shell.SelectedProfile = shell.Profiles.First(p => p.Id == "nur-loot"));
+        Check.That(ModeSwitch.Read(client.Install) is { On: true, Profile: "nur-loot" } && Proxy.StateOf(client.Install) == ProxyState.Ours);
+        window.Says("Eigene Mods sind damit wieder eingeschaltet.", Tone.Good);
+        await window.Enter(() => shell.SelectedProfile = shell.Profiles.First(p => p.Id == "beide"));
+        Check.That(!shell.Message!.Text.Contains("wieder eingeschaltet"), shell.Message.Text);
 
         client.Write("greeneye/loader.log", "x");
         client.Write("dbgcore.dll", "Greeneye Loader");
@@ -213,7 +218,11 @@ public static class WindowTests
         TestWindow window = await TestWindow.Open(client);
         ModsViewModel mods = window.Shell.Mods;
         Check.That(!mods.Notices.Any(n => n.ActionText == "Sperre aufheben"));
-        client.Write("esl/state/quarantine.json", """{"schema": 1, "mods": [], "snapshots": [{"snapshot": "0123456789abcdef", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
+        // Another set than the chosen one starts normally: nothing to say.
+        client.LockSet("loot_mod");
+        await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
+        Check.That(!mods.Notices.Any(n => n.ActionText == "Sperre aufheben"), "another set is locked");
+        client.LockSet("minimap_mod", "loot_mod");
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         await window.Press(mods.Notices.Single(n => n.ActionText == "Sperre aufheben"), nameof(Notice.ActionCommand));
         window.Says("Die Sperre ist aufgehoben", Tone.Good);
@@ -441,6 +450,13 @@ public static class WindowTests
         Check.That(!page.IsEnabled && player.StatusText.Contains("Server-Teil ist aus"));
         await window.Press(player, nameof(PlayerRow.DisableCommand));
         Check.That(!Stored().IsActive && player.StatusText == "ausgeschaltet");
+
+        // Only the first release touches the main switch. The next one says what is in the way.
+        await window.Enter(() => player.HasAgreed = true);
+        await window.Press(player, nameof(PlayerRow.EnableCommand));
+        window.Says("Der Server-Teil ist aus", Tone.Attention);
+        await window.Press(page, nameof(page.EnabledCommand));
+        Check.That(page is { IsEnabled: true, IsObserveOnly: true } && player is { StatusText: "freigegeben, aber der Server beobachtet nur", Tone: Tone.Attention }, player.StatusText);
 
         // By hand on the server: seen at the next look, a damaged file is said and never overwritten.
         string path = "esl/config/dedicated-server/loot_mod_server/loot_server_settings.json";

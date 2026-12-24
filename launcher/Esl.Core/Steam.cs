@@ -110,28 +110,36 @@ public static class Steam
         return found;
     }
 
-    /// <summary>Build id of a folder below "steamapps/common", or null.</summary>
-    public static string? BuildOf(string folder, Side side)
+    /// <summary>
+    /// Build id of a folder, or "unknown". The core has the same rule in core/gamebuild.cpp; both are tested
+    /// with tests/fixtures/game-build.json.
+    /// </summary>
+    public static string BuildOf(string folder, Side side)
     {
         string? steamApps = Path.GetDirectoryName(Path.GetDirectoryName(folder));
-        SteamInstall? install = steamApps == null ? null : ReadApp(steamApps, side);
-        return install != null && install.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase) ? install.Build : null;
+        if (steamApps != null && ReadApp(steamApps, side) is SteamInstall install && install.Build != Installation.UnknownBuild
+            && install.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))
+            return install.Build;
+        // A server that steamcmd put into a folder of its own. There "installdir" is not the name of it.
+        return BuildIn(ReadManifest(Path.Combine(folder, "steamapps"), side));
     }
+
+    private static VdfNode? ReadManifest(string steamApps, Side side) =>
+        ReadVdf(Path.Combine(steamApps, $"appmanifest_{(side == Side.Client ? ClientAppId : ServerAppId)}.acf"))?.Children.GetValueOrDefault("AppState");
+
+    private static string BuildIn(VdfNode? app) =>
+        app?.Values.GetValueOrDefault("buildid") is { Length: > 0 } build && build.All(char.IsAsciiDigit) ? build : Installation.UnknownBuild;
 
     private static SteamInstall? ReadApp(string steamApps, Side side)
     {
-        string id = side == Side.Client ? ClientAppId : ServerAppId;
-        VdfNode? app = ReadVdf(Path.Combine(steamApps, $"appmanifest_{id}.acf"))?.Children.GetValueOrDefault("AppState");
+        VdfNode? app = ReadManifest(steamApps, side);
         if (app == null || !app.Values.TryGetValue("installdir", out string? name) || SafeNames.PathProblem(name) != null)
             return null;
         string folder = Path.Combine(steamApps, "common", name);
         if (!File.Exists(Path.Combine(folder, Installation.ExeNameOf(side))))
             return null;
-        string build = app.Values.GetValueOrDefault("buildid", "");
-        if (build.Length == 0 || !build.All(char.IsAsciiDigit))
-            build = Installation.UnknownBuild;
         // StateFlags 4 alone means: complete, no update pending.
-        return new SteamInstall(side, folder, build, app.Values.GetValueOrDefault("StateFlags") == "4");
+        return new SteamInstall(side, folder, BuildIn(app), app.Values.GetValueOrDefault("StateFlags") == "4");
     }
 
     private static VdfNode? ReadVdf(string path)

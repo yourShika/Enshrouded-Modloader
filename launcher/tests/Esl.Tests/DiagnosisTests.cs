@@ -73,6 +73,25 @@ public static class DetectionTests
         Check.Equal(3, Output.Run(TestFolder.New("data"), "detect", "--steam-path", TestFolder.New("empty")).Code);
     }
 
+    /// <summary>The loader reads the same cases (TestSteamBuild in tests/core_test.cpp).</summary>
+    [Test(8)]
+    public static void BuildNumberIsFoundLikeInTheLoader()
+    {
+        JsonArray cases = (JsonArray)JsonNode.Parse(File.ReadAllBytes(Path.Combine(Sources.Repository, "tests", "fixtures", "game-build.json")))!;
+        List<string> wrong = new();
+        foreach (JsonObject item in cases.OfType<JsonObject>())
+        {
+            string root = TestFolder.New("build"), folder = Core.Files.Join(root, item.Text("install"));
+            Put(folder, item.Text("side") == "server" ? "enshrouded_server.exe" : "enshrouded.exe", "not a program");
+            foreach ((string path, JsonNode? text) in item.Object("files")!)
+                Put(root, path, text!.GetValue<string>());
+            string build = Installation.Open(folder, TestFolder.New("data")).Build;
+            if (build != item.Text("build"))
+                wrong.Add($"{item.Text("name")}: {build}");
+        }
+        Check.Equal("", string.Join("\n", wrong));
+    }
+
     [Test(8)]
     public static void DamagedSteamFilesAreNoError()
     {
@@ -201,8 +220,13 @@ public static class CliTests
         TestInstall test = new TestInstall().WithLoader();
         test.Add(Packages.FromExample("esl.mod.json"));
         Check.Equal(2, Output.Esl(test, "quarantine", "release", "loot_mod").Code, "nothing is locked");
-        test.Write("esl/state/quarantine.json", """{"schema": 1, "mods": [], "snapshots": [{"snapshot": "0123456789abcdef", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
-        Check.That(Output.Esl(test, "quarantine", "list").Json.Texts("messages").Single().Contains("Auswahl von Mods ist gesperrt"));
+        test.LockSet("loot_mod");
+        (_, JsonObject json) = Output.Esl(test, "quarantine", "list");
+        Check.That(json.Texts("messages").Single().StartsWith("Die jetzige Auswahl von Mods ist gesperrt.", StringComparison.Ordinal), json.Texts("messages").Single());
+        Profiles.SetEnabled(test.Install, "beide", "loot_mod", false);
+        (_, json) = Output.Esl(test, "quarantine", "list");
+        Check.That(json.Texts("messages").Single().StartsWith("Eine andere Auswahl von Mods ist gesperrt.", StringComparison.Ordinal), json.Texts("messages").Single());
+        Check.That(json.Object("data")!.Flag("setLocked") && !json.Object("data")!.Flag("activeSetLocked", true));
         Check.Equal(2, Output.Esl(test, "quarantine", "release", "other_mod").Code, "not installed");
         Check.Equal(0, Output.Esl(test, "quarantine", "release", "loot_mod").Code);
         Check.That(ModeSwitch.IsReleaseWaiting(test.Install));

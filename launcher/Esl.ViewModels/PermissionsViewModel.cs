@@ -108,16 +108,22 @@ public sealed class PermissionsViewModel : PageViewModel
         : Array.Empty<string>();
 
     /// <summary>Applies one change to the newest content of the file.</summary>
-    internal Task Change(Action<ServerPermissions> change, string done = "")
+    internal Task Change(Action<ServerPermissions> change, string done = "") => Change(p =>
+    {
+        change(p);
+        return (done, Tone.Good);
+    });
+
+    internal Task Change(Func<ServerPermissions, (string Text, Tone Tone)> change)
     {
         TargetState state = Shell.State!;
         return Shell.RunAsync("Wird gespeichert …", () =>
         {
-            change(new ServerPermissions(state.Install, state.RequireProfile().Id));
+            (string done, Tone tone) = change(new ServerPermissions(state.Install, state.RequireProfile().Id));
             return () =>
             {
                 if (done.Length > 0)
-                    Shell.Show(done, Tone.Good);
+                    Shell.Show(done, tone);
             };
         });
     }
@@ -189,7 +195,7 @@ public sealed class PlayerRow : ObservableObject
     private PlayerPermission? permission;
     private SeenPlayer? seen;
     private bool hasAgreed;
-    private bool isServerOn;
+    private ServerLimits? limits;
 
     internal PlayerRow(PermissionsViewModel page, string key)
     {
@@ -228,8 +234,13 @@ public sealed class PlayerRow : ObservableObject
     }
 
     public string SeenText => seen == null ? "Auf diesem Server noch nicht gesehen." : seen.Online ? "Gerade online." : $"Zuletzt gesehen: {Texts.Time(seen.Last)}.";
-    public string StatusText => IsActive ? (isServerOn ? "freigegeben" : "freigegeben, aber der Server-Teil ist aus") : permission != null ? "ausgeschaltet" : "nicht freigegeben";
-    public Tone Tone => !IsActive ? Tone.Neutral : isServerOn ? Tone.Good : Tone.Attention;
+    public string StatusText => IsActive ? limits switch
+    {
+        { Enabled: false } => "freigegeben, aber der Server-Teil ist aus",
+        { ObserveOnly: true } => "freigegeben, aber der Server beobachtet nur",
+        _ => "freigegeben",
+    } : permission != null ? "ausgeschaltet" : "nicht freigegeben";
+    public Tone Tone => !IsActive ? Tone.Neutral : limits is { Enabled: true, ObserveOnly: false } ? Tone.Good : Tone.Attention;
 
     public string RightsProblem => seen is { MayOpenInventories: false }
         ? "Die Rechte seiner Gruppe auf dem Server reichen nicht für Gegner, Truhen und Pflanzen. Für ihn wird nur Herumliegendes gesammelt." : "";
@@ -253,11 +264,11 @@ public sealed class PlayerRow : ObservableObject
     public Command EnableCommand { get; }
     public Command DisableCommand { get; }
 
-    internal void Update(PlayerPermission? nextPermission, SeenPlayer? nextSeen, ServerLimits limits, ItemCatalog catalog)
+    internal void Update(PlayerPermission? nextPermission, SeenPlayer? nextSeen, ServerLimits nextLimits, ItemCatalog catalog)
     {
         permission = nextPermission;
         seen = nextSeen;
-        isServerOn = limits.Enabled;
+        limits = nextLimits;
         foreach (CategoryRow category in Categories)
         {
             bool isAllowed = limits.Categories.Contains(category.Id);
@@ -275,7 +286,13 @@ public sealed class PlayerRow : ObservableObject
     private async Task Enable()
     {
         bool agreed = HasAgreed;
-        await page.Change(p => p.Enable(Key, agreed, null), $"Der Server sammelt jetzt für {Name}. Er übernimmt das innerhalb von 2 Sekunden.");
+        await page.Change(p =>
+        {
+            p.Enable(Key, agreed, null);
+            string obstacle = p.WhyNothingIsCollected();
+            return obstacle.Length > 0 ? ($"{Name} ist freigegeben. {obstacle}", Tone.Attention)
+                : ($"Der Server sammelt jetzt für {Name}. Er übernimmt das innerhalb von 2 Sekunden.", Tone.Good);
+        });
         HasAgreed = false;
     }
 

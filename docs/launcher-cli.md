@@ -94,7 +94,7 @@ Nur mit `--side server` oder dem Serverordner.
 | Befehl | Wirkung |
 |---|---|
 | `players list` | Freigaben und gesehene Spieler (persönliche Daten) |
-| `players enable <Schlüssel> --confirmed-by-player [--categories a,b]` | freigeben, wenn der Spieler zugestimmt hat |
+| `players enable <Schlüssel> --confirmed-by-player [--categories a,b]` | freigeben, wenn der Spieler zugestimmt hat; die erste Freigabe schaltet den Server-Teil mit ein |
 | `players disable <Schlüssel>` | ausschalten |
 | `players set <Schlüssel> [--categories a,b] [--radius enemy_corpses=6,…] [--label <Text>]` | ändern; `enemy_corpses=` ohne Wert löscht den eigenen Radius |
 | `players exclude <Schlüssel> add\|remove <Nummer>` | Gegenstand für diesen Spieler ausnehmen |
@@ -111,8 +111,11 @@ Server wertet es aber nicht aus. Ein Radius hat höchstens 12 m, bei Truhen 8 m.
 | `foreign list` | andere Loader, bekannte Mods, unbekannte DLLs |
 | `foreign shroudtopia-off` | zeigt die Änderung an `shroudtopia.json` |
 | `foreign shroudtopia-off --allow-foreign-edit` | führt sie nach einer Sicherung aus |
+| `foreign undo` | nennt die Dateien, die zurückgeholt würden |
 | `foreign undo --allow-foreign-edit` | nimmt die letzte Änderung an fremden Dateien zurück |
+| `export-legacy minimap_mod` | nennt die neueren Höhlenkarten |
 | `export-legacy minimap_mod --allow-foreign-edit` | kopiert neuere Höhlenkarten zur alten Minimap zurück; `foreign undo` nimmt es zurück |
-| `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, freigeben. Ist eine ganze Auswahl gesperrt, genügt eine der installierten Mods |
+| `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, freigeben. Ist eine ganze Auswahl gesperrt, genügt eine der installierten Mods; `list` sagt, ob es die jetzige ist. Ist `mode.json` beschädigt, zuerst ein Profil wählen |
 
 Ohne `--allow-foreign-edit` zeigen diese Befehle nur, was sie tun würden, und enden mit Code 2.
+Ausnahme: Gibt es nichts zu kopieren, sagt `export-legacy` das und endet mit 0.

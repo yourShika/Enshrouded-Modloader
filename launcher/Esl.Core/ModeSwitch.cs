@@ -15,13 +15,37 @@ public static class ModeSwitch
     /// <summary>Missing or damaged means off. "profile" without a name means off, too.</summary>
     public static LoadMode Read(Installation install)
     {
-        Document document = Documents.Read(PathOf(install), SchemaName);
+        Document document = ReadFile(install);
         string profile = document.IsValid ? document.Root!.Text("profile") : "";
         return new LoadMode(profile.Length > 0 && document.Root!.Text("mode") == "profile", profile);
     }
 
+    /// <summary>
+    /// The same rule as in the core (Core::ReadMode), both are tested with tests/fixtures/mode.json: only
+    /// "schema" and "mode" decide if the file is usable. Any other value that is not allowed counts as
+    /// missing, and the next change removes it.
+    /// </summary>
+    private static Document ReadFile(Installation install)
+    {
+        Document document = Documents.Read(PathOf(install), null, Documents.MaxSharedBytes);
+        if (document.Root is not JsonObject root)
+            return document;
+        JsonObject needed = new() { ["schema"] = root["schema"]?.DeepClone(), ["mode"] = root["mode"]?.DeepClone() };
+        document = Documents.Classify(needed, SchemaName);
+        if (!document.IsValid)
+            return document;
+        foreach (string key in new[] { "profile", "changedAt", "changedBy", "logLevel", "clearQuarantine" }.Where(root.ContainsKey))
+        {
+            JsonObject one = (JsonObject)needed.DeepClone();
+            one[key] = root[key]?.DeepClone();
+            if (Schemas.Validate(SchemaName, one).Count > 0)
+                root.Remove(key);
+        }
+        return document with { Root = root };
+    }
+
     /// <summary>Time of the last change, for "wartet auf Neustart".</summary>
-    public static string ChangedAt(Installation install) => Documents.Read(PathOf(install), SchemaName).Root?.Text("changedAt") ?? "";
+    public static string ChangedAt(Installation install) => ReadFile(install).Root?.Text("changedAt") ?? "";
 
     /// <summary>Next start with this profile. Puts our dinput8.dll back in place if it was switched off.</summary>
     public static void UseProfile(Installation install, string profile, string changedBy)
@@ -60,34 +84,44 @@ public static class ModeSwitch
     }
 
     /// <summary>True until the next start if a quarantine was released.</summary>
-    public static bool IsReleaseWaiting(Installation install) => Documents.Read(PathOf(install), SchemaName).Root?.Texts("clearQuarantine").Any() ?? false;
+    public static bool IsReleaseWaiting(Installation install) => ReadFile(install).Root?.Texts("clearQuarantine").Any() ?? false;
 
-    /// <summary>Asks the core to end a quarantine at the next start; it removes the entry after use. Any release also frees locked sets.</summary>
+    /// <summary>
+    /// Asks the core to end a quarantine at the next start; it removes the entry after use. Any release also
+    /// frees locked sets. Mode and profile stay, so a damaged file is refused: they are unknown then.
+    /// </summary>
     public static void ReleaseQuarantine(Installation install, string mod, string changedBy) => Change(install, changedBy, root =>
     {
+        if (root == null)
+            throw new EslException(ExitCode.InternalError, "„mode.json“ ist beschädigt. Bitte zuerst ein Profil wählen und dann noch einmal freigeben.");
         if (!root.Texts("clearQuarantine").Contains(mod))
             root.List("clearQuarantine").Add(mod);
+        return root;
     });
 
     private static void Write(Installation install, bool on, string profile, string changedBy) => Change(install, changedBy, root =>
     {
+        // Damaged counts as "off" for the loader as well, so a fresh start loses nothing.
+        root ??= NewFile();
         root["mode"] = on ? "profile" : "off";
         if (profile.Length > 0)
             root["profile"] = profile;
+        return root;
     });
 
-    private static void Change(Installation install, string changedBy, Action<JsonObject> change)
+    private static JsonObject NewFile() => new() { ["schema"] = 1, ["mode"] = "off" };
+
+    // The change gets null if the file is damaged.
+    private static void Change(Installation install, string changedBy, Func<JsonObject?, JsonObject> change)
     {
         string path = PathOf(install);
         using FileLock fileLock = FileLock.ForFile(path);
-        Document current = Documents.Read(path, SchemaName);
+        Document current = ReadFile(install);
         if (current.State == DocumentState.Newer)
             throw new EslException(ExitCode.InternalError, "„mode.json“ stammt von einer neueren Version und wird nicht geändert.");
+        JsonObject root = change(current.State == DocumentState.Missing ? NewFile() : current.Root);
         if (current.State == DocumentState.Damaged)
             Documents.KeepDamaged(path);
-        // Damaged counts as "off" for the loader as well, so a fresh start loses nothing.
-        JsonObject root = current.Root ?? new JsonObject { ["schema"] = 1, ["mode"] = "off" };
-        change(root);
         root["changedAt"] = Documents.Now();
         root["changedBy"] = changedBy;
         Documents.Write(path, SchemaName, root);

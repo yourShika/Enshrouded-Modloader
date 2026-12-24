@@ -303,6 +303,22 @@ public static class Quarantine
         ?? new HashSet<(string, string)>();
 
     /// <summary>The core also locks a set of mods that broke twice, without knowing which of them it was.</summary>
-    public static bool HasLockedSet(Installation install) =>
-        Documents.Read(install.State("quarantine.json"), "quarantine").Root?.Objects("snapshots").Any() ?? false;
+    public static bool HasLockedSet(Installation install) => LockedSets(install).Count > 0;
+
+    /// <summary>True if exactly the mods that would start with these switches are locked. Any other locked set changes nothing.</summary>
+    public static bool IsSetLocked(Installation install, IReadOnlySet<string> enabled) => IsSetLocked(install, enabled, ModStore.Load(install));
+
+    internal static bool IsSetLocked(Installation install, IReadOnlySet<string> enabled, IReadOnlyList<ModCandidate> candidates) =>
+        LockedSets(install) is { Count: > 0 } locked && locked.Contains(SnapshotOf(Profiles.Preview(install, enabled, candidates), candidates));
+
+    private static HashSet<string> LockedSets(Installation install) =>
+        Documents.Read(install.State("quarantine.json"), "quarantine").Root?.Objects("snapshots").Select(s => s.Text("snapshot")).ToHashSet() ?? new HashSet<string>();
+
+    /// <summary>The name of a set of mods as the core makes it (contracts 4.3, Snapshot in core/resolve.cpp).</summary>
+    internal static string SnapshotOf(Resolution resolution, IReadOnlyList<ModCandidate> candidates)
+    {
+        IEnumerable<string> lines = candidates.Where(c => resolution.Order.Contains(c.Folder))
+            .Select(c => $"{c.Id} {c.Manifest!.Version} {c.EntrySha256}\n").Order(StringComparer.Ordinal);
+        return resolution.Order.Count == 0 ? "" : Files.Sha256(System.Text.Encoding.UTF8.GetBytes(string.Concat(lines)))[..16];
+    }
 }

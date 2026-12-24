@@ -422,11 +422,11 @@ internal sealed class Commands
                 output.Line("Erledigt. „esl foreign undo --allow-foreign-edit“ nimmt es zurück.");
                 break;
             case "undo":
+                List<string> restored = isAllowed ? ForeignEdits.Undo(Target) : ForeignEdits.PlanUndo(Target);
+                output.Data[isAllowed ? "restored" : "files"] = Array(restored);
+                output.Line(restored.Count > 0 ? $"{(isAllowed ? "Zurückgenommen" : "Wird zurückgenommen")}: {string.Join(", ", restored)}" : "Die Dateien wurden inzwischen von einem anderen Programm geändert und bleiben, wie sie sind.");
                 if (!isAllowed)
                     throw new EslException(ExitCode.Usage, AskForeignEdit);
-                List<string> restored = ForeignEdits.Undo(Target);
-                output.Data["restored"] = Array(restored);
-                output.Line(restored.Count > 0 ? $"Zurückgenommen: {string.Join(", ", restored)}" : "Die Dateien wurden inzwischen von einem anderen Programm geändert und bleiben, wie sie sind.");
                 break;
             default:
                 throw Unknown("foreign " + action);
@@ -569,7 +569,8 @@ internal sealed class Commands
                 string[]? categories = arguments.List("--categories");
                 arguments.End();
                 permissions.Enable(key, isConfirmed, categories);
-                output.Line("Der Spieler ist freigegeben. Der Server übernimmt das innerhalb von 2 Sekunden.");
+                string obstacle = permissions.WhyNothingIsCollected();
+                output.Line($"Der Spieler ist freigegeben. {(obstacle.Length > 0 ? obstacle : "Der Server übernimmt das innerhalb von 2 Sekunden.")}");
                 break;
             }
             case "disable":
@@ -674,9 +675,11 @@ internal sealed class Commands
         arguments.End();
         output.Data["mods"] = Array(locked.Select(q => q.Id));
         output.Data["setLocked"] = isSetLocked;
+        bool isInUse = isSetLocked && Profiles.Active(Target) is Profile active && Quarantine.IsSetLocked(Target, active.EnabledMods);
+        output.Data["activeSetLocked"] = isInUse;
         output.Lines(locked.Select(q => $"{q.Id} ist nach einem Absturz gesperrt."));
         if (isSetLocked)
-            output.Line("Eine Auswahl von Mods ist gesperrt. „esl quarantine release <Mod>“ mit einer installierten Mod hebt das auf.");
+            output.Line($"{(isInUse ? "Die jetzige Auswahl von Mods ist gesperrt." : "Eine andere Auswahl von Mods ist gesperrt. Die jetzige ist nicht betroffen.")} „esl quarantine release <Mod>“ mit einer installierten Mod hebt das auf.");
         else if (locked.Count == 0)
             output.Line("Keine Mod ist gesperrt.");
     }

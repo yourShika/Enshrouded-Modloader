@@ -109,9 +109,7 @@ public static class ProfileTests
         Check.Equal("F10", Documents.Require(test.PathOf("esl/config/beide/loot_mod/loot_menu.json"), "loot_menu").Text("menu_key"));
     }
 
-    /// <summary>Every field of a settings page can be the first one that is set. The file is whole then.</summary>
-    [Test(4)]
-    public static void FirstSettingCreatesAWholeFile()
+    private static TestInstall WithMenuSettings()
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Add(Packages.WithSettings(Packages.FromExample("esl.mod.json"), Packages.Text("""
@@ -119,6 +117,14 @@ public static class ProfileTests
               {"file": "loot_menu.json", "key": "menu_key", "type": "key", "label": {"de": "Taste"}, "default": "F9", "live": true},
               {"file": "loot_menu.json", "key": "position", "type": "enum", "label": {"de": "Platz"}, "default": "left-center", "values": ["left-center", "center"], "live": true}]}
             """)));
+        return test;
+    }
+
+    /// <summary>Every field of a settings page can be the first one that is set. The file is whole then.</summary>
+    [Test(4)]
+    public static void FirstSettingCreatesAWholeFile()
+    {
+        TestInstall test = WithMenuSettings();
         foreach ((string key, string value) in new[] { ("position", "center"), ("menu_key", "F8") })
         {
             string path = test.PathOf("esl/config/beide/loot_mod/loot_menu.json");
@@ -127,6 +133,36 @@ public static class ProfileTests
             Check.Equal(key == "menu_key" ? "F8 left-center" : "F9 center", $"{menu.Text("menu_key")} {menu.Text("position")}");
             File.Delete(path);
         }
+    }
+
+    /// <summary>The mod does the same when it creates the file (LegacyKey in its menu_config.cpp).</summary>
+    [Test(4)]
+    public static void NewMenuFileKeepsTheKeyOfTheOldMinimap()
+    {
+        TestInstall test = WithMenuSettings();
+        string path = test.PathOf("esl/config/beide/loot_mod/loot_menu.json");
+        List<string> wrong = new();
+        foreach ((string old, string expected) in new[]
+        {
+            ("""{"loot_menu_key": "f6", "toggle_key": "F9"}""", "F6"), ("""{"loot_menu_key": "Page Up"}""", "PageUp"), ("""{"loot_menu_key": "ins"}""", "Insert"),
+            ("""{"toggle_key": "F9"}""", "F8"), ("""{"loot_menu_key": "F9", "toggle_key": "F9"}""", "F8"),
+            ("""{"loot_menu_key": "F12", "toggle_key": "F7"}""", "F9"), ("""{"loot_menu_key": 6}""", "F9"), ("{}", "F9"),
+        })
+        {
+            test.Write("shroudtopia.json", $$"""{"active": false, "mods": {"minimap_mod": {{old}} } }""");
+            string shown = Core.Settings.Read(test.Install, "beide", "loot_mod").Single(f => f.Key == "menu_key").ValueText;
+            // Another value is the first one that is set.
+            Core.Settings.Set(test.Install, "beide", "loot_mod", "position", "center");
+            string stored = Documents.Require(path, "loot_menu").Text("menu_key");
+            if (shown != expected || stored != expected)
+                wrong.Add($"{old}: shown {shown}, stored {stored}");
+            File.Delete(path);
+        }
+        Check.Equal("", string.Join("\n", wrong));
+        // A file that exists has the last word, also without a key.
+        test.Write("shroudtopia.json", """{"mods": {"minimap_mod": {"loot_menu_key": "F6"}}}""");
+        test.Write("esl/config/beide/loot_mod/loot_menu.json", """{"schema": 1, "menu_key": "F10"}""");
+        Check.Equal("F10", Core.Settings.Read(test.Install, "beide", "loot_mod").Single(f => f.Key == "menu_key").ValueText);
     }
 
     [Test(4)]

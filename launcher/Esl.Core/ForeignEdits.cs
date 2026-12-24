@@ -69,6 +69,10 @@ public static class ForeignEdits
             Files.WriteAtomic(Files.Join(install.Root, path), data);
     }
 
+    /// <summary>The files that Undo would restore now. Changes nothing.</summary>
+    public static List<string> PlanUndo(Installation install) =>
+        LastEdits(Ledger.Read(install)).Where(e => Restored(install, e) != null).Select(e => e.Text("path")).ToList();
+
     /// <summary>
     /// Takes the last change of foreign files back. If a file is still as we left it, the backup returns
     /// byte by byte. If Shroudtopia has rewritten its settings since, only the switch is set back; another
@@ -79,35 +83,46 @@ public static class ForeignEdits
         using Operation operation = Operation.Begin(install);
         Ledger ledger = Ledger.Read(install);
         ledger.MakeWritable();
-        string stamp = ledger.Root.Objects("foreignEdits").LastOrDefault() is JsonObject last ? StampOf(last)
-            : throw new EslException(ExitCode.Usage, "Es gibt keine Änderung an fremden Dateien, die zurückgenommen werden kann.");
         List<string> restored = new();
-        foreach (JsonObject edit in ledger.Root.Objects("foreignEdits").Where(e => StampOf(e) == stamp).ToList())
+        foreach (JsonObject edit in LastEdits(ledger))
         {
-            if (UndoOne(install, edit))
+            if (Restored(install, edit) is (string path, var data))
+            {
+                if (data == null)
+                    File.Delete(path);
+                else
+                    Files.WriteAtomic(path, data);
                 restored.Add(edit.Text("path"));
+            }
             ledger.Root.List("foreignEdits").Remove(edit);
         }
         ledger.Save();
         return restored;
     }
 
+    /// <summary>All edits that were made together with the last one.</summary>
+    private static List<JsonObject> LastEdits(Ledger ledger)
+    {
+        string stamp = ledger.Root.Objects("foreignEdits").LastOrDefault() is JsonObject last ? StampOf(last)
+            : throw new EslException(ExitCode.Usage, "Es gibt keine Änderung an fremden Dateien, die zurückgenommen werden kann.");
+        return ledger.Root.Objects("foreignEdits").Where(e => StampOf(e) == stamp).ToList();
+    }
+
     private static string StampOf(JsonObject edit) => edit.Text("backup").Split('/')[0];
 
-    private static bool UndoOne(Installation install, JsonObject edit)
+    /// <summary>The file and its content after the undo (null: the file goes away). Null if it is left alone.</summary>
+    private static (string Path, byte[]? Data)? Restored(Installation install, JsonObject edit)
     {
         string path = SafeNames.Resolve(install.Root, edit.Text("path"));
         string backup = SafeNames.Resolve(install.BackupDirectory, edit.Text("backup"));
         string present = File.Exists(path) ? Files.Sha256(path) : "";
         if (present == edit.Text("after") && edit.Text("before") == Files.Sha256(NoFile) && !File.Exists(backup))
-            File.Delete(path);
-        else if (present == edit.Text("after") && File.Exists(backup))
-            Files.WriteAtomic(path, Files.ReadAll(backup));
-        else if (edit.Text("what") == What && present.Length > 0 && present != edit.Text("before"))
-            Files.WriteAtomic(path, SetRootActive(Files.ReadAll(path), true));
-        else
-            return false;
-        return true;
+            return (path, null);
+        if (present == edit.Text("after") && File.Exists(backup))
+            return (path, Files.ReadAll(backup));
+        if (edit.Text("what") == What && present.Length > 0 && present != edit.Text("before"))
+            return (path, SetRootActive(Files.ReadAll(path), true));
+        return null;
     }
 
     /// <summary>Changes only the bytes of the value, so that the rest of the file stays exactly as it is.</summary>

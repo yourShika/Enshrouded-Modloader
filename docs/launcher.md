@@ -98,13 +98,14 @@ ausschalten“ unter „Andere Loader“ oder `esl foreign shroudtopia-off` stel
 | Fehler | Grund und Abhilfe stehen dabei |
 | nicht geprüft (Zusatz) | mit dieser Spielversion nicht getestet |
 
-Die Spielversion kommt von Steam. Bei einer Kopie außerhalb von Steam erkennt der Launcher nur die
+Die Spielversion kommt von Steam oder steamcmd. Bei einer Kopie außerhalb von Steam erkennt der Launcher nur die
 geprüften Versionen, an Größe und Zeitstempel des Programms.
 
 ## „Ohne Mods starten“
 
 Unsere `dinput8.dll` wird dafür umbenannt, von uns läuft dann nichts. Hängen andere DLLs daran
-(`dinput8-chain.ini`), wird stattdessen nur der Modloader abgeschaltet. Das Wort „Vanilla“ erscheint
+(`dinput8-chain.ini`), wird stattdessen nur der Modloader abgeschaltet. Das bleibt so, bis du „Mit
+Profil starten“ drückst oder ein anderes Profil wählst; beides schaltet die Mods wieder ein. Das Wort „Vanilla“ erscheint
 nur, wenn kein anderer Loader und keine bekannte Mod gefunden wurde, auch keine ausgeschaltete. Sonst
 steht dort: „Eigene Mods aus. Fremde Loader sind noch aktiv: …“ oder „Vorhanden, aber ausgeschaltet: …“.
 
@@ -119,7 +120,8 @@ eigene Aktion, dabei kann der letzte Spielstand fehlen.
 ## Automatisches Sammeln auf dem Server
 
 Der Server-Teil sammelt nur für Spieler, die du freigibst und die zugestimmt haben. Ohne Freigabe
-passiert nichts. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
+passiert nichts. Die erste Freigabe schaltet den Server-Teil mit ein. Ist er später ausgeschaltet oder
+steht auf „Nur beobachten“, sagt es die Meldung nach der Freigabe. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
 „Spielerschlüssel“ sind persönliche Daten: Sie stehen nur auf dem Server und nie im Diagnosebericht.
 
 ## Diagnosebericht

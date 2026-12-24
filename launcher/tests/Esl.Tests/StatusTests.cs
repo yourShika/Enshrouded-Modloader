@@ -130,6 +130,9 @@ public static class StatusTests
     {
         TestInstall test = Prepared("fallback_off", 0, s => s["fallbackReason"] = "Der letzte Start ist abgestürzt.");
         Check.Equal("Der letzte Start ist abgestürzt.", StatusReader.Read(test.Install, _ => Process).FallbackReason);
+        Check.That(Of(test, Process).Remedy.Contains("Der nächste Start versucht es wieder"), Of(test, Process).Remedy);
+        test.LockSet("loot_mod");
+        Check.That(Of(test, Process).Remedy.Contains("bis du sie änderst oder die Sperre aufhebst"), Of(test, Process).Remedy);
         test.Write("esl/state/status.json", "{ damaged");
         Check.That(!StatusReader.Read(test.Install, _ => Process).Running);
     }

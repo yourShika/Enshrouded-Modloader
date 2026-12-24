@@ -147,6 +147,18 @@ internal sealed class TestInstall
 
     public OperationReport Add(IEnumerable<ZipItem> package) => Installer.Install(Install, Packages.Zip(package));
 
+    /// <summary>Writes the entry that the core makes after exactly these mods broke twice. The name of the set is contracts 4.3.</summary>
+    public void LockSet(params string[] mods)
+    {
+        string lines = string.Concat(mods.Order(StringComparer.Ordinal).Select(mod =>
+        {
+            JsonObject manifest = Documents.ParseObject(File.ReadAllBytes(PathOf($"esl/mods/{mod}/{Manifest.FileName}")));
+            return $"{mod} {manifest.Text("version")} {manifest.Object("files")!.Text(manifest.Object("entry")!.Text("file"))}\n";
+        }));
+        string snapshot = Core.Files.Sha256(Packages.Text(lines))[..16];
+        Write("esl/state/quarantine.json", $$"""{"schema": 1, "mods": [], "snapshots": [{"snapshot": "{{snapshot}}", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
+    }
+
     /// <summary>State of everything that counts: without locks, empty folders and the staging area.</summary>
     public string Snapshot() => TestFolder.Snapshot(Folder, f => !f.StartsWith("esl/staging/", StringComparison.Ordinal));
 

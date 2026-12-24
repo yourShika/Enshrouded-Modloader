@@ -35,7 +35,11 @@ public static class Settings
         {
             string file = field.Text("file");
             if (!files.TryGetValue(file, out JsonObject? values))
-                files[file] = values = Documents.Read(ReadPath(install, profile, mod, file), null, Documents.MaxSharedBytes).Root;
+            {
+                Document document = Documents.Read(ReadPath(install, profile, mod, file), null, Documents.MaxSharedBytes);
+                files[file] = values = document.State == DocumentState.Missing && file == MenuFile && LegacyMenuKey(install) is string key
+                    ? new JsonObject { ["menu_key"] = key } : document.Root;
+            }
             fields.Add(new SettingField(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
                 field["default"], values?[field.Text("key")], NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),
                 field.Flag("live"), field.Flag("advanced")));
@@ -73,7 +77,27 @@ public static class Settings
         return field with { Value = value.DeepClone() };
     }
 
-    // This file has a schema with needed keys, so a new one gets all defaults.
+    /// <summary>
+    /// The key of the loot menu in Minimap Plus 1.0.0, or null for the default. Loot Magnet takes it over when
+    /// it creates the file (LegacyKey in its menu_config.cpp), so a file from here must have it as well.
+    /// </summary>
+    private static string? LegacyMenuKey(Installation install)
+    {
+        JsonObject? minimap = Documents.Read(Path.Combine(install.Root, ForeignScanner.ShroudtopiaConfig), null, Documents.MaxSharedBytes).Root?.Object("mods")?.Object("minimap_mod");
+        string? loot = KeyOf(minimap?.Text("loot_menu_key")), toggle = KeyOf(minimap?.Text("toggle_key"));
+        // F9 was the minimap's own key then.
+        return loot != null && loot != toggle ? loot : toggle == "F9" ? "F8" : null;
+    }
+
+    /// <summary>The name as we write it, for the spellings that the mods accept; null for any other key.</summary>
+    private static string? KeyOf(string? name)
+    {
+        string plain = string.Concat((name ?? "").Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
+        plain = plain switch { "ins" => "insert", "del" => "delete", "pgup" => "pageup", "pgdn" => "pagedown", _ => plain };
+        return Keys.FirstOrDefault(k => k.Equals(plain, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // This file has a schema with needed keys, so a new one gets the values that are shown.
     private static JsonObject NewFile(string file, List<SettingField> fields)
     {
         JsonObject root = new();
@@ -81,7 +105,7 @@ public static class Settings
             return root;
         root["schema"] = 1;
         foreach (SettingField field in fields.Where(f => f.File == file))
-            root[field.Key] = field.Default?.DeepClone();
+            root[field.Key] = (field.Value ?? field.Default)?.DeepClone();
         return root;
     }
 

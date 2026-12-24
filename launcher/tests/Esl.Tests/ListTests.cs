@@ -195,6 +195,26 @@ public static class PermissionTests
         }
     }
 
+    /// <summary>The first release is meant to work, also if another setting has created the file before.</summary>
+    [Test(6)]
+    public static void FirstReleaseSwitchesTheServerPartOn()
+    {
+        TestInstall test = Server();
+        Check.Equal(0, Output.Esl(test, "players", "limits", "--max-radius", "6").Code);
+        (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key, "--confirmed-by-player");
+        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        Check.That(code == 0 && permissions.Limits() is { Enabled: true, MaxRadius: 6.0 }, test.Read(FilePath));
+        Check.That(json.Texts("messages").Single().Contains("innerhalb von 2 Sekunden"), json.Texts("messages").Single());
+
+        // Later the switch belongs to the administrator, and the answer says what is in the way.
+        permissions.SetLimits(false, null, null, null);
+        (_, json) = Output.Esl(test, "players", "enable", "0x00000000000000aa", "--confirmed-by-player");
+        Check.That(!permissions.Limits().Enabled && json.Texts("messages").Single().Contains("Server-Teil ist aus"), json.Texts("messages").Single());
+        permissions.SetLimits(true, true, null, null);
+        (_, json) = Output.Esl(test, "players", "enable", "0x00000000000000ab", "--confirmed-by-player");
+        Check.That(json.Texts("messages").Single().Contains("„Nur beobachten“ ist an"), json.Texts("messages").Single());
+    }
+
     /// <summary>The page must not replace the permissions of a damaged file with an empty list.</summary>
     [Test(6)]
     public static void SingleSettingLeavesADamagedFileAlone()
