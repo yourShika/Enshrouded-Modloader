@@ -110,6 +110,7 @@ Ist die Grenze des Servers (`--max-radius`) kleiner, gilt sie; auch das steht in
 
 Ist `loot_server_settings.json` beschädigt, wird sie nicht geändert. Ein laufender Server nutzt so lange die
 letzten gültigen Freigaben. Berichtige die Datei oder lösche sie: Dann ist niemand mehr freigegeben.
+Ist nur der Eintrag eines Spielers falsch, lässt der Server nur diesen Spieler aus, alles andere gilt.
 
 ## Fremde Dateien und gesperrte Mods
 

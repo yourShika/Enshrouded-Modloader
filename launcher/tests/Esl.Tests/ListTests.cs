@@ -241,7 +241,7 @@ public static class PermissionTests
         (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key, "--confirmed-by-player");
         ServerPermissions permissions = new(test.Install, "dedicated-server");
         Check.That(code == 0 && permissions.Limits() is { Enabled: true, MaxRadius: 6.0 }, test.Read(FilePath));
-        Check.That(json.Texts("messages").Single().Contains("innerhalb von 2 Sekunden"), json.Texts("messages").Single());
+        Check.That(json.Texts("messages").Single().Contains("Läuft der Server mit diesem Profil und dieser Mod, gilt das innerhalb von 2 Sekunden"), json.Texts("messages").Single());
 
         // Later the switch belongs to the administrator, and the answer says what is in the way.
         permissions.SetLimits(false, null, null, null);
@@ -265,6 +265,11 @@ public static class PermissionTests
         Say("exclude", Key, "add", "0xacb994b8");
         Check.Equal($"{Key} Beispiel: freigegeben für mined_drops (ohne Wirkung), enemy_corpses; Radius enemy_corpses=10.5 m; ausgenommene Gegenstände: 1", Say("list")[1]);
         Check.That(Say("limits", "--categories", "mined_drops").Single().Contains("mined_drops (ohne Wirkung)"));
+        // A new player gets what the server allows, one that is released again keeps his categories.
+        Check.That(Say("enable", "0x00000000000000AA", "--confirmed-by-player").Contains(ignored));
+        Say("limits", "--categories", "enemy_corpses");
+        Check.That(Say("enable", "0x00000000000000aa", "--confirmed-by-player").Contains(ignored));
+        Check.That(!Say("enable", "0x00000000000000ab", "--confirmed-by-player").Contains(ignored));
 
         List<string> Say(params string[] args) => Output.Esl(test, args.Prepend("players").ToArray()).Json.Texts("messages");
     }
@@ -288,6 +293,48 @@ public static class PermissionTests
         // The way out that the message names.
         File.Delete(test.PathOf(FilePath));
         Check.Equal(0, Output.Esl(test, "players", "list").Code);
+    }
+
+    /// <summary>The server goes on with the old file only if more than the entry of a player is wrong (contracts 11 rule 2).</summary>
+    [Test(6)]
+    public static void SaysWhatTheServerDoesWithAWrongFile()
+    {
+        const string wrong = "0x00000000000000aa";
+        TestInstall test = Server();
+        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        permissions.Enable(Key, true, null);
+        permissions.Enable(wrong, true, null);
+        string valid = test.Read(FilePath);
+        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")!.Object(wrong)!.Object("consent")!["at"] = "24.12.2026");
+        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")![wrong] = 1);
+        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")!["0xAB"] = root.Object("players")!.Object(wrong)!.DeepClone());
+        Expect(ServerPermissions.DamagedHelp, root => root["players"] = new JsonArray());
+        Expect(ServerPermissions.DamagedHelp, root => root.Remove("players"));
+        Expect(ServerPermissions.DamagedHelp, root => root.Object("limits")!["max_radius_m"] = 99);
+        Expect(ServerPermissions.DamagedHelp, root =>
+        {
+            root["enabled"] = "yes";
+            root.Object("players")![wrong] = 1;
+        });
+
+        // The server uses a file of a newer version, so it is listed and nothing advises to delete it.
+        Write(root => root["schema"] = 2);
+        Check.That(permissions.Examine() is { Problems.Count: 1, Help: "" });
+        Check.Equal(0, Output.Esl(test, "players", "list").Code);
+
+        void Expect(string help, Action<JsonObject> change)
+        {
+            Write(change);
+            (int code, JsonObject json) = Output.Esl(test, "players", "list");
+            Check.That(code == 1 && json.Text("error").EndsWith(help, StringComparison.Ordinal), json.Text("error"));
+        }
+
+        void Write(Action<JsonObject> change)
+        {
+            JsonObject root = Documents.ParseObject(System.Text.Encoding.UTF8.GetBytes(valid));
+            change(root);
+            test.Write(FilePath, Documents.ToBytes(root));
+        }
     }
 
     [Test(6)]

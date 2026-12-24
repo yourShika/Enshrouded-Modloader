@@ -75,9 +75,9 @@ public sealed class PermissionsViewModel : PageViewModel
         if (state.Active is not Profile profile || state.Mods.All(m => m.Id != ServerPermissions.ModId))
             return () => Reject("Freigaben gehören zum Server-Teil von Loot Magnet. Er ist hier nicht installiert.");
         ServerPermissions permissions = new(state.Install, profile.Id);
-        List<string> problems = permissions.Validate();
+        (List<string> problems, string help) = permissions.Examine();
         if (problems.Count > 0)
-            return () => Reject($"Die Freigaben sind nicht lesbar. {string.Join(" ", problems)} {ServerPermissions.DamagedHelp}");
+            return () => Reject($"Die Freigaben können hier nicht gezeigt werden. {string.Join(" ", problems)} {help}".TrimEnd());
         ServerLimits limits = permissions.Limits();
         List<PlayerPermission> allowed = permissions.Players();
         List<SeenPlayer> seen = permissions.Seen();

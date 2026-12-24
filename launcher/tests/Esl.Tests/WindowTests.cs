@@ -441,7 +441,7 @@ public static class WindowTests
         Check.Equal("Beispiel", player.Name);
         await window.Press(player.Categories.First(c => c.Id == "world_chests"), nameof(CategoryRow.ToggleCommand));
         await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "5,5");
-        Check.That(Stored() is { Label: "Beispiel" } saved && saved.Radii["enemy_corpses"] == 5.5 && string.Join(",", saved.Categories) == "ground_pickables,enemy_corpses");
+        Check.That(Stored() is { Label: "Beispiel" } stored && stored.Radii["enemy_corpses"] == 5.5 && string.Join(",", stored.Categories) == "ground_pickables,enemy_corpses");
         await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "viel");
         window.Says("eine Zahl", Tone.Problem);
         await window.Enter(() => player.Categories.First(c => c.Id == "enemy_corpses").Radius = "10");
@@ -481,11 +481,23 @@ public static class WindowTests
 
         // By hand on the server: seen at the next look, a damaged file is said and never overwritten.
         string path = "esl/config/dedicated-server/loot_mod_server/loot_server_settings.json";
+        JsonObject saved = Documents.Require(server.PathOf(path), "loot_server_settings");
         server.Write(path, "{ damaged");
         await window.Shell.PollAsync();
         await window.Shell.Settled();
-        Check.That(page.NotReady.StartsWith("Die Freigaben sind nicht lesbar.", StringComparison.Ordinal) && page.NotReady.EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), page.NotReady);
+        Check.That(page.NotReady.StartsWith("Die Freigaben können hier nicht gezeigt werden.", StringComparison.Ordinal) && page.NotReady.EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), page.NotReady);
         Check.Equal("{ damaged", server.Read(path));
+
+        // The server uses a file with one wrong player and one of a newer version, so nothing advises to delete it.
+        ((JsonObject)saved.Object("players")!.Single().Value!).Object("consent")!["at"] = "24.12.2026";
+        server.Write(path, Documents.ToBytes(saved));
+        await window.Shell.PollAsync();
+        await window.Shell.Settled();
+        Check.That(page.NotReady.Contains("consent.at") && page.NotReady.EndsWith(ServerPermissions.PlayerHelp, StringComparison.Ordinal), page.NotReady);
+        server.Write(path, """{"schema": 2}""");
+        await window.Shell.PollAsync();
+        await window.Shell.Settled();
+        Check.Equal("Die Freigaben können hier nicht gezeigt werden. Die Datei stammt von einer neueren Version.", page.NotReady);
 
         await window.Press(window.Shell, nameof(ShellViewModel.SelectClientCommand));
         await window.Show(page);

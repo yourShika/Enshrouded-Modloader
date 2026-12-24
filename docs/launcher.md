@@ -122,9 +122,10 @@ eigene Aktion, dabei kann der letzte Spielstand fehlen.
 
 Der Server-Teil sammelt nur für Spieler, die du freigibst und die zugestimmt haben. Ohne Freigabe
 passiert nichts. Die erste Freigabe schaltet den Server-Teil mit ein. Ist er später ausgeschaltet oder
-steht auf „Nur beobachten“, sagt es die Meldung nach der Freigabe. Ein laufender Server übernimmt Änderungen
-innerhalb von 2 Sekunden, sonst gelten sie ab dem nächsten Start mit dem Profil. Ist die Datei beschädigt, nutzt
-er die letzten gültigen Freigaben. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
+steht auf „Nur beobachten“, sagt es die Meldung nach der Freigabe. Läuft der Server mit diesem Profil
+und der Mod, gelten Änderungen innerhalb von 2 Sekunden, sonst ab dem nächsten Start mit dem Profil. Ist die Datei
+beschädigt, nutzt er die letzten gültigen Freigaben. Ist nur der Eintrag eines Spielers falsch, lässt er nur diesen
+Spieler aus. Freigaben gelten für ein Profil. Jede Welt braucht ein eigenes Serverprofil.
 „Spielerschlüssel“ sind persönliche Daten: Sie stehen nur auf dem Server und nie im Diagnosebericht.
 
 ## Diagnosebericht

@@ -28,11 +28,14 @@ public sealed class ServerPermissions
     public const string ModId = "loot_mod_server";
     public const string OnlyHere = "Verwaltung nur auf dem Server möglich.";
 
-    /// <summary>When a change counts. True for a running server, a stopped one and one without the mod.</summary>
-    public const string AppliesWhen = "Läuft der Server mit dieser Mod, gilt das innerhalb von 2 Sekunden, sonst ab dem nächsten Start mit dem Profil.";
+    /// <summary>When a change counts. True for a running server, a stopped one, one with another profile and one without the mod.</summary>
+    public const string AppliesWhen = "Läuft der Server mit diesem Profil und dieser Mod, gilt das innerhalb von 2 Sekunden, sonst ab dem nächsten Start mit dem Profil.";
 
     /// <summary>What a damaged file means and the way out.</summary>
     public const string DamagedHelp = "Ein laufender Server nutzt so lange die letzten gültigen Freigaben. Berichtige die Datei oder lösche sie: Dann ist niemand mehr freigegeben.";
+
+    /// <summary>The same if only entries of players are wrong: the server leaves out just them (contracts 11 rule 2).</summary>
+    public const string PlayerHelp = "Der Server lässt nur die genannten Spieler aus, alles andere in der Datei gilt. Bitte berichtige die Datei.";
 
     /// <summary>May be stored, but the server part of this version does not collect it (contracts 11 rule 7).</summary>
     public const string WithoutEffect = "mined_drops";
@@ -56,17 +59,10 @@ public sealed class ServerPermissions
     private string FilePath => Path.Combine(install.ConfigOf(profile, ModId), FileName);
 
     /// <summary>Problems in German; empty if the file is valid or does not exist (then everybody is off).</summary>
-    public List<string> Validate()
-    {
-        Document document = Documents.Read(FilePath, null, Documents.MaxSharedBytes);
-        return document.State switch
-        {
-            DocumentState.Missing => new List<string>(),
-            DocumentState.Valid when document.Root!.Number("schema") > 1 => new List<string> { "Die Datei stammt von einer neueren Version." },
-            DocumentState.Valid => Schemas.Validate(SchemaName, document.Root),
-            _ => new List<string> { document.Problem },
-        };
-    }
+    public List<string> Validate() => Examine().Problems;
+
+    /// <summary>The problems and what the server does meanwhile. Help is empty for a newer file: the server uses it.</summary>
+    public (List<string> Problems, string Help) Examine() => Examine(ReadFile());
 
     public ServerLimits Limits()
     {
@@ -184,13 +180,38 @@ public sealed class ServerPermissions
 
     private JsonObject ReadOrDefault()
     {
-        Document document = Documents.Read(FilePath, SchemaName, Documents.MaxSharedBytes);
-        return document.State switch
-        {
-            DocumentState.Missing => NewFile(),
-            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist ungültig. {document.Problem} {DamagedHelp}"),
-            _ => document.Root!,
-        };
+        Document document = ReadFile();
+        if (document.State == DocumentState.Missing)
+            return NewFile();
+        (List<string> problems, string help) = Examine(document);
+        return problems.Count == 0 || IsNewer(document.Root) ? document.Root!
+            : throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist ungültig. {string.Join(" ", problems)} {help}");
+    }
+
+    // Only the JSON form is checked here.
+    private Document ReadFile() => Documents.Read(FilePath, null, Documents.MaxSharedBytes);
+
+    private static bool IsNewer(JsonObject? root) => root?.Number("schema") > 1;
+
+    private static (List<string> Problems, string Help) Examine(Document document)
+    {
+        if (document.State == DocumentState.Missing)
+            return (new List<string>(), "");
+        if (document.Root is not JsonObject root)
+            return (new List<string> { document.Problem }, DamagedHelp);
+        if (IsNewer(root))
+            return (new List<string> { "Die Datei stammt von einer neueren Version." }, "");
+        List<string> problems = Schemas.Validate(SchemaName, root);
+        return (problems, problems.Count == 0 ? "" : IsValidWithoutPlayers(root) ? PlayerHelp : DamagedHelp);
+    }
+
+    private static bool IsValidWithoutPlayers(JsonObject root)
+    {
+        if (root.Object("players") == null)
+            return false;
+        JsonObject others = (JsonObject)root.DeepClone();
+        others["players"] = new JsonObject();
+        return Schemas.Validate(SchemaName, others).Count == 0;
     }
 
     private static PlayerPermission ToPlayer(string key, JsonObject player) => new(key, player.Text("label"), player.Flag("enabled"),
@@ -221,14 +242,14 @@ public sealed class ServerPermissions
     {
         Profiles.EnsureSettings(install, profile, ModId);
         using FileLock fileLock = FileLock.ForFile(FilePath);
-        Document current = Documents.Read(FilePath, null, Documents.MaxSharedBytes);
+        Document current = ReadFile();
         if (current.State == DocumentState.Damaged)
         {
             Documents.KeepDamaged(FilePath);
             throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist beschädigt und wird nicht geändert. {current.Problem} {DamagedHelp}");
         }
         JsonObject root = current.Root ?? NewFile();
-        if (root.Number("schema") > 1)
+        if (IsNewer(root))
             throw new EslException(ExitCode.InternalError, $"„{FileName}“ stammt von einer neueren Version und wird nicht geändert.");
         change(root);
         Documents.WriteRevision(FilePath, SchemaName, root);

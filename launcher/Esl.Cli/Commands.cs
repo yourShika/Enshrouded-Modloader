@@ -589,7 +589,8 @@ internal sealed class Commands
                 permissions.Enable(key, isConfirmed, categories);
                 string obstacle = permissions.WhyNothingIsCollected();
                 output.Line($"Der Spieler ist freigegeben. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
-                NoteWithoutEffect(categories);
+                // Without --categories the player has those of the server or his old ones.
+                NoteWithoutEffect(permissions.Players().First(p => p.Key == ServerPermissions.RequireKey(key)).Categories);
                 break;
             }
             case "disable":
@@ -643,7 +644,7 @@ internal sealed class Commands
                 throw Unknown("players " + action);
         }
 
-        void NoteWithoutEffect(string[]? categories)
+        void NoteWithoutEffect(IEnumerable<string>? categories)
         {
             if (categories?.Contains(ServerPermissions.WithoutEffect) == true)
                 output.Line($"{ServerPermissions.WithoutEffect} wertet der Server in dieser Version nicht aus.");
