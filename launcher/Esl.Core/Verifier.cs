@@ -1,0 +1,28 @@
+namespace Esl.Core;
+
+/// <summary>One finding about the files that we placed. Foreign: another program owns the name now.</summary>
+public sealed record VerifyFinding(string Path, string Problem, bool Foreign);
+
+/// <summary>Compares every recorded file with the disk. Changes nothing.</summary>
+public static class Verifier
+{
+    public static List<VerifyFinding> Run(Installation install)
+    {
+        List<VerifyFinding> findings = new();
+        Ledger ledger = Ledger.Read(install);
+        foreach (System.Text.Json.Nodes.JsonObject entry in ledger.Entries())
+        {
+            string path = entry.Text("path");
+            string full = SafeNames.Resolve(install.Root, path);
+            if (path == Installation.ProxyName && !File.Exists(full) && File.Exists(install.ProxyOffPath))
+                full = install.ProxyOffPath;
+            if (!File.Exists(full))
+                findings.Add(new VerifyFinding(path, "fehlt", false));
+            else if (Files.Sha256(full) != entry.Text("sha256"))
+                findings.Add(new VerifyFinding(path, path == Installation.ProxyName ? "gehört jetzt einem anderen Programm oder wurde verändert" : "wurde verändert", path == Installation.ProxyName));
+        }
+        foreach (ModCandidate mod in ModStore.Load(install).Where(m => m.ManifestProblem.Length > 0))
+            findings.Add(new VerifyFinding($"esl/mods/{mod.Folder}/{Manifest.FileName}", mod.ManifestProblem, false));
+        return findings;
+    }
+}

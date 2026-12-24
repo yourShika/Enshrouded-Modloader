@@ -1,0 +1,117 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Esl.Core;
+
+/// <summary>
+/// The only change of a foreign settings file that we offer: Shroudtopia's main switch. The user sees it
+/// first, a backup is made and it can be taken back (contracts 14).
+/// </summary>
+public static class ForeignEdits
+{
+    private const string What = "root active=false";
+    /// <summary>Stands for a settings file that did not exist.</summary>
+    private static readonly byte[] NoFile = "{}"u8.ToArray();
+
+    /// <summary>What will change, for the question to the user. Null if there is nothing to switch off.</summary>
+    public static string? DescribeSwitchOff(Installation install)
+    {
+        if (!ForeignScanner.IsShroudtopiaActive(install.Root))
+            return null;
+        IReadOnlySet<string> mods = ForeignScanner.Scan(install).ShroudtopiaMods;
+        return $"In „{ForeignScanner.ShroudtopiaConfig}“ wird „active“ auf false gesetzt. Damit lädt Shroudtopia keine Mods mehr{(mods.Count == 0 ? "" : ", auch nicht: " + string.Join(", ", mods.Order()))}. Vorher wird eine Sicherung angelegt.";
+    }
+
+    public static void SwitchShroudtopiaOff(Installation install)
+    {
+        using Operation operation = Operation.Begin(install);
+        if (!ForeignScanner.IsShroudtopiaActive(install.Root))
+            throw new EslException(ExitCode.Usage, "Shroudtopia ist hier nicht aktiv.");
+        string path = Path.Combine(install.Root, ForeignScanner.ShroudtopiaConfig);
+        byte[] before = File.Exists(path) ? Files.ReadAll(path) : NoFile;
+        byte[] after;
+        try
+        {
+            after = SetRootActive(before, false);
+        }
+        catch (JsonException e)
+        {
+            throw new EslException(ExitCode.InternalError, "„shroudtopia.json“ ist beschädigt und wird nicht geändert.", e);
+        }
+        string backup = $"{Backups.NewName(install)}/{ForeignScanner.ShroudtopiaConfig}";
+        Files.WriteAtomic(Files.Join(install.BackupDirectory, backup), before);
+        // First the note, then the change: a cut in between leaves a note that undo recognises as not done.
+        Ledger ledger = Ledger.Read(install);
+        ledger.Root.List("foreignEdits").Add(new JsonObject
+        {
+            ["path"] = ForeignScanner.ShroudtopiaConfig, ["before"] = Files.Sha256(before), ["after"] = Files.Sha256(after),
+            ["backup"] = backup, ["what"] = What, ["at"] = Documents.Now(),
+        });
+        ledger.Save();
+        Files.WriteAtomic(path, after);
+    }
+
+    /// <summary>
+    /// Takes the last change of foreign files back. If a file is still as we left it, the backup returns
+    /// byte by byte. If Shroudtopia has rewritten its settings since, only the switch is set back; another
+    /// file that was changed since is left alone. Returns the restored paths.
+    /// </summary>
+    public static List<string> Undo(Installation install)
+    {
+        using Operation operation = Operation.Begin(install);
+        Ledger ledger = Ledger.Read(install);
+        string stamp = ledger.Root.Objects("foreignEdits").LastOrDefault() is JsonObject last ? StampOf(last)
+            : throw new EslException(ExitCode.Usage, "Es gibt keine Änderung an fremden Dateien, die zurückgenommen werden kann.");
+        List<string> restored = new();
+        foreach (JsonObject edit in ledger.Root.Objects("foreignEdits").Where(e => StampOf(e) == stamp).ToList())
+        {
+            if (UndoOne(install, edit))
+                restored.Add(edit.Text("path"));
+            ledger.Root.List("foreignEdits").Remove(edit);
+        }
+        ledger.Save();
+        return restored;
+    }
+
+    private static string StampOf(JsonObject edit) => edit.Text("backup").Split('/')[0];
+
+    private static bool UndoOne(Installation install, JsonObject edit)
+    {
+        string path = SafeNames.Resolve(install.Root, edit.Text("path"));
+        string backup = SafeNames.Resolve(install.BackupDirectory, edit.Text("backup"));
+        string present = File.Exists(path) ? Files.Sha256(path) : "";
+        if (present == edit.Text("after") && edit.Text("before") == Files.Sha256(NoFile))
+            File.Delete(path);
+        else if (present == edit.Text("after") && File.Exists(backup))
+            Files.WriteAtomic(path, Files.ReadAll(backup));
+        else if (edit.Text("what") == What && present.Length > 0 && present != edit.Text("before"))
+            Files.WriteAtomic(path, SetRootActive(Files.ReadAll(path), true));
+        else
+            return false;
+        return true;
+    }
+
+    /// <summary>Changes only the bytes of the value, so that the rest of the file stays exactly as it is.</summary>
+    internal static byte[] SetRootActive(byte[] json, bool active)
+    {
+        Documents.ParseObject(json);
+        int start = json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
+        Utf8JsonReader reader = new(json.AsSpan(start));
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth != 1 || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("active"))
+                continue;
+            reader.Read();
+            int from = start + (int)reader.TokenStartIndex;
+            reader.Skip();
+            return Splice(json, from, start + (int)reader.BytesConsumed, active ? "true" : "false");
+        }
+        int brace = Array.IndexOf(json, (byte)'{') + 1;
+        bool isEmpty = json.AsSpan(brace).TrimStart(" \t\r\n"u8)[0] == '}';
+        return Splice(json, brace, brace, $"\n    \"active\": {(active ? "true" : "false")}{(isEmpty ? "\n" : ",")}");
+    }
+
+    private static byte[] Splice(byte[] data, int from, int to, string text) =>
+        data[..from].Concat(Encoding.UTF8.GetBytes(text)).Concat(data[to..]).ToArray();
+}
