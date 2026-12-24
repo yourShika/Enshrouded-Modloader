@@ -1,0 +1,254 @@
+{
+  "name": "A circle of needs, a mod that needs a member of it, and an independent one",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "a1": {
+          "enabled": true
+        },
+        "b1": {
+          "enabled": true
+        },
+        "c1": {
+          "enabled": true
+        },
+        "d1": {
+          "enabled": true
+        },
+        "e1": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "a1",
+        "manifest": {
+          "schema": 1,
+          "id": "a1",
+          "name": "a1",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "a1.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "b1"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "a1.dll": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          }
+        }
+      },
+      {
+        "folder": "b1",
+        "manifest": {
+          "schema": 1,
+          "id": "b1",
+          "name": "b1",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "b1.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "c1"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "b1.dll": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      {
+        "folder": "c1",
+        "manifest": {
+          "schema": 1,
+          "id": "c1",
+          "name": "c1",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "c1.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "a1"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "c1.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      },
+      {
+        "folder": "d1",
+        "manifest": {
+          "schema": 1,
+          "id": "d1",
+          "name": "d1",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "d1.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "a1"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "d1.dll": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        }
+      },
+      {
+        "folder": "e1",
+        "manifest": {
+          "schema": 1,
+          "id": "e1",
+          "name": "e1",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "e1.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "e1.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "e1"
+    ],
+    "states": {
+      "e1": "loaded",
+      "a1": "cycle",
+      "b1": "cycle",
+      "c1": "cycle",
+      "d1": "missing_dep"
+    }
+  }
+}

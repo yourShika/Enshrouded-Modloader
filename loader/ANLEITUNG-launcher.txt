@@ -1,0 +1,28 @@
+Enshrouded Launcher v@VERSION@
+==============================
+
+Installiert den Enshrouded Modloader und Mods, verwaltet Profile und startet
+Spiel oder Dedicated Server.
+
+Voraussetzungen
+  - Windows 10 oder 11 (x64)
+  - .NET-8-Laufzeit von Microsoft (Desktop Runtime, x64)
+  - keine Administratorrechte. Das Programm lädt nichts aus dem Internet.
+
+Einrichten
+  1. Die Zip in einen eigenen Ordner entpacken, nicht in den Spielordner.
+  2. Dort eine Eingabeaufforderung öffnen:
+       esl detect                                     zeigt die gefundenen Installationen
+       esl install <Pfad zur Zip des Modloaders>
+       esl install <Pfad zur Zip eines Mods>
+       esl profile list
+       esl profile use beide                          schaltet die Mods dieses Profils ein
+       esl start
+  3. Für den Dedicated Server "--side server" oder "--install <Serverordner>"
+     anhängen.
+
+esl ohne Befehl zeigt alle Befehle. Die Zip-Dateien der Mods nicht vorher entpacken.
+
+Entfernen
+  esl uninstall loader, danach den Ordner des Launchers löschen. Sicherungen liegen
+  unter %LOCALAPPDATA%\EnshroudedModloader.

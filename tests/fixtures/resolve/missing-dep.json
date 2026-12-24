@@ -1,0 +1,342 @@
+{
+  "name": "Needed mod not installed, switched off, wrong version, or itself left out",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "needs_nothing": {
+          "enabled": true
+        },
+        "needs_absent": {
+          "enabled": true
+        },
+        "needs_off": {
+          "enabled": true
+        },
+        "needs_new": {
+          "enabled": true
+        },
+        "needs_absent_too": {
+          "enabled": true
+        },
+        "needs_it": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "needs_nothing",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_nothing",
+          "name": "needs_nothing",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_nothing.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_nothing.dll": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        }
+      },
+      {
+        "folder": "needs_absent",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_absent",
+          "name": "needs_absent",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_absent.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "absent"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_absent.dll": "8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      },
+      {
+        "folder": "needs_off",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_off",
+          "name": "needs_off",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_off.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "off_mod"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_off.dll": "6666666666666666666666666666666666666666666666666666666666666666"
+          }
+        }
+      },
+      {
+        "folder": "off_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "off_mod",
+          "name": "off_mod",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "off_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "off_mod.dll": "7777777777777777777777777777777777777777777777777777777777777777"
+          }
+        }
+      },
+      {
+        "folder": "needs_new",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_new",
+          "name": "needs_new",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_new.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "needs_nothing",
+              "version": ">=2.0.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_new.dll": "5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        }
+      },
+      {
+        "folder": "needs_absent_too",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_absent_too",
+          "name": "needs_absent_too",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_absent_too.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "needs_absent"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_absent_too.dll": "9999999999999999999999999999999999999999999999999999999999999999"
+          }
+        }
+      },
+      {
+        "folder": "needs_it",
+        "manifest": {
+          "schema": 1,
+          "id": "needs_it",
+          "name": "needs_it",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "needs_it.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "needs_nothing",
+              "version": ">=1.0.0 <2.0.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "needs_it.dll": "8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "needs_nothing",
+      "needs_it"
+    ],
+    "states": {
+      "needs_nothing": "loaded",
+      "needs_it": "loaded",
+      "needs_absent": "missing_dep",
+      "needs_off": "missing_dep",
+      "off_mod": "disabled",
+      "needs_new": "missing_dep",
+      "needs_absent_too": "missing_dep"
+    }
+  }
+}

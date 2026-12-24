@@ -1,0 +1,121 @@
+{
+  "name": "A circle of optional entries keeps nobody out: the smallest id starts",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "alpha": {
+          "enabled": true
+        },
+        "beta": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "alpha",
+        "manifest": {
+          "schema": 1,
+          "id": "alpha",
+          "name": "alpha",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "alpha.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [
+            {
+              "id": "beta"
+            }
+          ],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "alpha.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      },
+      {
+        "folder": "beta",
+        "manifest": {
+          "schema": 1,
+          "id": "beta",
+          "name": "beta",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "beta.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [
+            {
+              "id": "alpha"
+            }
+          ],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "beta.dll": "9999999999999999999999999999999999999999999999999999999999999999"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "alpha",
+      "beta"
+    ],
+    "states": {
+      "alpha": "loaded",
+      "beta": "loaded"
+    }
+  }
+}

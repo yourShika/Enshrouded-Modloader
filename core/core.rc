@@ -1,0 +1,4 @@
+#define ESL_FILE "esl_core.dll"
+#define ESL_NAME "EslCore"
+#define ESL_TEXT "Enshrouded Modloader: core"
+#include "../loader/version.rc2"

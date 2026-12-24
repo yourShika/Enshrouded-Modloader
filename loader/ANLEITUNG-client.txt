@@ -1,0 +1,53 @@
+Enshrouded Modloader v@VERSION@ für den Spielclient
+===================================================
+
+Startet Mods zusammen mit Enshrouded. Ohne Mods und ohne Einrichtung ändert er
+nichts am Spiel.
+
+Voraussetzungen
+  - Windows 10 oder 11 (x64), Enshrouded über Steam
+  - nur für Mods im alten Shroudtopia-Format: Microsoft Visual C++ Runtime (x64)
+
+Einfacher Weg
+  Mit dem Launcher (eigenes Paket "Enshrouded-Launcher"). Er kopiert die Dateien,
+  legt Profile an und schaltet Mods ein und aus:
+      esl install Enshrouded-Modloader-v@VERSION@-client.zip
+
+Von Hand
+  1. Enshrouded beenden.
+  2. Gibt es im Spielordner (dort liegt enshrouded.exe) schon eine dinput8.dll?
+     Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
+  3. dinput8.dll und den Ordner esl aus dieser Zip in den Spielordner kopieren.
+  4. Jeden Mod nach esl\mods\<Name des Mods>\ entpacken. Die Datei esl.mod.json
+     liegt dann direkt in diesem Ordner.
+  5. Zwei Textdateien anlegen (UTF-8). Im Beispiel sind beide Mods eingeschaltet:
+
+     esl\profiles\beide.json
+       { "schema": 1, "id": "beide", "name": "Beide", "side": "client",
+         "mods": { "minimap_mod": { "enabled": true },
+                   "loot_mod": { "enabled": true } } }
+
+     esl\state\mode.json
+       { "schema": 1, "mode": "profile", "profile": "beide",
+         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
+
+  6. Das Spiel über Steam starten, nicht direkt über enshrouded.exe.
+
+Läuft es?
+  esl\logs\esl-client.log zeigt jeden Schritt, esl\state\status.json den Zustand
+  jedes Mods. "state": "active" heißt: Der Mod läuft.
+
+Ohne Mods spielen
+  In esl\state\mode.json "mode": "off" eintragen.
+
+Entfernen
+  dinput8.dll und den Ordner esl löschen. In esl\config und esl\data liegen deine
+  Einstellungen und Karten. Wenn du sie behalten willst, vorher kopieren.
+
+Stürzt das Spiel beim Start ab?
+  Einfach noch einmal starten. Der Modloader merkt sich, welcher Mod gerade
+  gestartet wurde, und lässt ihn beim nächsten Mal weg. Der Grund steht in
+  esl\state\status.json.
+  Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
+  ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
+         "clearQuarantine": ["<Name des Mods>"]

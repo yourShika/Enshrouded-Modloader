@@ -1,0 +1,297 @@
+{
+  "name": "File missing, changed or not x64. Every listed DLL counts, not only the entry",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "alpha": {
+          "enabled": true
+        },
+        "changed": {
+          "enabled": true
+        },
+        "changed_layer": {
+          "enabled": true
+        },
+        "missing": {
+          "enabled": true
+        },
+        "text_gone": {
+          "enabled": true
+        },
+        "wrong_cpu": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "missing",
+        "manifest": {
+          "schema": 1,
+          "id": "missing",
+          "name": "missing",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "missing.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "missing.dll": "7777777777777777777777777777777777777777777777777777777777777777"
+          }
+        },
+        "disk": {
+          "missing.dll": "missing"
+        }
+      },
+      {
+        "folder": "changed",
+        "manifest": {
+          "schema": 1,
+          "id": "changed",
+          "name": "changed",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "changed.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "changed.dll": "7777777777777777777777777777777777777777777777777777777777777777"
+          }
+        },
+        "disk": {
+          "changed.dll": "changed"
+        }
+      },
+      {
+        "folder": "wrong_cpu",
+        "manifest": {
+          "schema": 1,
+          "id": "wrong_cpu",
+          "name": "wrong_cpu",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "wrong_cpu.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "wrong_cpu.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "disk": {
+          "wrong_cpu.dll": "x86"
+        }
+      },
+      {
+        "folder": "changed_layer",
+        "manifest": {
+          "schema": 1,
+          "id": "changed_layer",
+          "name": "changed_layer",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "changed_layer.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "changed_layer.dll": "1111111111111111111111111111111111111111111111111111111111111111",
+            "layer.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "disk": {
+          "layer.dll": "changed"
+        }
+      },
+      {
+        "folder": "text_gone",
+        "manifest": {
+          "schema": 1,
+          "id": "text_gone",
+          "name": "text_gone",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "text_gone.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "text_gone.dll": "1111111111111111111111111111111111111111111111111111111111111111",
+            "a.txt": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "disk": {
+          "a.txt": "missing"
+        }
+      },
+      {
+        "folder": "alpha",
+        "manifest": {
+          "schema": 1,
+          "id": "alpha",
+          "name": "alpha",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "alpha.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "alpha.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "alpha"
+    ],
+    "states": {
+      "alpha": "loaded",
+      "missing": "bad_file",
+      "changed": "bad_file",
+      "wrong_cpu": "bad_file",
+      "changed_layer": "bad_file",
+      "text_gone": "bad_file"
+    }
+  }
+}

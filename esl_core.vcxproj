@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- esl_core.dll. Settings in loader.props. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{B2B0D2C7-5B0E-4B3F-8B8E-7E3C5F1A2D22}</ProjectGuid>
+    <RootNamespace>esl_core</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="loader.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="core\core.cpp" />
+    <ClCompile Include="core\files.cpp" />
+    <ClCompile Include="core\foreign.cpp" />
+    <ClCompile Include="core\host.cpp" />
+    <ClCompile Include="core\json.cpp" />
+    <ClCompile Include="core\log.cpp" />
+    <ClCompile Include="core\manifest.cpp" />
+    <ClCompile Include="core\resolve.cpp" />
+    <ClCompile Include="core\safestart.cpp" />
+    <ClCompile Include="core\sha256.cpp" />
+    <ClCompile Include="core\status.cpp" />
+    <ClCompile Include="proxy\chain.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="core\core.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

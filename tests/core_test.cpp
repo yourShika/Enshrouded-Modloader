@@ -1,0 +1,567 @@
+// Unit tests of the core without any game or mod: core_test.exe <repo folder> <empty temp folder>
+
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <random>
+#include <thread>
+
+#include "../core/files.h"
+#include "../core/foreign.h"
+#include "../core/json.h"
+#include "../core/log.h"
+#include "../core/manifest.h"
+#include "../core/resolve.h"
+#include "../core/safestart.h"
+#include "../core/sha256.h"
+#include "../proxy/chain.h"
+
+using namespace Esl;
+
+namespace
+{
+    int g_checks = 0;
+    int g_failed = 0;
+    std::wstring g_repo, g_temp;
+
+    void Check(bool ok, const std::string& what)
+    {
+        ++g_checks;
+        if (!ok)
+        {
+            ++g_failed;
+            std::printf("FAILED: %s\n", what.c_str());
+        }
+    }
+
+    std::string ReadText(const std::wstring& path)
+    {
+        std::string text;
+        Check(ReadFileBytes(path, text, kMaxTextFile) == ReadResult::Ok, "read " + Utf8(path));
+        return text;
+    }
+
+    Json Load(const std::wstring& path)
+    {
+        Json json;
+        Check(ParseJson(ReadText(path), json), "parse " + Utf8(path));
+        return json;
+    }
+
+    std::vector<std::wstring> Files(const std::wstring& folder, const wchar_t* pattern)
+    {
+        std::vector<std::wstring> out;
+        WIN32_FIND_DATAW data;
+        const HANDLE find = FindFirstFileW((folder + L"\\" + pattern).c_str(), &data);
+        Check(find != INVALID_HANDLE_VALUE, "files in " + Utf8(folder));
+        if (find == INVALID_HANDLE_VALUE)
+            return out;
+        do
+            out.push_back(folder + L"\\" + data.cFileName);
+        while (FindNextFileW(find, &data));
+        FindClose(find);
+        return out;
+    }
+
+    std::wstring FreshFolder(const std::string& name)
+    {
+        const std::wstring path = g_temp + L"\\" + Wide(name);
+        Check(!FolderExists(path) && MakeFolders(path), "new folder " + name);
+        return path;
+    }
+
+    void TestJson()
+    {
+        const char* const good[] = { "{}", "[]", " [1, -2.5e+3, 0, 0.5] ", "\"\\u00e4\\ud83d\\ude00\\n\"", "\xEF\xBB\xBF{\"a\":null}",
+                                     "{\"a\":{\"b\":[true,false]}}" };
+        const char* const bad[] = { "", "{", "[1,]", "{\"a\":1,}", "{a:1}", "01", "1.", "1e", "+1", "nul", "\"\\x\"", "\"\\ud800\"",
+                                    "\"\\udc00\"", "\"\n\"", "\"\xC3\"", "\"\xC0\x80\"", "\"\xED\xA0\x80\"", "{} {}", "\"open", "// c\n1" };
+        Json json;
+        for (const char* text : good)
+        {
+            Check(ParseJson(text, json), std::string("good json ") + text);
+            Json again;
+            Check(ParseJson(WriteJson(json), again) && WriteJson(again) == WriteJson(json), std::string("round trip ") + text);
+        }
+        for (const char* text : bad)
+            Check(!ParseJson(text, json), std::string("bad json ") + text);
+        Check(!ParseJson(std::string(100000, '['), json), "deep nesting is refused");
+        Check(ParseJson("{\"a\":1,\"a\":2}", json) && json.Find("a")->text == "2" && json.members.size() == 1, "last key wins");
+        Check(ParseJson("{\"a\":1,\"b\":2,\"a\":[3],\"c\":4,\"b\":5}", json) && json.members.size() == 3 && json.members[0].first == "a" &&
+              json.members[0].second.IsArray() && json.members[1].second.text == "5" && json.members[2].first == "c",
+              "equal keys: place of the first, value of the last");
+        std::string many = "{\"0\":0";
+        for (int i = 1; i < 95000; ++i)
+            many += ",\"" + std::to_string(i) + "\":0";
+        const ULONGLONG begin = GetTickCount64();
+        const bool ok = ParseJson(many + "}", json) && json.members.size() == 95000;
+        const ULONGLONG took = GetTickCount64() - begin;
+        std::printf("json: 95000 keys in %llu ms\n", took);
+        Check(ok && took < 1000, "an object with 95000 keys");
+        std::uint64_t number = 0;
+        Check(ParseJson("18446744073709551615", json) && json.ToUnsigned(number) && number == UINT64_MAX, "largest number");
+        Check(ParseJson("18446744073709551616", json) && !json.ToUnsigned(number), "number too large");
+        Check(ParseJson("-1", json) && !json.ToUnsigned(number), "negative number");
+
+        // Damaged input must never read outside the text or hang.
+        const std::string seed = ReadText(g_repo + L"\\tests\\fixtures\\contracts\\examples\\esl.mod.json");
+        std::mt19937 random(1);
+        int parsed = 0;
+        for (int i = 0; i < 20000; ++i)
+        {
+            // Every fourth text is cut, the others mostly stay JSON with wrong content.
+            std::string text = seed.substr(0, i % 4 == 0 ? 1 + random() % seed.size() : seed.size());
+            for (int k = 0; k < 3; ++k)
+                text[random() % text.size()] = static_cast<char>(i % 4 == 1 ? random() : '0' + random() % 75);
+            Manifest manifest;
+            std::string error;
+            if (ParseJson(text, json) && ++parsed)
+                ReadManifest(json, manifest, error);
+        }
+        std::printf("json: 20000 damaged manifests, %d still parse\n", parsed);
+    }
+
+    void TestSha256()
+    {
+        const auto hash = [](const std::string& text) { return Sha256Hex(text.data(), text.size()); };
+        Check(hash("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty");
+        Check(hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 abc");
+        Check(hash(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", "sha256 million");
+        // Python hashlib for the lengths around the padding border.
+        Check(hash(std::string(55, 'x')).substr(0, 16) == "d5e285683cd4efc0", "sha256 55");
+        Check(hash(std::string(56, 'x')).substr(0, 16) == "04c26261370ee754", "sha256 56");
+        Check(hash(std::string(64, 'x')).substr(0, 16) == "7ce100971f64e700", "sha256 64");
+    }
+
+    void TestContractExamples()
+    {
+        const std::wstring examples = g_repo + L"\\tests\\fixtures\\contracts\\examples";
+        Manifest manifest;
+        std::string error;
+        for (const wchar_t* name : { L"esl.mod.json", L"esl.mod.minimap.json", L"esl.mod.server.json" })
+            Check(ReadManifest(Load(examples + L"\\" + name), manifest, error), Utf8(name) + ": " + error);
+        int refused = 0;
+        for (const std::wstring& file : Files(examples + L"\\invalid", L"manifest-*.json"))
+        {
+            const Json json = Load(file);
+            const Json* document = json.Find("document");
+            const bool ok = document != nullptr && !ReadManifest(*document, manifest, error);
+            Check(ok, "must be refused: " + Utf8(FileName(file)));
+            refused += ok;
+        }
+        std::printf("contract examples: 3 manifests accepted, %d refused\n", refused);
+        Session session;
+        Check(ParseSession(ReadText(examples + L"\\session.json"), session) && session.currentMod == "loot_mod" && !session.clean, "session example");
+        const auto lastGood = ReadLastGood(examples + L"\\last_good.json");
+        Check(lastGood && lastGood->mods.size() == 2 && lastGood->snapshot == "9f2c1d0a55b3e671", "last_good example");
+        const Quarantine quarantine(examples + L"\\quarantine.json");
+        Check(quarantine.Mods().size() == 1 && quarantine.HasSnapshot("9f2c1d0a55b3e671"), "quarantine example");
+    }
+
+    // One file of tests/fixtures/resolve; the format is explained in its README.md.
+    void RunCase(const std::wstring& file, std::map<std::string, int>& seen)
+    {
+        const std::string name = Utf8(FileName(file));
+        const Json json = Load(file);
+        const Json* input = json.Find("input");
+        const Json* expect = json.Find("expect");
+        if (input == nullptr || expect == nullptr)
+            return Check(false, name + " has no input or expect");
+
+        const std::wstring install = FreshFolder("case-" + name);
+        for (const auto& [path, content] : input->Find("foreignFiles")->members)
+        {
+            const std::wstring target = Below(install, path);
+            Check(MakeFolders(target.substr(0, target.find_last_of(L'\\'))) && WriteFileAtomic(target, content.text), name + " foreign file");
+        }
+
+        const auto textOr = [&](const char* key, const char* fallback) {
+            const std::string* text = input->FindString(key);
+            return text != nullptr ? *text : std::string(fallback);
+        };
+        ResolveInput in;
+        in.server = textOr("side", "") == "server";
+        in.loaderVersion = textOr("loaderVersion", "0.9.0");
+        in.gameBuild = textOr("gameBuild", "unknown");
+        in.foreign = FindForeign(Load(g_repo + L"\\loader\\foreign.json"), install);
+        in.shroudtopiaMods = ShroudtopiaMods(install);
+        for (const auto& [id, entry] : input->Find("profile")->Find("mods")->members)
+            if (entry.Find("enabled")->IsBool(true))
+                in.enabled.push_back(id);
+        for (const Json& mod : input->Find("quarantine")->Find("mods")->items)
+            in.quarantine.push_back({ *mod.FindString("id"), *mod.FindString("sha256") });
+
+        std::vector<Package> packages;
+        std::map<std::string, const Json*> disk;
+        for (const Json& item : input->Find("manifests")->items)
+        {
+            Package package;
+            package.folder = *item.FindString("folder");
+            Json parsed;
+            if (const Json* manifest = item.Find("manifest"))
+                package.readable = ReadManifest(*manifest, package.manifest, package.error);
+            else if (const std::string* text = item.FindString("text"))
+                Check(!ParseJson(*text, parsed), name + ": the text is meant to be damaged");
+            disk[package.folder] = item.Find("disk");
+            packages.push_back(std::move(package));
+        }
+        in.checkFiles = [&](Package& package) -> std::string {
+            for (const auto& [path, hash] : package.manifest.files)
+            {
+                const Json* faults = disk[package.folder];
+                if (faults != nullptr && faults->Find(path) != nullptr)
+                    return "fault";
+                if (path == package.manifest.entryFile)
+                    package.sha256 = hash;
+            }
+            return {};
+        };
+
+        std::string order, wanted;
+        for (const Package* package : Resolve(packages, in))
+            order += package->manifest.id + " ";
+        for (const Json& id : expect->Find("order")->items)
+            wanted += id.text + " ";
+        Check(order == wanted, name + ": order is \"" + order + "\", expected \"" + wanted + "\"");
+        const Json* states = expect->Find("states");
+        Check(states->members.size() == packages.size(), name + ": one state per folder");
+        for (const Package& package : packages)
+        {
+            const std::string state = package.state.empty() ? "loaded" : package.state;
+            const std::string* expected = states->FindString(package.folder);
+            Check(expected != nullptr && state == *expected, name + ": " + package.folder + " is " + state);
+            Check(package.state.empty() == package.reason.empty(), name + ": " + package.folder + " has a reason exactly if it is left out");
+            ++seen[state];
+        }
+    }
+
+    void TestResolveCases()
+    {
+        std::map<std::string, int> seen;
+        const auto files = Files(g_repo + L"\\tests\\fixtures\\resolve", L"*.json");
+        for (const std::wstring& file : files)
+            RunCase(file, seen);
+        for (const char* state : { "disabled", "bad_manifest", "duplicate_id", "wrong_side", "bad_file", "quarantined", "skipped_foreign",
+                                   "conflict", "missing_dep", "cycle", "loaded" })
+            Check(seen[state] != 0, std::string("no case for ") + state);
+        std::printf("resolve: %zu cases\n", files.size());
+    }
+
+    Session Open(const char* stage, const char* mod = "", const char* snapshot = "")
+    {
+        Session session;
+        session.stage = stage;
+        session.currentMod = mod;
+        session.snapshot = snapshot;
+        return session;
+    }
+
+    // Every row of the table in CONTRACTS.md 4.3.
+    void TestMarkerTable()
+    {
+        const LastGood good{ "aaaa", { { "minimap_mod", "11" } } };
+        const auto judge = [](const Session& last, const std::optional<LastGood>& lastGood, bool running = false) {
+            return JudgeMarker(MarkerFile::Valid, last, running, lastGood);
+        };
+        const auto kind = [&](const Session& last, const std::optional<LastGood>& lastGood) { return judge(last, lastGood).kind; };
+
+        Check(JudgeMarker(MarkerFile::Missing, {}, false, good).kind == StartKind::Normal, "no file: normal");
+        Session clean = Open("warmup", "", "bbbb");
+        clean.clean = true;
+        Check(kind(clean, good) == StartKind::Normal, "clean: normal");
+
+        Verdict verdict = JudgeMarker(MarkerFile::Damaged, {}, false, good);
+        Check(verdict.kind == StartKind::Safe && !verdict.readPackages && !verdict.reason.empty(), "damaged: safe");
+        for (const Session& last : { Open("resolve"), Open("resolve", "chain"), Open("load"), Open("start") })
+        {
+            verdict = judge(last, good);
+            Check(verdict.kind == StartKind::Safe && !verdict.readPackages && !verdict.quarantine, "own core or chain: safe, " + last.stage);
+            Check(verdict.chainBroke == (last.currentMod == "chain"), "chain is named");
+        }
+
+        verdict = judge(Open("start", "", "bbbb"), good);
+        Check(verdict.kind == StartKind::Safe && verdict.brokenSnapshot == "bbbb" && verdict.readPackages && !verdict.quarantine,
+              "loaded, but not started: safe, and the set counts as broken");
+
+        verdict = judge(Open("load", "loot_mod"), good, true);
+        Check(verdict.kind == StartKind::Normal && !verdict.ownMarker && !verdict.quarantine, "process still runs: normal, marker not touched");
+
+        for (const char* stage : { "load", "start" })
+        {
+            Session last = Open(stage, "loot_mod");
+            last.currentSha256 = "22";
+            verdict = judge(last, good);
+            Check(verdict.kind == StartKind::Normal && verdict.quarantine && verdict.quarantine->id == "loot_mod" &&
+                  verdict.quarantine->sha256 == "22" && verdict.quarantineReason == std::string("crash_in_") + stage, std::string("quarantine after ") + stage);
+        }
+
+        Check(kind(Open("warmup", "", "bbbb"), std::nullopt) == StartKind::Safe, "warm-up without last_good: safe");
+        verdict = judge(Open("warmup", "", "bbbb"), good);
+        Check(verdict.kind == StartKind::Fallback && verdict.brokenSnapshot == "bbbb", "warm-up, other set: fallback");
+        Check(kind(Open("warmup", "", "aaaa"), good) == StartKind::Safe, "warm-up, the same set: safe");
+        Check(kind(Open("ready", "", "bbbb"), good) == StartKind::Normal, "ready: normal");
+        Check(kind(Open("warmup"), std::nullopt) == StartKind::Normal, "warm-up without any mod: normal");
+    }
+
+    void TestSessionText()
+    {
+        Session session = Open("start", "loot_mod", "0123456789abcdef");
+        session.pid = 42;
+        session.processCreated = "134113567890123456";
+        session.profile = "beide";
+        session.failedOnce = { "aa", "bb" };
+        const std::string text = WriteSession(session);
+        Session back;
+        Check(ParseSession(text, back) && WriteSession(back) == text, "session round trip");
+        for (std::size_t length = 0; length + 2 < text.size(); ++length)
+            Check(!ParseSession(text.substr(0, length), back), "cut session at " + std::to_string(length));
+        std::string wrong = text;
+        wrong.replace(wrong.find("\"start\""), 7, "\"other\"");
+        Check(!ParseSession(wrong, back), "unknown stage is damaged");
+    }
+
+    void TestMarkerFile()
+    {
+        const std::wstring path = FreshFolder("marker") + L"\\session.json";
+        const auto read = [&] {
+            Session session;
+            Check(ParseSession(ReadText(path), session), "marker can be read");
+            return session;
+        };
+        Marker marker;
+        Session start = Open("resolve");
+        start.failedOnce.assign(20, "x");
+        marker.Open(path, start);
+        Check(marker.Write("resolve", nullptr) && !read().clean && read().failedOnce.size() == 8, "marker written");
+        Package package;
+        package.manifest.id = "alpha";
+        package.sha256 = "77";
+        Check(marker.Write("load", &package) && read().currentMod == "alpha" && read().currentSha256 == "77", "marker names the mod");
+        marker.OnDetach(0);
+        Check(!read().clean, "detach while a mod is being called stays a crash");
+        Check(marker.WriteChain() && read().currentMod == "chain", "marker names the chain");
+        marker.OnDetach(0);
+        Check(!read().clean, "detach while the chain is being loaded stays a crash");
+        Check(marker.Write("warmup", nullptr), "warm-up");
+        for (const DWORD crash : { 0x2Au, 0x29u })
+        {
+            marker.OnDetach(crash);
+            Check(!read().clean, "the crash handler of the game is no clean end");
+        }
+        marker.OnDetach(0);
+        Check(read().clean && read().stage == "warmup", "clean detach");
+        Check(marker.Write("ready", nullptr) && !read().clean, "ready");
+        marker.OnDetach(0x2A);
+        Check(read().clean, "after the start phase every normal end is clean");
+        const Marker foreign;
+        Check(!foreign.IsOwn(), "a marker that was never opened belongs to somebody else");
+    }
+
+    void TestQuarantineFile()
+    {
+        const std::wstring path = FreshFolder("quarantine") + L"\\quarantine.json";
+        {
+            Quarantine quarantine(path);
+            Check(quarantine.AddMod({ "alpha", std::string(64, 'a') }, "crash_in_start"), "add");
+            Check(quarantine.AddMod({ "alpha", std::string(64, 'b') }, "crash_in_load"), "add again");
+            Check(quarantine.AddSnapshot("1111"), "add set");
+            Check(quarantine.AddSnapshot("1111"), "add set again");
+        }
+        Quarantine again(path);
+        Check(again.Mods().size() == 1 && again.Mods()[0].sha256[0] == 'b' && again.HasSnapshot("1111"), "one entry per mod");
+        Check(ReadText(path).find("\"failures\": 3") != std::string::npos, "failures are counted");
+
+        // Unknown keys survive, a newer format is not touched, a damaged file is kept.
+        Json json = Load(path);
+        json.Set("other", Json::String("keep"));
+        Check(WriteFileAtomic(path, WriteJson(json)) && again.Release({ "alpha" }), "release");
+        Check(again.Mods().empty() && !again.HasSnapshot("1111") && ReadText(path).find("keep") != std::string::npos, "released, unknown key kept");
+        Check(WriteFileAtomic(path, "{\"schema\": 2, \"mods\": []}") && !again.AddMod({ "x", "y" }, "r") && again.Mods().size() == 1 &&
+              ReadText(path).find("\"x\"") == std::string::npos, "schema 2 is read only");
+        Check(WriteFileAtomic(path, "{ broken") && again.AddMod({ "x", "y" }, "r") && ReadText(path + L".bad") == "{ broken", "damaged file is kept as .bad");
+
+        // Held by another program for a moment: the old entries must not get lost.
+        const std::wstring held = FreshFolder("held") + L"\\quarantine.json";
+        Quarantine before(held);
+        Check(before.AddMod({ "old", "1" }, "r") && before.AddSnapshot("2222"), "entries before");
+        HANDLE holder = CreateFileW(held.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        std::thread release([&] { Sleep(200); CloseHandle(holder); });
+        const bool written = before.AddMod({ "new", "2" }, "r");
+        release.join();
+        const Quarantine after(held);
+        Check(!written && before.Mods().size() == 2 && before.HasSnapshot("2222"), "not written, but valid in memory");
+        Check(after.Mods().size() == 1 && after.Mods()[0].id == "old" && after.HasSnapshot("2222") && !FileExists(held + L".bad"),
+              "the file stays as it was");
+        Check(before.AddMod({ "new", "2" }, "r") && Quarantine(held).Mods().size() == 2, "written the next time");
+
+        // Two writers at once: no change is lost.
+        const std::wstring shared = FreshFolder("two-writers") + L"\\quarantine.json";
+        const auto writer = [&](char prefix) {
+            Quarantine quarantine(shared);
+            for (int i = 0; i < 40; ++i)
+                while (!quarantine.AddMod({ prefix + std::to_string(i), "h" }, "r")) {}
+        };
+        std::thread first(writer, 'a'), second(writer, 'b');
+        first.join();
+        second.join();
+        Check(Quarantine(shared).Mods().size() == 80, "two writers, 80 changes");
+    }
+
+    void TestSnapshot()
+    {
+        std::vector<Package> packages(2);
+        packages[0].manifest.id = "minimap_mod";
+        packages[1].manifest.id = "loot_mod";
+        packages[0].manifest.version = packages[1].manifest.version = "2.0.0";
+        packages[0].sha256.assign(64, '1');
+        packages[1].sha256.assign(64, 'a');
+        Check(Snapshot({ &packages[0], &packages[1] }) == "390cfdf3d21fba6b", "snapshot as computed with Python");
+        Check(Snapshot({ &packages[1], &packages[0] }) == "390cfdf3d21fba6b", "snapshot does not depend on the load order");
+        Check(Snapshot({}).empty(), "no mods, no snapshot");
+    }
+
+    void TestPackageFiles()
+    {
+        const std::wstring mods = FreshFolder("mods");
+        wchar_t self[MAX_PATH], windows[MAX_PATH];
+        GetModuleFileNameW(nullptr, self, MAX_PATH);
+        GetWindowsDirectoryW(windows, MAX_PATH);
+        std::string x64, x86, exe;
+        Check(ReadFileBytes(std::wstring(windows) + L"\\System32\\version.dll", x64, kMaxBinaryFile) == ReadResult::Ok, "x64 DLL");
+        Check(ReadFileBytes(std::wstring(windows) + L"\\SysWOW64\\version.dll", x86, kMaxBinaryFile) == ReadResult::Ok, "x86 DLL");
+        Check(ReadFileBytes(self, exe, kMaxBinaryFile) == ReadResult::Ok, "exe");
+        MakeFolders(mods + L"\\m");
+        const auto check = [&](const std::string& data, const std::string& hashed) {
+            Package package;
+            package.folder = "m";
+            package.manifest.entryFile = "m.dll";
+            package.manifest.files = { { "m.dll", Sha256Hex(hashed.data(), hashed.size()) } };
+            WriteFileAtomic(mods + L"\\m\\m.dll", data);
+            return CheckPackageFiles(mods, package).empty();
+        };
+        Check(check(x64, x64), "good DLL");
+        Check(!check(x64 + "x", x64), "changed DLL");
+        Check(!check(x86, x86), "x86 DLL");
+        Check(!check(exe, exe), "an exe is no DLL");
+        Check(!check("MZ", "MZ"), "short file");
+        Check(!check(x64.substr(0, 100), x64.substr(0, 100)), "cut file");
+        DeleteFileW((mods + L"\\m\\m.dll").c_str());
+        Package gone;
+        gone.folder = "m";
+        gone.manifest.files = { { "m.dll", "x" } };
+        Check(!CheckPackageFiles(mods, gone).empty(), "missing DLL");
+    }
+
+    void TestForeignFiles()
+    {
+        const std::wstring install = FreshFolder("foreign");
+        const std::string utf16("G\0r\0e\0e\0n\0e\0y\0e\0 \0L\0o\0a\0d\0e\0r\0", 30);
+        const std::string version("\xBD\x04\xEF\xFE\0\0\1\0\2\0\1\0\0\0\5\0", 16);
+        Check(WriteFileAtomic(install + L"\\dbgcore.dll", "MZ" + version + utf16), "file");
+        MakeFolders(install + L"\\kiln");
+        const auto found = FindForeign(Load(g_repo + L"\\loader\\foreign.json"), install);
+        Check(found.size() == 2 && found[0].id == "greeneye" && found[0].version == "1.2.5" && !found[0].note.empty() && found[1].id == "kiln",
+              "Greeneye by its UTF-16 name with version, Kiln by its folder");
+    }
+
+    void TestChainFile()
+    {
+        const std::wstring install = FreshFolder("chain");
+        static EslChain::List list;
+        Check(!EslChain::Read(install.c_str(), list), "no chain file");
+        WriteFileAtomic(install + L"\\dinput8-chain.ini",
+            "\xEF\xBB\xBF; comment\r\nbefore.dll\r\n[Other]\r\nother.dll\r\n[ch\r\n  [Chain]  \r\n"
+            "# comment\n// comment\n; off.dll\n creative.dll ; Creative Mode\r\nsub/dir\\two words.DLL\t// note\nCREATIVE.dll\n"
+            "C:\\abs.dll\n\\root.dll\n/root.dll\n..\\up.dll\nsub\\..\\..\\up.dll\nnot-a-dll.txt\nname.dll:stream.dll\n"
+            "semi;colon.dll\n[Next]\nlate.dll\n[CHAIN]\nlast.dll");
+        Check(EslChain::Read(install.c_str(), list), "chain file");
+        std::string names;
+        for (int i = 0; i < list.count; ++i)
+            names += Utf8(list.names[i]) + "|";
+        Check(names == "creative.dll|sub\\dir\\two words.DLL|semi;colon.dll|last.dll|", "chain entries: " + names);
+        Check(list.refused == 7, "refused lines: " + std::to_string(list.refused));
+        std::string many = "[Chain]\n";
+        for (int i = 0; i < 40; ++i)
+            many += "m" + std::to_string(i) + ".dll\n";
+        WriteFileAtomic(install + L"\\dinput8-chain.ini", many + std::string(500, 'a') + ".dll\n");
+        Check(EslChain::Read(install.c_str(), list) && list.count == EslChain::kMaxEntries && list.refused == 9, "too many and too long names");
+    }
+
+    void TestAtomicWrite()
+    {
+        const std::wstring path = FreshFolder("atomic") + L"\\a.json";
+        Check(WriteFileAtomic(path, "old") && WriteFileAtomic(path, "new") && ReadText(path) == "new", "replace");
+        const HANDLE blocked = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        Check(!WriteFileAtomic(path, "lost"), "blocked target");
+        CloseHandle(blocked);
+        Check(ReadText(path) == "new" && !FileExists(path + L".tmp"), "the old file stays, no .tmp is left");
+        const HANDLE lock = CreateFileW((path + L".lock").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        Check(!FileLock(path, 50).Held() && IsLockedByOther(path + L".lock"), "busy lock");
+        CloseHandle(lock);
+        Check(FileLock(path, 50).Held(), "free lock");
+        Check(!IsLockedByOther(path + L".lock") && !FileExists(path + L".lock"), "the lock is gone after use");
+    }
+
+    void TestLockedRead()
+    {
+        const std::wstring path = FreshFolder("locked") + L"\\a.json";
+        std::string text;
+        Check(WriteFileAtomic(path, "text"), "file");
+        HANDLE holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        std::thread release([&] { Sleep(30); CloseHandle(holder); });
+        Check(ReadFileBytes(path, text, 100) == ReadResult::Ok && text == "text", "a short lock is waited for");
+        release.join();
+        holder = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        const ULONGLONG begin = GetTickCount64();
+        Check(ReadFileBytes(path, text, 100) == ReadResult::Failed && GetTickCount64() - begin < 400, "but not for ever");
+        CloseHandle(holder);
+        Check(ReadFileBytes(path, text, 3) == ReadResult::TooLarge && text.empty(), "file above the limit");
+        Check(ReadFileBytes(path + L"x", text, 3) == ReadResult::Missing, "missing file");
+    }
+
+    void TestLog()
+    {
+        const std::wstring folder = FreshFolder("logs");
+        for (int i = 0; i < 12; ++i)
+            WriteFileAtomic(folder + L"\\esl-client.log" + (i == 0 ? L"" : L"." + std::to_wstring(i)), std::to_string(i));
+        OpenLog(folder, false);
+        Check(ReadText(folder + L"\\esl-client.log.1") == "0" && ReadText(folder + L"\\esl-client.log.9") == "8", "ten logs are kept");
+        Log(1, "loot_mod", "two\r\nlines \xC3\xA4");
+        Log(0, "loot_mod", "debug is off");
+        const std::string first = ReadText(folder + L"\\esl-client.log");
+        Check(first.size() > 30 && first[10] == 'T' && first.substr(23) == "Z INFO  [loot_mod] two  lines \xC3\xA4\r\n", "log line: " + first);
+        const std::string line(4000, 'x');
+        for (int i = 0; i < 2200; ++i)
+            LogInfo(line);
+        LogError("still written");
+        std::string all;
+        ReadFileBytes(folder + L"\\esl-client.log", all, 64u << 20);
+        Check(all.size() < (8u << 20) + 20000 && all.find("log full") != std::string::npos &&
+              all.find("log full") == all.rfind("log full") && all.find("still written") != std::string::npos, "8 MB limit");
+    }
+}
+
+int wmain(int count, wchar_t** arguments)
+{
+    if (count != 3)
+        return 2;
+    g_repo = arguments[1];
+    g_temp = arguments[2];
+    TestJson();
+    TestSha256();
+    TestContractExamples();
+    TestResolveCases();
+    TestMarkerTable();
+    TestSessionText();
+    TestMarkerFile();
+    TestQuarantineFile();
+    TestSnapshot();
+    TestPackageFiles();
+    TestForeignFiles();
+    TestChainFile();
+    TestAtomicWrite();
+    TestLockedRead();
+    TestLog();
+    std::printf("core_test: %d checks, %d failed\n", g_checks, g_failed);
+    return g_failed == 0 ? 0 : 1;
+}

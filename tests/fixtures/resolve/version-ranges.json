@@ -1,0 +1,545 @@
+{
+  "name": "Comparison by number, not by text: 1.10.0 is newer than 1.9.9",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "base": {
+          "enabled": true
+        },
+        "r_eq_no": {
+          "enabled": true
+        },
+        "r_eq_ok": {
+          "enabled": true
+        },
+        "r_ge_no": {
+          "enabled": true
+        },
+        "r_ge_ok": {
+          "enabled": true
+        },
+        "r_gt_no": {
+          "enabled": true
+        },
+        "r_le_ok": {
+          "enabled": true
+        },
+        "r_lt_no": {
+          "enabled": true
+        },
+        "r_lt_ok": {
+          "enabled": true
+        },
+        "r_two_no": {
+          "enabled": true
+        },
+        "r_two_ok": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "base",
+        "manifest": {
+          "schema": 1,
+          "id": "base",
+          "name": "base",
+          "version": "1.10.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "base.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "base.dll": "9999999999999999999999999999999999999999999999999999999999999999"
+          }
+        }
+      },
+      {
+        "folder": "r_ge_ok",
+        "manifest": {
+          "schema": 1,
+          "id": "r_ge_ok",
+          "name": "r_ge_ok",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_ge_ok.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": ">=1.10.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_ge_ok.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      },
+      {
+        "folder": "r_ge_no",
+        "manifest": {
+          "schema": 1,
+          "id": "r_ge_no",
+          "name": "r_ge_no",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_ge_no.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": ">=1.10.1"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_ge_no.dll": "6666666666666666666666666666666666666666666666666666666666666666"
+          }
+        }
+      },
+      {
+        "folder": "r_gt_no",
+        "manifest": {
+          "schema": 1,
+          "id": "r_gt_no",
+          "name": "r_gt_no",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_gt_no.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": ">1.10.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_gt_no.dll": "5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        }
+      },
+      {
+        "folder": "r_lt_ok",
+        "manifest": {
+          "schema": 1,
+          "id": "r_lt_ok",
+          "name": "r_lt_ok",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_lt_ok.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": "<1.11.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_lt_ok.dll": "7777777777777777777777777777777777777777777777777777777777777777"
+          }
+        }
+      },
+      {
+        "folder": "r_lt_no",
+        "manifest": {
+          "schema": 1,
+          "id": "r_lt_no",
+          "name": "r_lt_no",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_lt_no.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": "<1.9.9"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_lt_no.dll": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      {
+        "folder": "r_le_ok",
+        "manifest": {
+          "schema": 1,
+          "id": "r_le_ok",
+          "name": "r_le_ok",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_le_ok.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": "<=1.10.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_le_ok.dll": "8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      },
+      {
+        "folder": "r_eq_ok",
+        "manifest": {
+          "schema": 1,
+          "id": "r_eq_ok",
+          "name": "r_eq_ok",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_eq_ok.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": "=1.10.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_eq_ok.dll": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        }
+      },
+      {
+        "folder": "r_eq_no",
+        "manifest": {
+          "schema": 1,
+          "id": "r_eq_no",
+          "name": "r_eq_no",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_eq_no.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": "=1.1.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_eq_no.dll": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      {
+        "folder": "r_two_ok",
+        "manifest": {
+          "schema": 1,
+          "id": "r_two_ok",
+          "name": "r_two_ok",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_two_ok.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": ">=1.2.0 <2.0.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_two_ok.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      },
+      {
+        "folder": "r_two_no",
+        "manifest": {
+          "schema": 1,
+          "id": "r_two_no",
+          "name": "r_two_no",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "r_two_no.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [
+            {
+              "id": "base",
+              "version": ">=1.2.0 <1.9.0"
+            }
+          ],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "r_two_no.dll": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "base",
+      "r_eq_ok",
+      "r_ge_ok",
+      "r_le_ok",
+      "r_lt_ok",
+      "r_two_ok"
+    ],
+    "states": {
+      "base": "loaded",
+      "r_eq_ok": "loaded",
+      "r_ge_ok": "loaded",
+      "r_le_ok": "loaded",
+      "r_lt_ok": "loaded",
+      "r_two_ok": "loaded",
+      "r_ge_no": "missing_dep",
+      "r_gt_no": "missing_dep",
+      "r_lt_no": "missing_dep",
+      "r_eq_no": "missing_dep",
+      "r_two_no": "missing_dep"
+    }
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "name": "policy warn: an unknown build runs. policy block: only a tested build runs",
+  "input": {
+    "side": "client",
+    "gameBuild": "27410447",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "blocks": {
+          "enabled": true
+        },
+        "fits": {
+          "enabled": true
+        },
+        "warns": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "warns",
+        "manifest": {
+          "schema": 1,
+          "id": "warns",
+          "name": "warns",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "warns.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "1"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "warns.dll": "8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      },
+      {
+        "folder": "blocks",
+        "manifest": {
+          "schema": 1,
+          "id": "blocks",
+          "name": "blocks",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "blocks.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "1"
+            ],
+            "policy": "block"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "blocks.dll": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "folder": "fits",
+        "manifest": {
+          "schema": 1,
+          "id": "fits",
+          "name": "fits",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "fits.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "1",
+              "27410447"
+            ],
+            "policy": "block"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "fits.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "fits",
+      "warns"
+    ],
+    "states": {
+      "fits": "loaded",
+      "warns": "loaded",
+      "blocks": "missing_dep"
+    }
+  }
+}

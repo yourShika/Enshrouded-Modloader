@@ -1,0 +1,4 @@
+#define ESL_FILE "dinput8.dll"
+#define ESL_NAME "EslProxy"
+#define ESL_TEXT "Enshrouded Modloader: starts the loader and forwards DirectInput"
+#include "../loader/version.rc2"

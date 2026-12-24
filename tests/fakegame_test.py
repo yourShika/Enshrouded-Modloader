@@ -1,0 +1,1032 @@
+"""Starts the fake game with the real proxy, core and adapter in temporary folders.
+
+Usage: python -I tests/fakegame_test.py [text ...]     only tests whose name contains one of the texts
+Needs the files of build-release.ps1 in build/bin and build/tests. No window, nothing outside build/tests.
+
+ESL_TEST_SHROUDTOPIA_MODS: optional folder with published 1.0.0 mods (<id>/<id>.dll) for the adapter
+probe. They are copied. Without it that test is reported as skipped.
+"""
+import ctypes
+import hashlib
+import json
+import msvcrt
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, 'build', 'bin')
+TESTS = os.path.join(ROOT, 'build', 'tests')
+RUN = os.path.join(TESTS, 'run')
+SCHEMAS = os.path.join(ROOT, 'tests', 'fixtures', 'contracts', 'schemas')
+WINDOWS = os.environ['SystemRoot']
+NO_WINDOW = 0x08000000
+KILLED = 0xDEAD
+GAME_CRASH = 0x2A                       # the crash handler of the game ends with ExitProcess of this code
+CODE = 37                               # exit code of the fake game; must arrive unchanged
+
+kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel32.SetErrorMode(0x8007)           # inherited: a crash in a test never opens a dialog
+kernel32.CreateFileW.restype = ctypes.c_void_p
+kernel32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                 ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+
+# --- JSON schema, the subset that the contract uses ---
+
+def schema(name):
+    with open(os.path.join(SCHEMAS, name + '.schema.json'), encoding='utf-8') as file:
+        return json.load(file)
+
+
+def validate(rule, value, path='$'):
+    types = {'object': dict, 'array': list, 'string': str, 'boolean': bool, 'integer': int, 'number': (int, float)}
+    kind = rule.get('type')
+    if kind and (not isinstance(value, types[kind]) or (kind in ('integer', 'number') and isinstance(value, bool))):
+        return ['%s: not %s' % (path, kind)]
+    errors = []
+    if 'enum' in rule and value not in rule['enum']:
+        errors.append('%s: %r not allowed' % (path, value))
+    if 'const' in rule and value != rule['const']:
+        errors.append('%s: not %r' % (path, rule['const']))
+    if 'pattern' in rule and not re.search(rule['pattern'], value):
+        errors.append('%s: %r does not fit the pattern' % (path, value))
+    if len(value) < rule.get('minLength', 0) if kind == 'string' else False:
+        errors.append(path + ': too short')
+    if len(value) > rule.get('maxLength', 1 << 30) if kind == 'string' else False:
+        errors.append(path + ': too long')
+    if 'minimum' in rule and value < rule['minimum'] or 'maximum' in rule and value > rule['maximum']:
+        errors.append(path + ': out of range')
+    if kind == 'object':
+        errors += ['%s.%s: missing' % (path, key) for key in rule.get('required', []) if key not in value]
+        for key, item in value.items():
+            if 'propertyNames' in rule and validate(rule['propertyNames'], key):
+                errors.append('%s.%s: key' % (path, key))
+            sub = rule.get('properties', {}).get(key, rule.get('additionalProperties'))
+            if isinstance(sub, dict):
+                errors += validate(sub, item, path + '.' + key)
+    if kind == 'array':
+        if not rule.get('minItems', 0) <= len(value) <= rule.get('maxItems', 1 << 30):
+            errors.append(path + ': count')
+        for index, item in enumerate(value):
+            errors += validate(rule['items'], item, '%s[%d]' % (path, index))
+    return errors
+
+
+# --- One installation in a temporary folder ---
+
+def sha256(path):
+    with open(path, 'rb') as file:
+        return hashlib.sha256(file.read()).hexdigest()
+
+
+def read_shared(path):
+    """Like open().read(), but never in the way of a writer that replaces the file."""
+    handle = kernel32.CreateFileW(path, 0x80000000, 7, None, 3, 0, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return None
+    with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), 'rb') as file:
+        return file.read()
+
+
+class Result:
+    """What one start of the fake game left behind."""
+
+    def __init__(self, game, code, statuses, sessions):
+        self.code = code
+        self.statuses = statuses        # every status.json that was seen, in order
+        self.sessions = sessions
+        self.events = []
+        text = game.read('fakegame.log') or ''
+        for line in text.splitlines():
+            ms, thread, lock, what = line.split(' ', 3)
+            self.events.append((int(ms), int(thread), int(lock), what))
+
+    @property
+    def status(self):
+        return self.statuses[-1] if self.statuses else None
+
+    def names(self):
+        return [event[3] for event in self.events]
+
+    def find(self, start):
+        return [event for event in self.events if event[3].startswith(start)]
+
+    def first(self, start):
+        found = self.find(start)
+        assert found, 'no event "%s" in %s' % (start, self.names())
+        return found[0]
+
+    def states(self):
+        return {mod['id']: mod['state'] for mod in self.status['mods']}
+
+    def mod(self, name):
+        return next(mod for mod in self.status['mods'] if mod['id'] == name)
+
+
+class Game:
+    def __init__(self, name, side='client', loader=True):
+        self.dir = os.path.join(RUN, name)
+        self.side = side
+        self.exe = 'enshrouded_server.exe' if side == 'server' else 'enshrouded.exe'
+        os.makedirs(self.dir)
+        shutil.copy(os.path.join(TESTS, 'fakegame.exe'), self.path(self.exe))
+        shutil.copy(os.path.join(BIN, 'dinput8.dll'), self.dir)
+        if loader:
+            os.makedirs(self.path('esl/loader'))
+            for file in 'esl_core.dll', 'esl_shroudtopia.dll':
+                shutil.copy(os.path.join(BIN, file), self.path('esl/loader'))
+            shutil.copy(os.path.join(ROOT, 'loader', 'foreign.json'), self.path('esl/loader'))
+
+    def path(self, name):
+        return os.path.join(self.dir, *name.split('/'))
+
+    def write(self, name, content):
+        path = self.path(name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not isinstance(content, (str, bytes)):
+            content = json.dumps(content)
+        with open(path, 'wb') as file:
+            file.write(content.encode('utf-8') if isinstance(content, str) else content)
+
+    def read(self, name):
+        data = read_shared(self.path(name))
+        return None if data is None else data.decode('utf-8')
+
+    def json(self, name):
+        text = self.read(name)
+        return None if text is None else json.loads(text)
+
+    def add_mod(self, name, dll='testmod.dll', **changes):
+        os.makedirs(self.path('esl/mods/' + name), exist_ok=True)
+        entry = self.path('esl/mods/%s/%s.dll' % (name, name))
+        shutil.copy(dll if os.path.isabs(dll) else os.path.join(TESTS, dll), entry)
+        manifest = {
+            'schema': 1, 'id': name, 'name': name, 'version': '1.0.0', 'sides': ['client', 'server'],
+            'entry': {'type': 'esl-c', 'file': name + '.dll'}, 'abi': 1, 'loader': '>=0.9.0 <2.0.0',
+            'game': {'tested': ['27410447'], 'policy': 'warn'}, 'requires': [], 'optional': [], 'conflicts': [], 'groups': [],
+            'replaces': [], 'counterpart': {'required': False, 'note': {'de': 'x'}}, 'files': {name + '.dll': sha256(entry)}}
+        manifest.update(changes)
+        errors = validate(schema('esl.mod'), manifest)
+        assert not errors, errors
+        self.write('esl/mods/%s/esl.mod.json' % name, manifest)
+        return self
+
+    def profile(self, *mods):
+        self.write('esl/profiles/test.json', {'schema': 1, 'id': 'test', 'name': 'Test', 'side': self.side,
+                                              'mods': {mod: {'enabled': True} for mod in mods}})
+        return self.mode()
+
+    def mode(self, **changes):
+        self.write('esl/state/mode.json', {'schema': 1, 'mode': 'profile', 'profile': 'test', 'changedAt': '2026-12-24T12:00:00Z',
+                                           'changedBy': 'launcher', 'logLevel': 'info', **changes})
+        return self
+
+    def snapshot(self, *mods):
+        lines = ''.join('%s 1.0.0 %s\n' % (mod, sha256(self.path('esl/mods/%s/%s.dll' % (mod, mod)))) for mod in sorted(mods))
+        return hashlib.sha256(lines.encode()).hexdigest()[:16]
+
+    def last_good(self, *mods):
+        self.write('esl/state/last_good.json', {
+            'schema': 1, 'profile': 'test', 'snapshot': self.snapshot(*mods), 'gameBuild': 'unknown', 'at': '2026-12-24T12:00:00Z',
+            'mods': [{'id': mod, 'version': '1.0.0', 'sha256': sha256(self.path('esl/mods/%s/%s.dll' % (mod, mod)))} for mod in mods]})
+        return self
+
+    def marker(self, stage, mod='', snapshot='', **changes):
+        """The session.json of an earlier start."""
+        self.write('esl/state/session.json', {'schema': 1, 'pid': 4, 'processCreated': '1', 'profile': 'test', 'snapshot': snapshot,
+                                              'stage': stage, 'currentMod': mod, 'ended': '', **changes})
+        return self
+
+    def start(self, *arguments, **options):
+        log = self.path('fakegame.log')
+        if os.path.exists(log):
+            os.remove(log)
+        environment = {key: value for key, value in os.environ.items() if not key.startswith('FAKE_')}
+        environment.update({'FAKE_' + key: value for key, value in options.items()})
+        return subprocess.Popen([self.path(self.exe), '--exit', str(CODE)] + [str(argument) for argument in arguments],
+                                cwd=self.dir, env=environment, creationflags=NO_WINDOW,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def watch(self, process, limit=30):
+        """Reads status.json and session.json until the process ends. Each version must fit its schema."""
+        rules = {'status': schema('status'), 'session': schema('session')}
+        seen = {'status': [], 'session': []}
+        old = {name: read_shared(self.path('esl/state/%s.json' % name)) for name in rules} if process.poll() is None else {}
+        end = time.time() + limit
+        running = True
+        while running:
+            running = process.poll() is None
+            if time.time() > end:
+                process.kill()
+                raise AssertionError('the fake game hangs')
+            for name, rule in rules.items():
+                data = read_shared(self.path('esl/state/%s.json' % name))
+                if data is None or data == old.get(name):
+                    continue
+                try:
+                    value = json.loads(data.decode('utf-8'))
+                except ValueError:
+                    # The last write of session.json is in place (CONTRACTS.md 4.3): read again.
+                    assert name == 'session', data
+                    time.sleep(0.05)
+                    value = json.loads(self.read('esl/state/session.json'))
+                old[name] = data
+                errors = validate(rule, value)
+                assert not errors, '%s.json: %s' % (name, errors)
+                if value['pid'] == process.pid:
+                    seen[name].append(value)
+            time.sleep(0.002)
+        return Result(self, process.returncode, seen['status'], seen['session'])
+
+    def run(self, *arguments, code=CODE, **options):
+        result = self.watch(self.start(*arguments, **options))
+        assert result.code == code, 'exit code %d instead of %d, %s' % (result.code, code, result.names())
+        return result
+
+    def log(self, side=None):
+        return self.read('esl/logs/esl-%s.log' % (side or self.side))
+
+
+def two_mods(name, **options):
+    return Game(name, **options).add_mod('alpha').add_mod('beta').profile('alpha', 'beta')
+
+
+def is_loaded_normally(result):
+    """The game itself: all its steps, DirectInput works."""
+    names = result.names()
+    for step in 'exe static constructor', 'exe main', 'exe loads winmm', 'exe end':
+        assert step in names, (step, names)
+    caps = result.first('dinput')[3]
+    assert 'create=0x00000000 device=0x00000000 caps=0x00000000' in caps and not caps.endswith('keys=0'), caps
+
+
+SHORT = ('--winmm', 20, '--run', 700)
+
+
+# --- 1. The game always starts ---
+
+def test_start_without_esl_folder():
+    is_loaded_normally(Game('no-esl', loader=False).run('--dinput', '--run', 300))
+
+
+def test_start_with_broken_core():
+    with open(os.path.join(BIN, 'esl_core.dll'), 'rb') as file:
+        core = file.read()
+    with open(os.path.join(WINDOWS, 'SysWOW64', 'version.dll'), 'rb') as file:
+        x86 = file.read()
+    with open(os.path.join(WINDOWS, 'System32', 'version.dll'), 'rb') as file:
+        other = file.read()
+    zeros = core[:len(core) // 2] + bytes(len(core) - len(core) // 2)
+    cores = {'missing': None, 'empty': b'', 'cut-100': core[:100], 'cut-half': core[:len(core) // 2], 'cut-4k': core[:4096],
+             'half-zero': zeros, 'x86': x86, 'other-dll': other, 'text': b'MZ not a dll'}
+    for name, data in cores.items():
+        game = two_mods('core-' + name)
+        os.remove(game.path('esl/loader/esl_core.dll'))
+        if data is not None:
+            game.write('esl/loader/esl_core.dll', data)
+        result = game.run('--dinput', '--run', 200)
+        is_loaded_normally(result)
+        assert not result.find('alpha'), name
+
+
+def test_start_with_damaged_files():
+    for name, text in {'no-mode': None, 'bad-mode': '{ "schema": 1, "mode": ', 'mode-2': '{"schema": 2, "mode": "profile", "profile": "test"}',
+                       'mode-list': '[]', 'mode-empty': ''}.items():
+        game = two_mods(name)
+        os.remove(game.path('esl/state/mode.json'))
+        if text is not None:
+            game.write('esl/state/mode.json', text)
+        result = game.run('--dinput', '--run', 200)
+        is_loaded_normally(result)
+        assert result.status['mode'] == 'off' and result.status['mods'] == [], result.status
+        assert bool(result.status['fallbackReason']) == (text is not None), result.status
+    game = two_mods('no-profile')
+    os.remove(game.path('esl/profiles/test.json'))
+    result = game.run('--dinput', '--run', 200)
+    is_loaded_normally(result)
+    assert result.status['mode'] == 'safe' and 'Profil' in result.status['fallbackReason']
+    game = two_mods('no-foreign')
+    game.write('esl/loader/foreign.json', '{')
+    assert game.run(*SHORT).states() == {'alpha': 'active', 'beta': 'active'}
+
+
+def test_start_with_blocked_folders():
+    game = Game('esl-is-a-file', loader=False)
+    game.write('esl', 'x')
+    is_loaded_normally(game.run('--dinput', '--run', 200))
+    game = Game('state-is-a-file').add_mod('alpha')
+    game.write('esl/state', 'x')
+    is_loaded_normally(game.run('--dinput', '--run', 200))
+    # The marker cannot be written: no protection, so no mods.
+    game = two_mods('marker-is-a-folder')
+    os.makedirs(game.path('esl/state/session.json'))
+    process = game.start('--dinput', '--run', 300)
+    assert process.wait(20) == CODE
+    status = game.json('esl/state/status.json')
+    assert status['mode'] == 'safe' and status['fallbackReason'], status
+
+
+def test_wrong_architecture_mod():
+    game = two_mods('x86-mod')
+    shutil.copy(os.path.join(WINDOWS, 'SysWOW64', 'version.dll'), game.path('esl/mods/alpha/alpha.dll'))
+    manifest = game.json('esl/mods/alpha/esl.mod.json')
+    manifest['files']['alpha.dll'] = sha256(game.path('esl/mods/alpha/alpha.dll'))
+    game.write('esl/mods/alpha/esl.mod.json', manifest)
+    result = game.run('--dinput', *SHORT)
+    is_loaded_normally(result)
+    assert result.states() == {'alpha': 'bad_file', 'beta': 'active'}
+
+
+def test_other_exe():
+    game = two_mods('other-exe')
+    os.rename(game.path('enshrouded.exe'), game.path('setup.exe'))
+    game.exe = 'setup.exe'
+    result = game.run('--dinput', '--run', 200)
+    is_loaded_normally(result)
+    assert result.status is None and not os.path.exists(game.path('esl/logs'))
+
+
+def test_locked_mode_file():
+    """A virus scanner holds mode.json without sharing, for a moment or for the whole start."""
+    for name, held, mode in ('short', 0.03, 'profile'), ('long', 30, 'off'):
+        game = two_mods('locked-mode-' + name)
+        handle = kernel32.CreateFileW(game.path('esl/state/mode.json'), 0x80000000, 0, None, 3, 0, None)
+        release = threading.Timer(held, kernel32.CloseHandle, [handle])
+        process = game.start('--winmm', 20, '--run', 900)
+        # The core starts some 10 ms after the process. Counting from its log makes the time exact.
+        while not os.path.exists(game.path('esl/logs/esl-client.log')):
+            time.sleep(0.001)
+        release.start()
+        result = game.watch(process)
+        if release.is_alive():
+            release.cancel()
+            kernel32.CloseHandle(handle)
+        assert result.code == CODE and result.status['mode'] == mode, result.status
+        assert 'besch' not in result.status['fallbackReason'], result.status
+        assert bool(result.status['fallbackReason']) == (mode == 'off'), result.status
+
+
+def test_huge_foreign_file():
+    """950 KB with 95,000 keys, read on the main thread before the game starts."""
+    game = two_mods('huge-file')
+    game.write('shroudtopia.dll', b'MZ')
+    game.write('winmm.dll', b'shroudtopia.dll')
+    game.write('shroudtopia.json', '{' + ','.join('"%05x":0' % i for i in range(95000)) + '}')
+    # This winmm.dll cannot be loaded, so the mods start after the full 3 s.
+    assert game.run('--run', 3800).states() == {'alpha': 'active', 'beta': 'active'}
+    decided = float(re.search(r'decided after ([0-9.]+) ms', game.log()).group(1))
+    print('      decided after %.0f ms' % decided)
+    assert decided < 1000, decided
+
+
+# --- 2. Order, threads, times, status.json ---
+
+def test_order_and_threads():
+    for side in 'client', 'server':
+        game = Game('order-' + side, side=side).add_mod('alpha', requires=[{'id': 'zeta'}]).add_mod('zeta').profile('alpha', 'zeta')
+        result = game.run('--dinput', '--winmm', 400, '--run', 1500, alpha='tick_ms=100,start_takes=150')
+        is_loaded_normally(result)
+        steps = ['zeta attach', 'alpha attach', 'exe static constructor', 'exe main', 'exe loads winmm',
+                 'zeta open', 'zeta start', 'alpha open', 'alpha start', 'alpha tick', 'exe end']
+        positions = [result.events.index(result.first(step)) for step in steps]
+        assert positions == sorted(positions), result.names()
+        main = result.first('exe main')[1]
+        assert result.first('zeta attach')[1] == main and result.first('alpha attach')[1] == main, 'loaded on the main thread'
+        host = result.first('zeta open')[1]
+        calls = [event for event in result.events if re.match('(alpha|zeta) (open|start|tick)', event[3])]
+        assert host != main and {event[1] for event in calls} == {host}, 'one host thread for all calls'
+        assert not any(event[2] for event in calls), 'never under the loader lock'
+        opened = result.first('zeta open')[3]
+        assert 'side=%d build=unknown loader=0.9.0 id=zeta folders=3 legacy=0' % (2 if side == 'server' else 1) in opened, opened
+
+        states = [{mod['id']: mod['state'] for mod in status['mods']} for status in result.statuses]
+        assert states[0] == {'alpha': 'loaded', 'zeta': 'loaded'} and states[-1] == {'alpha': 'active', 'zeta': 'active'}, states
+        assert {'alpha': 'loaded', 'zeta': 'active'} in states, 'every step is written: %s' % states
+        last = result.status
+        assert (last['side'], last['mode'], last['profile'], last['ready'], last['exe']) == (side, 'profile', 'test', False, game.exe)
+        assert last['exeSize'] == os.path.getsize(game.path(game.exe)) and last['mods'][0]['status'] == 1, last
+        assert {'resolve', 'load', 'start', 'warmup'} >= {session['stage'] for session in result.sessions}
+        session = game.json('esl/state/session.json')
+        assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', 'clean'), session
+        assert session['snapshot'] == game.snapshot('alpha', 'zeta')
+        assert not result.find('alpha stop'), 'no stop at the normal end'
+        assert ' INFO  [alpha] started second line\r\n' in game.log(), game.log()
+
+
+def test_tick_periods():
+    game = Game('ticks').add_mod('fast').add_mod('normal').add_mod('tiny').profile('fast', 'normal', 'tiny')
+    result = game.run('--winmm', 20, '--run', 5200, fast='tick_ms=100', tiny='tick_ms=1')
+    for name, period in ('fast', 100), ('normal', 500), ('tiny', 50):
+        times = [event[0] for event in result.find(name + ' tick')]
+        gaps = [after - before for before, after in zip(times, times[1:])]
+        middle = (times[-1] - times[0]) / len(gaps)
+        print('      %s: %d ticks, wanted %d ms, average %.1f ms, median %.1f ms' % (name, len(times), period, middle, statistics.median(gaps)))
+        assert period * 0.9 <= middle <= period * 1.35, (name, middle)
+
+
+def test_game_without_winmm():
+    result = two_mods('no-winmm').run('--winmm', -1, '--run', 3800)
+    opened = result.first('alpha open')[0]
+    assert 2950 <= opened <= 3700, opened
+    # A mod that brings winmm.dll with it says nothing about the game: the full time passes.
+    game = two_mods('early-winmm')
+    game.write('dinput8-chain.ini', '[Chain]\nchained.dll\n')
+    shutil.copy(os.path.join(TESTS, 'chain_testmod.dll'), game.path('chained.dll'))
+    result = game.run('--winmm', 100, '--run', 3800, chained='winmm')
+    assert result.first('alpha open')[0] >= 2950, result.names()
+
+
+def test_build_number():
+    game = two_mods('library/steamapps/common/game')
+    with open(os.path.join(game.dir, '..', '..', 'appmanifest_1203620.acf'), 'w') as file:
+        file.write('"AppState"\n{\n\t"appid"\t"1203620"\n\t"buildid"\t\t"27410447"\n}\n')
+    result = game.run(*SHORT)
+    assert result.status['gameBuild'] == '27410447' and result.mod('alpha')['testedBuild'] is True, result.status
+    assert 'build=27410447' in result.first('alpha open')[3]
+
+
+def test_text_of_the_mod():
+    game = Game('mod-text').add_mod('alpha').add_mod('beta').profile('alpha', 'beta')
+    game.write('shroudtopia.json', '{}')
+    result = game.run('--winmm', 20, '--run', 900, alpha='status=3', beta='bad_text,tick_ms=50')
+    assert result.mod('alpha')['status'] == 3 and result.mod('alpha')['modText'] == 'Text vom Mod \xe4', result.status
+    assert result.mod('beta')['status'] == 4 and result.mod('beta')['modText'] == 'quote " control \x01 broken ?', result.status
+    assert 'legacy=1' in result.first('alpha open')[3]
+
+
+def test_settings_folder():
+    game = two_mods('settings')
+    game.write('esl/config/_vorlage/alpha/settings.json', '{"a": 1}')
+    game.write('esl/config/_vorlage/alpha/sub/b.txt', 'b')
+    game.write('esl/config/_vorlage/beta/settings.json', '{"a": 1}')
+    game.write('esl/config/test/beta/settings.json', '{"a": 2}')
+    game.run(*SHORT)
+    assert game.read('esl/config/test/alpha/settings.json') == '{"a": 1}' and game.read('esl/config/test/alpha/sub/b.txt') == 'b'
+    assert game.read('esl/config/test/beta/settings.json') == '{"a": 2}', 'existing settings stay'
+    assert os.path.exists(game.path('esl/data/alpha/written-by-mod.txt')) and not os.path.exists(game.path('esl/config/test/alpha.neu'))
+
+
+# --- 3. Safe start: every row of the table in 4.3 ---
+
+def test_row_clean_and_no_file():
+    game = two_mods('row-clean')
+    for _ in range(2):
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}
+    # A short process, like the first one before Steam starts the game again.
+    game.run('--run', 0)
+    assert game.json('esl/state/session.json')['ended'] == 'clean'
+    assert game.run(*SHORT).status['mode'] == 'profile'
+
+
+def test_row_damaged_or_empty_mod():
+    game = two_mods('row-damaged')
+    for text in '{ "schema": 1, "pid"', '', '[]', '{"schema": 9}':
+        game.write('esl/state/session.json', text)
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'safe' and result.status['mods'] == [] and result.status['fallbackReason'], result.status
+        assert not result.find('alpha')
+        assert game.run(*SHORT).status['mode'] == 'profile', 'lasts one start'
+    for stage in 'resolve', 'load', 'start':
+        result = game.marker(stage).run(*SHORT)
+        assert result.status['mode'] == 'safe' and not result.find('alpha'), stage
+    assert not os.path.exists(game.path('esl/state/quarantine.json'))
+
+
+def test_row_process_still_runs():
+    game = two_mods('row-second')
+    first = game.start('--winmm', 20, '--run', 4000)
+    time.sleep(1.2)
+    marker = game.read('esl/state/session.json')
+    assert json.loads(marker)['stage'] == 'warmup'
+    second = game.start(*SHORT)
+    result = game.watch(second)
+    assert result.code == CODE and result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}, result.status
+    assert first.poll() is None and game.read('esl/state/session.json') == marker, 'the marker stays with the first instance'
+    assert first.wait(20) == CODE
+    assert game.json('esl/state/session.json')['ended'] == 'clean'
+    # Same pid, other creation time: that process is gone.
+    result = game.marker('start', 'alpha', pid=os.getpid()).run(*SHORT)
+    assert result.states() == {'alpha': 'quarantined', 'beta': 'active'}
+
+
+def kill_step(name, how, stage, code):
+    """The process dies while alpha is being called. The next start leaves alpha out, beta runs."""
+    game = two_mods(name)
+    game.run(*SHORT, code=code, alpha=how)
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == (stage, 'alpha', ''), session
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'profile' and result.states() == {'alpha': 'quarantined', 'beta': 'active'}, result.status
+    assert len(result.find('beta tick')) >= 1 and not result.find('alpha'), result.names()
+    entry = game.json('esl/state/quarantine.json')
+    assert not validate(schema('quarantine'), entry), entry
+    assert entry['mods'][0]['id'] == 'alpha' and entry['mods'][0]['reason'] == 'crash_in_' + stage, entry
+    return game
+
+
+def test_row_mod_in_load_or_start():
+    kill_step('row-load', 'kill_attach', 'load', KILLED)
+    kill_step('row-open', 'kill_open', 'start', KILLED)
+    game = kill_step('row-start', 'kill_start', 'start', KILLED)
+    # It stays off, until the DLL changes ...
+    assert game.run(*SHORT).states()['alpha'] == 'quarantined'
+    with open(game.path('esl/mods/alpha/alpha.dll'), 'ab') as file:
+        file.write(b'\0')
+    manifest = game.json('esl/mods/alpha/esl.mod.json')
+    manifest['files']['alpha.dll'] = sha256(game.path('esl/mods/alpha/alpha.dll'))
+    game.write('esl/mods/alpha/esl.mod.json', manifest)
+    assert game.run(*SHORT).states()['alpha'] == 'active'
+    # ... or the user releases it.
+    game.marker('start', 'alpha')
+    assert game.run(*SHORT).states()['alpha'] == 'quarantined'
+    game.mode(clearQuarantine=['alpha'])
+    assert game.run(*SHORT).states()['alpha'] == 'active'
+    assert 'clearQuarantine' not in game.json('esl/state/mode.json') and game.json('esl/state/quarantine.json')['mods'] == []
+    assert game.run(*SHORT).states()['alpha'] == 'active'
+
+
+def test_row_detach_with_current_mod():
+    """ExitProcess inside start, as a crash handler does it: the detach runs, but it is no clean end."""
+    kill_step('row-detach', 'exit_start', 'start', 0)
+    kill_step('row-detach-open', 'exit_open', 'start', 0)
+
+
+def test_row_warmup_without_last_good():
+    game = two_mods('row-warmup')
+    game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', ''), session
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'safe' and not result.find('alpha') and not result.find('beta'), result.status
+    assert game.run(*SHORT).status['mode'] == 'profile', 'lasts one start'
+
+
+def test_row_warmup_fallback_and_twice():
+    game = two_mods('row-fallback').last_good('alpha')
+    broken = game.snapshot('alpha', 'beta')
+    game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'fallback' and result.states() == {'alpha': 'active', 'beta': 'fallback_off'}, result.status
+    assert result.status['fallbackReason'] and result.mod('beta')['reason']
+    # One start later the full set is tried again. It breaks a second time: now it stays off.
+    result = game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)
+    assert result.status['mode'] == 'profile'
+    for _ in range(3):
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'fallback' and result.states() == {'alpha': 'active', 'beta': 'fallback_off'}, result.status
+    entry = game.json('esl/state/quarantine.json')
+    assert not validate(schema('quarantine'), entry) and [item['snapshot'] for item in entry['snapshots']] == [broken], entry
+    # Another choice of mods is another set.
+    game.add_mod('gamma').profile('alpha', 'gamma')
+    assert game.run(*SHORT).status['mode'] == 'profile'
+    game.profile('alpha', 'beta')
+    assert game.run(*SHORT).status['mode'] == 'fallback'
+    game.mode(clearQuarantine=['beta'])
+    assert game.run(*SHORT).status['mode'] == 'profile'
+
+
+def test_row_warmup_same_as_last_good():
+    game = two_mods('row-same').last_good('alpha', 'beta')
+    game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)
+    assert game.run(*SHORT).status['mode'] == 'safe'
+    assert game.run(*SHORT).status['mode'] == 'profile'
+
+
+def test_row_warmup_crash_handler():
+    """The game handles its crash itself and calls ExitProcess: the detach runs, but it is no clean end."""
+    game = two_mods('row-crash-code')
+    game.run('--winmm', 20, '--run', 700, '--exit', GAME_CRASH, code=GAME_CRASH)
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', ''), session
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'safe' and not result.find('alpha'), result.status
+    # Any other code is a normal end, also the one for a crash while the graphics are being closed.
+    for code in 0, 1, 0x17:
+        game.run('--winmm', 20, '--run', 700, '--exit', code, code=code)
+        assert game.run(*SHORT).status['mode'] == 'profile', code
+
+
+def test_row_loaded_but_not_started():
+    """The DLLs are loaded, winmm.dll is not there yet, no mod is being called. The game dies twice."""
+    for name, arguments, code in (('kill', ('--run', 2000, '--kill', 400), KILLED),
+                                  ('exit', ('--run', 400, '--exit', GAME_CRASH), GAME_CRASH)):
+        game = two_mods('row-not-started-' + name)
+        crash = lambda: game.run('--winmm', 2500, *arguments, code=code)
+        crash()
+        session = game.json('esl/state/session.json')
+        assert (session['stage'], session['currentMod'], session['ended']) == ('start', '', ''), session
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'safe' and set(result.states().values()) == {'fallback_off'}, result.status
+        assert 'Loader selbst' not in result.status['fallbackReason'], result.status
+        assert crash().status['mode'] == 'profile', 'the safe start lasts one start'
+        for _ in range(3):
+            assert game.run(*SHORT).status['mode'] == 'safe', 'the second time the set stays off'
+        entry = game.json('esl/state/quarantine.json')
+        assert [item['snapshot'] for item in entry['snapshots']] == [game.snapshot('alpha', 'beta')] and entry['mods'] == [], entry
+
+
+def test_row_ready():
+    game = two_mods('row-ready')
+    result = game.marker('ready', snapshot=game.snapshot('alpha', 'beta')).run(*SHORT)
+    assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}
+
+
+def chained(name, *names):
+    game = two_mods(name)
+    game.write('dinput8-chain.ini', '; other mods\n[Chain]\n' + ''.join(entry + '\n' for entry in names))
+    for entry in names:
+        if not os.path.exists(game.path(entry.replace('\\', '/'))) and '..' not in entry and ':' not in entry:
+            os.makedirs(os.path.dirname(game.path(entry.replace('\\', '/'))), exist_ok=True)
+            shutil.copy(os.path.join(TESTS, 'chain_testmod.dll'), game.path(entry.replace('\\', '/')))
+    return game
+
+
+def test_row_chain_dll_crashes():
+    game = chained('chain-crash', 'first.dll', 'second.dll')
+    game.run(*SHORT, code=KILLED, second='kill_attach')
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod']) == ('resolve', 'chain'), session
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'safe' and 'second.dll' in result.status['fallbackReason'], result.status
+    assert result.find('chain first attach') and result.find('chain second attach') and not result.find('alpha'), 'still loaded, they are not ours'
+    assert game.run(*SHORT).status['mode'] == 'profile'
+    # A fault that Windows catches itself: the game goes on.
+    for how in 'av_attach', 'cpp_attach':
+        result = game.run('--dinput', *SHORT, second=how)
+        is_loaded_normally(result)
+
+
+def test_faults_are_caught():
+    """C++ exceptions and access violations in every call: the mod fails, the other one keeps ticking."""
+    for step in 'open', 'start', 'tick', 'stop':
+        for how in 'av', 'cpp', 'so':
+            if step == 'stop' and how == 'so':
+                continue
+            game = two_mods('fault-%s-%s' % (how, step))
+            arguments = ['--dinput', '--winmm', 20, '--run', 1100]
+            if step == 'stop':
+                shutil.copy(game.path('esl/mods/alpha/alpha.dll'), game.path('alpha.dll'))
+                arguments += ['--load', game.path('alpha.dll'), 500]
+            result = game.run(*arguments, alpha='%s_%s,tick_ms=50' % (how, step), beta='tick_ms=50')
+            is_loaded_normally(result)
+            assert result.states() == {'alpha': 'failed', 'beta': 'active'}, (how, step, result.status)
+            mod = result.mod('alpha')
+            assert mod['status'] == 7 and mod['reason'], mod
+            assert len(result.find('beta tick')) >= 8, (how, step, result.names())
+            last_alpha = [event for event in result.events if event[3].startswith('alpha')][-1]
+            after = [event for event in result.find('beta tick') if event[0] > last_alpha[0]]
+            assert step == 'stop' or len(after) >= 5, 'beta ticks on after the fault'
+            session = game.json('esl/state/session.json')
+            assert session['ended'] == 'clean' and session['currentMod'] == '', session
+        print('      %s: %s' % (step, mod['reason']))
+
+
+def test_two_stack_overflows():
+    """Both on the host thread: the first one must not use up the guard page."""
+    game = Game('two-overflows').add_mod('alpha').add_mod('beta').add_mod('gamma').profile('alpha', 'beta', 'gamma')
+    result = game.run('--dinput', '--winmm', 20, '--run', 1100, alpha='so_start', beta='so_tick,tick_ms=50', gamma='tick_ms=50')
+    is_loaded_normally(result)
+    assert result.states() == {'alpha': 'failed', 'beta': 'failed', 'gamma': 'active'}, result.status
+    assert len(result.find('gamma tick')) >= 8, result.names()
+
+
+def test_fault_in_dllmain():
+    """Nobody outside of Windows can catch this one. If the DLL has its own copy of the C++ runtime, the
+    process ends, but only after the error reporting of Windows, which can take more than a minute. Here
+    the user loses patience. The marker keeps the DLL out of the next start."""
+    game = two_mods('fault-dllmain')
+    process = game.start(*SHORT, alpha='av_attach')
+    try:
+        process.wait(5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['currentMod'], session['ended']) == ('load', 'alpha', ''), session
+    assert game.run(*SHORT).states() == {'alpha': 'quarantined', 'beta': 'active'}
+
+
+def test_mod_gives_up():
+    game = two_mods('gives-up')
+    result = game.run('--winmm', 20, '--run', 900, alpha='fail_tick,tick_ms=50', beta='tick_ms=50')
+    assert result.states() == {'alpha': 'failed', 'beta': 'active'} and result.mod('alpha')['modText'] == 'Kaputt.'
+    assert len(result.find('alpha tick')) == 3 and not result.find('alpha stop')
+    codes = {'open=2': 'wrong_side', 'start=3': 'conflict', 'start=4': 'failed', 'open=1': 'failed', 'no_start': 'failed'}
+    for number, (how, state) in enumerate(codes.items()):
+        game = two_mods('result-%d' % number)
+        result = game.run(*SHORT, alpha=how)
+        assert result.states() == {'alpha': state, 'beta': 'active'}, (how, result.status)
+    # A mod that needs a failed one does not start.
+    game = Game('needs-failed').add_mod('alpha', requires=[{'id': 'beta'}]).add_mod('beta').add_mod('gamma').profile('alpha', 'beta', 'gamma')
+    result = game.run(*SHORT, beta='start=4')
+    assert result.states() == {'alpha': 'missing_dep', 'beta': 'failed', 'gamma': 'active'}, result.status
+    assert not result.find('alpha open')
+
+
+def test_mod_gives_up_in_start():
+    """After its own ESL_STATUS_FAILED a mod is not called again: no tick, no stop. Nobody builds on it."""
+    game = Game('gives-up-in-start').add_mod('alpha').add_mod('beta', requires=[{'id': 'alpha'}]).add_mod('gamma')
+    game.profile('alpha', 'beta', 'gamma')
+    shutil.copy(game.path('esl/mods/alpha/alpha.dll'), game.path('alpha.dll'))
+    result = game.run('--winmm', 20, '--run', 1100, '--load', game.path('alpha.dll'), 150,
+                      alpha='status=7,tick_ms=50', gamma='start_takes=400')
+    assert result.states() == {'alpha': 'failed', 'beta': 'missing_dep', 'gamma': 'active'}, result.status
+    assert not result.find('alpha tick') and not result.find('alpha stop') and not result.find('beta open'), result.names()
+
+
+def test_second_copy():
+    game = Game('second-copy').add_mod('alpha').add_mod('beta', groups=['autoloot']).add_mod('gamma').profile('alpha', 'beta', 'gamma')
+    shutil.copy(os.path.join(TESTS, 'testmod.dll'), game.path('gamma.dll'))
+    shutil.copy(os.path.join(TESTS, 'chain_testmod.dll'), game.path('AutolootCoop.dll'))
+    result = game.run('--winmm', 20, '--run', 1000, '--load', game.path('gamma.dll'), 500)
+    assert result.states() == {'alpha': 'active', 'beta': 'active', 'gamma': 'conflict'} and result.mod('gamma')['status'] == 5
+    assert len(result.find('gamma stop')) == 1
+    result = game.run('--winmm', 20, '--run', 1000, '--load', 'AutolootCoop.dll', 500)
+    assert result.states() == {'alpha': 'active', 'beta': 'conflict', 'gamma': 'active'}, result.status
+    # A copy that is there before us.
+    game = chained('copy-in-chain', 'alpha.dll')
+    result = game.run(*SHORT)
+    assert result.states() == {'alpha': 'conflict', 'beta': 'active'}, result.status
+
+
+# --- 5. Shroudtopia adapter ---
+
+def old_mod(game, name, dll='shroudtopia_testmod.dll', **changes):
+    return game.add_mod(name, dll=dll, entry={'type': 'shroudtopia', 'file': name + '.dll'}, **changes)
+
+
+def test_adapter():
+    game = Game('adapter').add_mod('alpha')
+    old_mod(game, 'old_mod')
+    game.write('esl/mods/old_mod/mod.json', {'id': 'old_mod', 'shroudtopia': {'default': {'active': False, 'position': 'left', 'size': 5}}})
+    game.write('esl/config/test/old_mod/settings.json', {'size': 42, 'flag': True, 'factor': 1.5, 'big': 18446744073709551615,
+                                                         'list': [1, 2, 3], 'flags': [True, False]})
+    game.profile('alpha', 'old_mod')
+    result = game.run('--winmm', 20, '--run', 1800)
+    assert result.states() == {'alpha': 'active', 'old_mod': 'active'}, result.status
+    names = result.names()
+    order = [names.index(result.first('old_mod ' + step)[3]) for step in ('attach', 'Load', 'Activate', 'Update')]
+    assert order == sorted(order) and not result.find('old_mod Unload'), names
+    assert result.first('old_mod Load')[3] == 'old_mod Load loaded=0 client=1 version=0.1.1'
+    assert result.first('old_mod Activate')[3] == 'old_mod Activate loaded=1'
+    config = result.first('old_mod config')[3]
+    assert config == 'old_mod config left|fallback|42|1|1.500000|18446744073709551615|3|2|2|0|3|7', config
+    assert result.first('old_mod folder')[3] == 'old_mod folder=1 configFile=1'
+    memory = result.first('old_mod memory')[3]
+    assert memory == 'old_mod memory found=2 wrote=1 readOnly=1 badRead=0 near=1 shellcode=0 detour=0', memory
+    times = [event[0] for event in result.find('old_mod Update')]
+    assert 3 <= len(times) <= 4 and all(430 <= after - before <= 620 for before, after in zip(times, times[1:])), times
+    assert not any(event[2] for event in result.find('old_mod') if 'attach' not in event[3]), 'no loader lock'
+    log = game.log()
+    assert '[old_mod] line through ModContext::Log' in log and log.count('CreateDetour') == 1, log
+    generated = game.json('esl/state/adapter/shroudtopia.json')
+    assert generated['active'] is True and generated['mods']['old_mod']['active'] is True, generated
+
+
+def test_adapter_faults():
+    for how in 'av', 'cpp':
+        for step in 'start', 'tick':
+            game = Game('adapter-%s-%s' % (how, step)).add_mod('alpha')
+            old_mod(game, 'old_mod').profile('alpha', 'old_mod')
+            result = game.run('--winmm', 20, '--run', 1900, old_mod='%s_%s' % (how, step))
+            assert result.states() == {'alpha': 'active', 'old_mod': 'failed'}, (how, step, result.status)
+            assert len(result.find('alpha tick')) >= 3
+    game = Game('adapter-not-a-mod').add_mod('alpha')
+    old_mod(game, 'old_mod', dll='chain_testmod.dll').profile('alpha', 'old_mod')
+    assert game.run(*SHORT).states() == {'alpha': 'active', 'old_mod': 'failed'}
+
+
+def test_adapter_side():
+    game = Game('adapter-server', side='server').add_mod('alpha')
+    old_mod(game, 'client_only')
+    old_mod(game, 'both_sides').profile('alpha', 'client_only', 'both_sides')
+    result = game.run(*SHORT, both_sides='server')
+    assert result.states() == {'alpha': 'active', 'client_only': 'wrong_side', 'both_sides': 'active'}, result.status
+    assert not result.find('client_only Load') and 'client=0' in result.first('both_sides Load')[3]
+
+
+def test_adapter_without_runtime():
+    """A copy of the adapter that asks for a runtime DLL that does not exist, as on a PC without it."""
+    game = Game('no-runtime').add_mod('alpha')
+    old_mod(game, 'old_mod')
+    old_mod(game, 'old_two').profile('alpha', 'old_mod', 'old_two')
+    with open(os.path.join(BIN, 'esl_shroudtopia.dll'), 'rb') as file:
+        data = file.read()
+    assert data.count(b'VCRUNTIME140.dll') == 1
+    game.write('esl/loader/esl_shroudtopia.dll', data.replace(b'VCRUNTIME140.dll', b'VCRUNTIME14X.dll'))
+    result = game.run('--dinput', *SHORT)
+    is_loaded_normally(result)
+    assert result.states() == {'alpha': 'active', 'old_mod': 'failed', 'old_two': 'failed'}, result.status
+    assert 'Microsoft Visual C++ Runtime (x64) fehlt' in result.mod('old_mod')['reason']
+    print('      ' + result.mod('old_mod')['reason'])
+
+
+def test_adapter_with_published_mods():
+    source = os.environ.get('ESL_TEST_SHROUDTOPIA_MODS')
+    if not source:
+        return 'skipped, ESL_TEST_SHROUDTOPIA_MODS is not set'
+    game = Game('published', side='server').add_mod('alpha')
+    ids = sorted(entry for entry in os.listdir(source) if os.path.isfile(os.path.join(source, entry, entry + '.dll')))
+    assert ids, 'no mods in the folder'
+    for name in ids:
+        shutil.copytree(os.path.join(source, name), game.path('probe/mods/' + name))
+        config = game.path('probe/shroudtopia.json')
+        game.write('probe/shroudtopia.json', {'active': True, 'mods': {name: {'active': True}}})
+        output = subprocess.run([os.path.join(TESTS, 'adapter_probe.exe'), config, game.path('probe/mods'), name,
+                                 game.path('probe/mods/%s/%s.dll' % (name, name))], cwd=game.path('probe'), capture_output=True,
+                                creationflags=NO_WINDOW, timeout=30)
+        text = output.stdout.decode('utf-8')
+        print('      ' + text.strip().replace('\r', '').replace('\n', '\n      '))
+        assert output.returncode == 0 and 'create=0 fitsServer=0' in text and 'after Load loaded=1 active=0' in text, output.returncode
+        assert 'LOG 1 ' in text, 'the mod logs through our std::function'
+        old_mod(game, name, dll=os.path.join(source, name, name + '.dll'))
+    # Behind the whole loader on a server: loaded, asked for its data, refused, never called.
+    result = game.profile('alpha', *ids).run(*SHORT)
+    assert result.states() == {'alpha': 'active', **{name: 'wrong_side' for name in ids}}, result.status
+
+
+# --- 6. dinput8.dll and the chain file ---
+
+def test_chain_file():
+    game = chained('chain', 'one.dll', 'sub\\two words.dll', 'ONE.dll')
+    text = game.read('dinput8-chain.ini') + 'missing.dll\nC:\\Windows\\System32\\version.dll\n..\\up.dll\nesl-loader.dll\nbad.dll ; comment\n'
+    game.write('dinput8-chain.ini', text)
+    shutil.copy(os.path.join(BIN, 'dinput8.dll'), game.path('esl-loader.dll'))
+    game.write('bad.dll', 'MZ')
+    result = game.run('--dinput', *SHORT)
+    is_loaded_normally(result)
+    names = result.names()
+    assert [name for name in names if name.startswith('chain')] == ['chain one attach', 'chain two words attach'], names
+    assert names.index('chain two words attach') < names.index('alpha attach') < names.index('exe static constructor'), names
+    assert result.first('chain one attach')[1] == result.first('exe main')[1]
+    assert set(result.states().values()) == {'active'} and len(result.find('alpha open')) == 1
+    log = game.log()
+    for part in ('one.dll loaded', 'missing.dll is missing', 'esl-loader.dll is this loader, skipped', 'bad.dll cannot be loaded, error 193',
+                 '2 lines with a path that is not allowed'):
+        assert part in log, (part, log)
+
+
+def test_chain_without_mods():
+    """Off, and also without the core: the DLLs of other mods must not vanish because of us."""
+    game = chained('chain-off', 'one.dll')
+    game.mode(mode='off')
+    result = game.run('--dinput', *SHORT)
+    is_loaded_normally(result)
+    assert result.find('chain one attach') and result.status['mode'] == 'off' and not result.find('alpha')
+    assert not os.path.exists(game.path('esl/state/session.json'))
+    os.remove(game.path('esl/loader/esl_core.dll'))
+    assert game.run('--dinput', *SHORT).find('chain one attach')
+
+
+def test_we_are_in_the_chain():
+    """Another loader owns dinput8.dll and loads ours later under another name."""
+    game = two_mods('late')
+    shutil.copy(os.path.join(BIN, 'dinput8.dll'), game.path('esl-loader.dll'))
+    shutil.copy(os.path.join(WINDOWS, 'System32', 'dinput8.dll'), game.path('dinput8.dll'))
+    result = game.run('--dinput', '--winmm', 20, '--run', 3800, '--load', 'esl-loader.dll', 200)
+    is_loaded_normally(result)
+    assert result.states() == {'alpha': 'active', 'beta': 'active'} and len(result.find('alpha open')) == 1, result.names()
+
+
+# --- 8. Unfinished installation ---
+
+def test_unfinished_installation():
+    game = two_mods('journal')
+    shutil.copy(os.path.join(ROOT, 'tests/fixtures/contracts/examples/journal.json'), game.path('esl/state/journal.json'))
+    result = game.run('--dinput', *SHORT)
+    is_loaded_normally(result)
+    assert (result.status['mode'], result.status['fallbackReason']) == ('safe', 'Installation nicht abgeschlossen'), result.status
+    assert not result.find('alpha') and not result.find('beta') and set(result.states().values()) == {'fallback_off'}
+    os.remove(game.path('esl/state/journal.json'))
+    handle = kernel32.CreateFileW(game.path('esl/state/operation.lock'), 0x40000000, 0, None, 2, 0x04000000, None)
+    result = game.run(*SHORT)
+    assert (result.status['mode'], result.status['fallbackReason']) == ('safe', 'Installation nicht abgeschlossen'), result.status
+    assert not result.find('alpha')
+    kernel32.CloseHandle(handle)
+    assert game.run(*SHORT).status['mode'] == 'profile'
+    # The installation was cut off before the profile was there: the reason stays the same.
+    game.write('esl/state/journal.json', '{}')
+    os.rename(game.path('esl/profiles/test.json'), game.path('esl/profiles/later.json'))
+    assert game.run(*SHORT).status['fallbackReason'] == 'Installation nicht abgeschlossen'
+    os.rename(game.path('esl/profiles/later.json'), game.path('esl/profiles/test.json'))
+    os.remove(game.path('esl/state/journal.json'))
+    # A lock file that a killed launcher left behind is not held by anybody.
+    game.write('esl/state/operation.lock', '')
+    assert game.run(*SHORT).status['mode'] == 'profile'
+
+
+# --- The install guides ---
+
+def test_examples_in_the_guides():
+    for side in 'client', 'server':
+        with open(os.path.join(ROOT, 'loader', 'ANLEITUNG-%s.txt' % side), encoding='utf-8') as file:
+            text = file.read()
+        found = re.findall(r'^     (esl\\\S+\.json)\n(       \{.*?)\n\n', text, re.S | re.M)
+        assert len(found) == 2, found
+        game = Game('guide-' + side, side=side)
+        for path, content in found:
+            value = json.loads(content)
+            errors = validate(schema('profile' if 'profiles' in path else 'mode'), value)
+            assert not errors, errors
+            game.write(path.replace('\\', '/'), content)
+            mods = list(value.get('mods', {})) or mods
+        for mod in mods:
+            game.add_mod(mod)
+        assert game.run(*SHORT).states() == {mod: 'active' for mod in mods}
+
+
+# --- The real 60 seconds, next to the other tests ---
+
+class Ready(threading.Thread):
+    """Three games for more than 60 s: all is fine; a mod refuses to start; a mod faults in its third tick."""
+
+    def __init__(self):
+        super().__init__()
+        self.good = two_mods('ready')
+        self.bad = two_mods('not-ready')
+        self.late = two_mods('late-crash')
+        self.result = {}
+        self.error = None
+
+    def run(self):
+        try:
+            bad = self.bad.start('--winmm', 20, '--run', 63000, alpha='start=4')
+            late = self.late.start('--winmm', 20, '--run', 80000, '--kill', 65000, alpha='av_tick')
+            self.result['good'] = self.good.watch(self.good.start('--winmm', 20, '--run', 63000), limit=90)
+            assert bad.wait(30) == CODE and late.wait(30) == KILLED
+        except BaseException as error:
+            self.error = error
+
+
+READY = None
+
+
+def test_ready_after_60_seconds():
+    READY.join()
+    if READY.error:
+        raise READY.error
+    result, game = READY.result['good'], READY.good
+    assert result.code == CODE and [status['ready'] for status in result.statuses][-1] is True, result.status
+    last_good = game.json('esl/state/last_good.json')
+    assert not validate(schema('last_good'), last_good) and last_good['snapshot'] == game.snapshot('alpha', 'beta'), last_good
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['ended']) == ('ready', 'clean'), session
+    ready = next(line for line in game.log().splitlines() if line.endswith('[loader] ready'))
+    print('      ' + ready)
+    assert game.json('esl/state/last_good.json') and READY.bad.json('esl/state/last_good.json') is None
+    assert READY.bad.json('esl/state/status.json')['ready'] is False
+
+
+def test_ready_with_a_failed_mod():
+    """The game has survived its start. What happens later says nothing about the mods that run."""
+    READY.join()
+    if READY.error:
+        raise READY.error
+    assert READY.bad.json('esl/state/session.json')['stage'] == 'ready'
+    game = READY.late
+    session = game.json('esl/state/session.json')
+    assert (session['stage'], session['ended']) == ('ready', ''), session
+    seconds = [int(line[11:13]) * 3600 + int(line[14:16]) * 60 + float(line[17:23])
+               for line in game.log().splitlines() if 'alpha: failed' in line or '60 s without a fault' in line]
+    assert len(seconds) == 2 and (seconds[1] - seconds[0]) % 86400 >= 59.9, 'counted from the last fault: %s' % seconds
+    assert game.json('esl/state/last_good.json') is None, 'only a set without a failed mod is a good one'
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}, result.status
+
+
+def main():
+    global READY
+    sys.stdout.reconfigure(errors='replace')
+    if os.path.exists(RUN):
+        shutil.rmtree(RUN)
+    os.makedirs(RUN)
+    wanted = sys.argv[1:]
+    tests = [(name[5:], test) for name, test in globals().items() if name.startswith('test_')]
+    tests = [(name, test) for name, test in tests if not wanted or any(text in name for text in wanted)]
+    if any(name.startswith('ready') for name, _ in tests):
+        READY = Ready()
+        READY.start()
+    failed = skipped = 0
+    for name, test in tests:
+        begin = time.time()
+        try:
+            note = test()
+            skipped += note is not None
+            print('ok      %-38s %5.1f s %s' % (name, time.time() - begin, note or ''), flush=True)
+        except AssertionError as error:
+            failed += 1
+            print('FAILED  %-38s line %d: %s' % (name, error.__traceback__.tb_next.tb_lineno, str(error)[:1500]), flush=True)
+    print('fakegame_test: %d tests, %d failed, %d skipped' % (len(tests), failed, skipped))
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
