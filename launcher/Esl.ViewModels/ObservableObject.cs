@@ -28,26 +28,47 @@ public abstract class ObservableObject : INotifyPropertyChanged
 /// <summary>An action for a button. Whether the button can be used is a property of its own next to it.</summary>
 public sealed class Command : ICommand
 {
-    private readonly Func<object?, Task> action;
+    private readonly Func<Task> action;
+    private readonly bool oneAtATime;
+    private bool isRunning;
 
-    public Command(Func<object?, Task> action) => this.action = action;
+    /// <summary>oneAtATime: a second click while the first still works does nothing. For everything that must not happen twice.</summary>
+    public Command(Func<Task> action, bool oneAtATime = false)
+    {
+        this.action = action;
+        this.oneAtATime = oneAtATime;
+    }
 
-    public Command(Func<Task> action) : this(_ => action()) { }
-
-    public Command(Action action) : this(_ =>
+    public Command(Action action) : this(() =>
     {
         action();
         return Task.CompletedTask;
     })
     { }
 
-    event EventHandler? ICommand.CanExecuteChanged
+    public event EventHandler? CanExecuteChanged;
+
+    public bool CanExecute(object? parameter) => !(oneAtATime && isRunning);
+
+    public async void Execute(object? parameter)
     {
-        add { }
-        remove { }
+        if (!CanExecute(parameter))
+            return;
+        SetRunning(true);
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            SetRunning(false);
+        }
     }
 
-    public bool CanExecute(object? parameter) => true;
-
-    public async void Execute(object? parameter) => await action(parameter);
+    private void SetRunning(bool value)
+    {
+        isRunning = value;
+        if (oneAtATime)
+            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    }
 }

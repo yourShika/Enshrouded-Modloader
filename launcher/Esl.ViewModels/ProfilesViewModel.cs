@@ -14,7 +14,7 @@ public sealed class ProfilesViewModel : PageViewModel
     private IReadOnlyList<Choice> templates = Array.Empty<Choice>();
     private Choice template = Empty;
 
-    internal ProfilesViewModel(ShellViewModel shell) : base(shell, "Profile") => CreateCommand = new Command(Create);
+    internal ProfilesViewModel(ShellViewModel shell) : base(shell, "Profile") => CreateCommand = new Command(Create, oneAtATime: true);
 
     public ObservableCollection<ProfileRow> Rows { get; } = new();
 
@@ -104,7 +104,7 @@ public sealed class ProfileRow : ObservableObject
         this.page = page;
         Id = id;
         UseCommand = new Command(() => page.Use(this));
-        CopyCommand = new Command(() => page.Run(install => page.Select(Profiles.Copy(install, Id, $"{Name} (Kopie)"))));
+        CopyCommand = new Command(() => page.Run(install => page.Select(Profiles.Copy(install, Id, $"{Name} (Kopie)"))), oneAtATime: true);
         ResetCommand = new Command(() => page.AskReset(this));
     }
 

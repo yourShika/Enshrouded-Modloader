@@ -20,7 +20,7 @@ public sealed class PermissionsViewModel : PageViewModel
         ObserveCommand = new Command(() => Change(p => p.SetLimits(null, !isObserveOnly, null, null)));
         ServerCommand = new Command(() => Shell.SelectServerCommand.Execute(null));
         Categories = Texts.Categories.Select(c => new CategoryRow(c, on =>
-            Change(p => p.SetLimits(null, null, Changed(p.Limits().Categories, c.Id, on), null)))).ToList();
+            Change(p => p.SetLimitCategory(c.Id, on)))).ToList();
     }
 
     /// <summary>Permissions live on the server only; on the client the page just says so.</summary>
@@ -122,9 +122,6 @@ public sealed class PermissionsViewModel : PageViewModel
         });
     }
 
-    internal static List<string> Changed(IReadOnlyList<string> categories, string id, bool on) =>
-        Texts.Categories.Select(c => c.Id).Where(c => c == id ? on : categories.Contains(c)).ToList();
-
     private void Reject(string reason)
     {
         NotReady = reason;
@@ -201,7 +198,7 @@ public sealed class PlayerRow : ObservableObject
         EnableCommand = new Command(Enable);
         DisableCommand = new Command(() => page.Change(p => p.Disable(Key), $"Der Server sammelt nicht mehr für {Name}."));
         Categories = Texts.Categories.Select(c => new CategoryRow(c,
-            on => page.Change(p => p.Set(Key, PermissionsViewModel.Changed(p.Players().First(x => x.Key == Key).Categories, c.Id, on), NoRadius, null)),
+            on => page.Change(p => p.SetCategory(Key, c.Id, on)),
             text => SaveRadius(c.Id, text))).ToList();
         Picker = new ItemPickerViewModel(items => page.Change(p =>
         {

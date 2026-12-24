@@ -25,8 +25,8 @@ public sealed class ModsViewModel : PageViewModel
         {
             if (!Notices.Select(n => n.Text).SequenceEqual(found.Select(n => n.Text)))
                 Notices = found;
-            NotReady = state.Mods.Count == 0
-                ? "Hier sind noch keine Mods installiert. Du brauchst zuerst das Paket des Modloaders und dann die Pakete der Mods." : "";
+            NotReady = state.Mods.Count > 0 ? "" : state.CutOff.Pending.Length > 0 ? state.CutOff.Pending
+                : "Hier sind noch keine Mods installiert. Du brauchst zuerst das Paket des Modloaders und dann die Pakete der Mods.";
             Rows.Sync(state.Status.Mods, (row, mod) => row.Id == mod.Id, mod => new ModRow(Shell, mod.Id),
                 (row, mod) => row.Update(mod, state.Mods.First(m => m.Id == mod.Id).Manifest, state.Active, locked.Contains(mod.Id)));
         };
@@ -35,6 +35,10 @@ public sealed class ModsViewModel : PageViewModel
     private List<Notice> FindNotices(TargetState state)
     {
         List<Notice> found = new();
+        if (state.CutOff.Pending.Length > 0)
+            found.Add(new Notice(state.CutOff.Pending, Tone.Problem));
+        if (state.LedgerProblem.Length > 0)
+            found.Add(new Notice(state.LedgerProblem, Tone.Problem, "Zu den Paketen", OpenPackagesCommand));
         if (state.Proxy == ProxyState.Missing && state.Mods.Count > 0)
             found.Add(new Notice("Der Modloader fehlt. Ohne ihn startet keine dieser Mods.", Tone.Problem, "Zu den Paketen", OpenPackagesCommand));
         if (state.Proxy == ProxyState.Foreign)

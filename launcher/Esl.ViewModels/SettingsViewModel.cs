@@ -75,20 +75,19 @@ public sealed class SettingsViewModel : PageViewModel
         Raise(nameof(HasAdvanced));
 
         void Sync(ObservableCollection<SettingRow> rows, bool advanced) => rows.Sync(fields.Where(f => f.Advanced == advanced).ToList(),
-            (row, field) => row.Key == field.Key && row.File == field.File, field => new SettingRow(this, field), (row, field) => row.Update(field));
+            (row, field) => row.Key == field.Key && row.File == field.File, field => new SettingRow(this, chosen!.Id, field), (row, field) => row.Update(field));
     }
 
     internal async Task SaveAsync(SettingRow row, string text)
     {
         TargetState state = Shell.State!;
-        string mod = selectedMod!.Id;
         string error = "";
         await Shell.RunAsync("Wird gespeichert …", () =>
         {
             Profile profile = state.RequireProfile();
             try
             {
-                SettingField saved = Settings.Set(state.Install, profile.Id, mod, row.Key, text);
+                SettingField saved = Settings.Set(state.Install, profile.Id, row.Mod, row.Key, text);
                 return () =>
                 {
                     string done = $"Gespeichert: {saved.Label} – {SettingRow.Shown(saved)}.";
@@ -117,14 +116,17 @@ public sealed class SettingRow : ObservableObject
     private string? refusedText;
     private string error = "";
 
-    internal SettingRow(SettingsViewModel page, SettingField field)
+    internal SettingRow(SettingsViewModel page, string mod, SettingField field)
     {
         this.page = page;
+        Mod = mod;
         this.field = field;
         ToggleCommand = new Command(() => page.SaveAsync(this, IsOn ? "aus" : "an"));
         ResetCommand = new Command(() => page.SaveAsync(this, Settings.ToText(this.field.Default)));
     }
 
+    /// <summary>Not the selected mod: that one changes before the rows of the next one are there.</summary>
+    internal string Mod { get; }
     internal string File => field.File;
     internal string Key => field.Key;
 

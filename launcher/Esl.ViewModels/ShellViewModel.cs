@@ -58,8 +58,8 @@ public sealed class ShellViewModel : ObservableObject
         ChooseFolderCommand = new Command(ChooseFolder);
         UseSteamFolderCommand = new Command(() => UseFolder(""));
         ShowFolderCommand = new Command(() => Desktop.ShowFolder(Folder));
-        StartCommand = new Command(Start);
-        StartWithoutModsCommand = new Command(StartWithoutMods);
+        StartCommand = new Command(Start, oneAtATime: true);
+        StartWithoutModsCommand = new Command(StartWithoutMods, oneAtATime: true);
         StopCommand = new Command(Stop);
         RestartCommand = new Command(Restart);
         KillCommand = new Command(AskKill);
@@ -327,14 +327,20 @@ public sealed class ShellViewModel : ObservableObject
     internal void ShowForNextStart(string text) => Show(state?.IsRunning == true
         ? $"{text} Neustart erforderlich: Der {side.Title()} läuft gerade." : text, state?.IsRunning == true ? Tone.Attention : Tone.Good);
 
-    internal void Ask(string title, string text, string yesLabel, Func<Task> yes, bool isDangerous = false) =>
-        Question = new Question(title, text, yesLabel, isDangerous,
+    internal void Ask(string title, string text, string yesLabel, Func<Task> yes, bool isDangerous = false)
+    {
+        Question? asked = null;
+        asked = Question = new Question(title, text, yesLabel, isDangerous,
             new Command(() =>
             {
+                // The second click of a double click: the question is answered already.
+                if (Question != asked)
+                    return Task.CompletedTask;
                 Question = null;
                 return yes();
             }),
             new Command(() => Question = null));
+    }
 
     internal Task UseProfile(string id, string name)
     {
@@ -373,6 +379,9 @@ public sealed class ShellViewModel : ObservableObject
                     show = page.Read(next);
                 });
             }
+            // Said once, so also if this reading is out of date already.
+            if (next is { CutOff.Recovered.Length: > 0 })
+                Show(string.Join(" ", new[] { Message?.Text, next.CutOff.Recovered }.OfType<string>()), Message?.Tone == Tone.Problem ? Tone.Problem : Tone.Attention);
             if (number != refreshNumber)
                 return;
             seenStamp = stamp;
@@ -408,7 +417,7 @@ public sealed class ShellViewModel : ObservableObject
     private static string StampOf(Target target, PageViewModel page, TargetState shown)
     {
         Installation install = shown.Install;
-        IEnumerable<string> files = new[] { "status.json", "mode.json", "ledger.json", "quarantine.json" }.Select(install.State)
+        IEnumerable<string> files = new[] { "status.json", "mode.json", "ledger.json", "quarantine.json", "journal.json" }.Select(install.State)
             .Concat(shown.Profiles.Select(p => Path.Combine(install.ProfilesDirectory, p.Id + ".json")))
             .Append(install.ProfilesDirectory).Append(install.ProxyPath).Concat(page.WatchedFiles(shown));
         return string.Join("|", files.Select(f => new FileInfo(f)).Select(f => f.Exists ? $"{f.LastWriteTimeUtc.Ticks},{f.Length}" : $"{Directory.GetLastWriteTimeUtc(f.FullName).Ticks}"))
@@ -464,7 +473,7 @@ public sealed class ShellViewModel : ObservableObject
         side = next;
         state = null;
         Message = null;
-        settings.Side = next;
+        settings.RememberSide(next);
         isShowing = true;
         Raise(nameof(IsClient), nameof(IsServer), nameof(TargetTitle), nameof(StartText), nameof(Pages));
         isShowing = false;
@@ -502,7 +511,7 @@ public sealed class ShellViewModel : ObservableObject
         {
             Message? kept = Message;
             await SelectSide(found);
-            Message = kept;
+            Message ??= kept;
         }
     }
 

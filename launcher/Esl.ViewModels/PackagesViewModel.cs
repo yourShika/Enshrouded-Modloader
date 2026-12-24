@@ -14,7 +14,7 @@ public sealed class PackagesViewModel : PageViewModel
 
     internal PackagesViewModel(ShellViewModel shell) : base(shell, "Pakete")
     {
-        OpenCommand = new Command(Open);
+        OpenCommand = new Command(Open, oneAtATime: true);
         UndoCommand = new Command(AskUndo);
     }
 
@@ -80,7 +80,8 @@ public sealed class PackagesViewModel : PageViewModel
         _ => "Rücknahme",
     };
 
-    internal Task AskRemove(InstalledRow row) => Preview(install => Installer.PreviewUninstall(install, row.Id), "Entfernen", install => Installer.Uninstall(install, row.Id));
+    internal Task AskRemove(InstalledRow row) => Preview("Der Ordner wird geprüft …", install => new PlanViewModel(this, Installer.PreviewUninstall(install, row.Id), install.Root,
+        "Entfernen", i => Installer.Uninstall(i, row.Id)));
 
     internal Task Import(InstalledRow row)
     {
@@ -100,7 +101,21 @@ public sealed class PackagesViewModel : PageViewModel
         Installation install = Shell.State!.Install;
         return Shell.RunAsync("Dateien werden geändert …", () =>
         {
-            OperationReport report = work(install);
+            OperationReport report;
+            try
+            {
+                report = work(install);
+            }
+            catch (PackageChangedException e)
+            {
+                // Nothing that the user has not seen: the new content gets a preview of its own.
+                PlanViewModel next = PreviewOf(install, e.Path);
+                return () =>
+                {
+                    Plan = next;
+                    Shell.Show($"{e.Message} Unten steht jetzt der neue Inhalt.", Tone.Problem);
+                };
+            }
             return () =>
             {
                 Plan = new PlanViewModel(this, report, install.Root);
@@ -112,18 +127,24 @@ public sealed class PackagesViewModel : PageViewModel
     private async Task Open()
     {
         if (Shell.State != null && Shell.Desktop.AskPackage() is string zip)
-            await Preview(install => Installer.PreviewInstall(install, zip), "Installieren", install => Installer.Install(install, zip));
+            await Preview("Das Paket wird geprüft …", install => PreviewOf(install, zip));
     }
 
-    private Task Preview(Func<Installation, OperationReport> preview, string action, Func<Installation, OperationReport> work)
+    private Task Preview(string busy, Func<Installation, PlanViewModel> preview)
     {
         Installation install = Shell.State!.Install;
         Plan = null;
-        return Shell.RunAsync("Das Paket wird geprüft …", () =>
+        return Shell.RunAsync(busy, () =>
         {
-            OperationReport report = preview(install);
-            return () => Plan = new PlanViewModel(this, report, install.Root, action, work);
+            PlanViewModel next = preview(install);
+            return () => Plan = next;
         });
+    }
+
+    private PlanViewModel PreviewOf(Installation install, string zip)
+    {
+        OperationReport report = Installer.PreviewInstall(install, zip);
+        return new PlanViewModel(this, report, install.Root, "Installieren", i => Installer.Install(i, zip, report.PackageSha256));
     }
 
     private void AskUndo() => Shell.Ask("Letzte Änderung rückgängig machen?", $"{UndoText}. Vorher wird der jetzige Stand gesichert.", "Rückgängig machen",
@@ -143,7 +164,7 @@ public sealed class PlanViewModel
         Notes = report.Notes.Concat(report.Imports.Select(i => i.Text)).ToList();
         string counts = string.Join(", ", report.Changes.GroupBy(c => c.Action).Select(g => $"{g.Count()} {g.Key}"));
         Summary = counts.Length > 0 ? $"Dateien: {counts}." : "Keine Datei ändert sich.";
-        ExecuteCommand = new Command(() => work == null ? Task.CompletedTask : page.Execute(work));
+        ExecuteCommand = new Command(() => work == null ? Task.CompletedTask : page.Execute(work), oneAtATime: true);
         CloseCommand = new Command(page.ClosePlan);
     }
 
@@ -176,7 +197,7 @@ public sealed class InstalledRow : ObservableObject
     {
         Id = id;
         RemoveCommand = new Command(() => page.AskRemove(this));
-        ImportCommand = new Command(() => page.Import(this));
+        ImportCommand = new Command(() => page.Import(this), oneAtATime: true);
     }
 
     internal string Id { get; }
