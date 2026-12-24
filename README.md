@@ -20,7 +20,9 @@ ohne Mod. **Noch nicht geprüft:** das Spielen in einer Welt, der Server-Teil vo
 
 1. `Enshrouded-Launcher-v0.9.0.zip` in einen eigenen Ordner entpacken und `EslLauncher.exe` starten. Nötig
    ist die .NET Desktop Runtime 8 (x64) von Microsoft.
-2. Unter „Pakete“ zuerst die Zip des Modloaders installieren, dann die Zip jeder Mod.
+2. Unter „Pakete“ zuerst die Zip des Modloaders installieren, dann die Zip jeder Mod. Es muss die mit
+   `-esl.zip` am Ende sein, zum Beispiel `Enshrouded-Minimap-Plus-v2.0.0-esl.zip` und
+   `Enshrouded-Loot-Magnet-v2.0.0-esl.zip`, nicht die mit „shroudtopia“ im Namen.
 3. Profil wählen und „Mit Profil starten“. „Ohne Mods starten“ lässt alles Eigene weg.
 
 Die ganze Anleitung, auch zum Rückgängigmachen und Entfernen, liegt als `ANLEITUNG.txt` in der Zip

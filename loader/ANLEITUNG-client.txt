@@ -19,8 +19,11 @@ Von Hand
   2. Gibt es im Spielordner (dort liegt enshrouded.exe) schon eine dinput8.dll?
      Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Spielordner kopieren.
-  4. Jeden Mod in einen Ordner mit seiner Kennung legen: esl\mods\minimap_mod\ und
-     esl\mods\loot_mod\. Die Datei esl.mod.json liegt dann direkt in diesem Ordner.
+  4. Die Zip jedes Mods in einen Ordner mit seiner Kennung entpacken. Es muss die
+     mit "-esl.zip" am Ende sein, nicht die mit "shroudtopia" im Namen:
+       Enshrouded-Minimap-Plus-v2.0.0-esl.zip   nach esl\mods\minimap_mod\
+       Enshrouded-Loot-Magnet-v2.0.0-esl.zip    nach esl\mods\loot_mod\
+     Die Datei esl.mod.json liegt dann direkt in diesem Ordner.
   5. Zwei Textdateien anlegen (UTF-8). Im Beispiel sind beide Mods eingeschaltet:
 
      esl\profiles\beide.json
@@ -47,6 +50,8 @@ Ohne Mods spielen
 Entfernen
   dinput8.dll und den Ordner esl löschen. In esl\config und esl\data liegen deine
   Einstellungen und Karten. Wenn du sie behalten willst, vorher kopieren.
+  Hast du in Schritt 6 shroudtopia.json geändert und willst Shroudtopia wieder
+  benutzen: ganz oben in der Datei "active": false durch "active": true ersetzen.
 
 Stürzt das Spiel beim Start ab?
   Einfach noch einmal starten. Der Modloader merkt sich, welcher Mod gerade

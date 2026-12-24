@@ -14,8 +14,10 @@ Von Hand (ohne .NET, ohne Launcher)
   2. Gibt es im Serverordner (dort liegt enshrouded_server.exe) schon eine
      dinput8.dll? Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Serverordner kopieren.
-  4. Den Server-Mod in einen Ordner mit seiner Kennung legen:
-     esl\mods\loot_mod_server\. Die Datei esl.mod.json liegt dann direkt darin.
+  4. Die Zip des Server-Mods in einen Ordner mit seiner Kennung entpacken. Es muss
+     die mit "Server" im Namen und "-esl.zip" am Ende sein:
+       Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip   nach esl\mods\loot_mod_server\
+     Die Datei esl.mod.json liegt dann direkt darin.
   5. Zwei Textdateien anlegen (UTF-8):
 
      esl\profiles\dedicated-server.json
@@ -33,6 +35,7 @@ Mit dem Launcher (eigenes Paket "Enshrouded-Launcher", braucht .NET 8)
   Diese Zip dafür nicht entpacken. Im Fenster "Dedicated Server" wählen, dann
   "Pakete" und "Paket installieren …", oder in der Eingabeaufforderung:
       esl install Enshrouded-Modloader-v@VERSION@-server.zip --install <Serverordner>
+  Danach genauso die Zip aus Schritt 4.
 
 Läuft es?
   esl\logs\esl-server.log zeigt jeden Schritt, esl\state\status.json den Zustand

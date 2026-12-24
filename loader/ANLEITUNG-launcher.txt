@@ -12,7 +12,10 @@ Was du brauchst
   - diese Zip-Dateien (nicht entpacken):
       Enshrouded-Modloader-v@VERSION@-client.zip   für das Spiel
       Enshrouded-Modloader-v@VERSION@-server.zip   nur für einen eigenen Server
-      die Zip jeder Mod, die du haben willst
+      die Zip jeder Mod, die du haben willst, und zwar die mit "-esl.zip" am Ende:
+        Enshrouded-Minimap-Plus-v2.0.0-esl.zip
+        Enshrouded-Loot-Magnet-v2.0.0-esl.zip
+      Nicht die mit "shroudtopia" im Namen: Sie ist für den alten Loader.
   Administratorrechte brauchst du nicht. Das Programm lädt nichts aus dem
   Internet und verschickt nichts.
 
@@ -30,11 +33,11 @@ Einrichten
   5. Links auf "Pakete", dann "Paket installieren …". Zuerst die Zip des Modloaders
      wählen. Es erscheint eine Vorschau, geändert ist noch nichts. "Installieren"
      führt sie aus.
-  6. Schritt 5 mit der Zip jeder Mod wiederholen.
+  6. Schritt 5 mit der "-esl.zip" jeder Mod wiederholen.
   7. Nur wenn du Mods bisher mit Shroudtopia benutzt: links auf "Andere Loader",
      dann "Shroudtopia ausschalten …" und "Ausschalten". Sonst laufen dort weiter
      die alten Mods. Deine alten Einstellungen und Höhlenkarten hat Schritt 6 schon
-     übernommen.
+     übernommen, wenn du die "-esl.zip" genommen hast.
 
 Spielen
   1. Oben unter "Aktives Profil" wählen: "Beide", "Nur Minimap", "Nur Loot" oder
@@ -45,8 +48,8 @@ Spielen
   Das gewählte Profil gilt auch, wenn du das Spiel direkt in Steam startest.
 
 Ohne Mods spielen
-  "Ohne Mods starten". Das bleibt so, bis du wieder "Mit Profil starten" wählst.
-  Einstellungen und Karten bleiben erhalten.
+  "Ohne Mods starten". Das bleibt so, bis du wieder "Mit Profil starten" oder ein
+  anderes Profil wählst. Einstellungen und Karten bleiben erhalten.
 
 Das Spiel stürzt ab?
   Noch einmal starten. Der Modloader lässt die Mod weg, die gerade geladen oder
