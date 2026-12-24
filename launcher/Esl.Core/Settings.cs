@@ -41,19 +41,47 @@ public static class Settings
                     ? new JsonObject { ["menu_key"] = key } : document.Root;
             }
             fields.Add(new SettingField(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
-                field["default"], values?[field.Text("key")], NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),
+                field["default"], ValueOf(mod, field, values), NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),
                 field.Flag("live"), field.Flag("advanced")));
         }
         return fields;
+    }
+
+    /// <summary>
+    /// Names the other fields for a key of the enabled mods that have the same key as this one, or is empty.
+    /// Two mods may share a key, but both react to it then.
+    /// </summary>
+    public static string SameKeyNote(Installation install, string profile, string mod, SettingField field)
+    {
+        IReadOnlySet<string> enabled = Profiles.Require(install, profile).EnabledMods;
+        if (field.Type != "key" || !enabled.Contains(mod))
+            return "";
+        List<string> others = new();
+        foreach (ModCandidate other in ModStore.Load(install).Where(m => m.Id != mod && m.Manifest?.SettingsFile != null && enabled.Contains(m.Id)))
+        {
+            try
+            {
+                others.AddRange(SameKey(Read(install, profile, other.Id), field.ValueText).Select(f => $"„{f.Label}“ ({other.Manifest!.Name})"));
+            }
+            catch (EslException)
+            {
+                // The page of another mod is damaged: that is shown there and says nothing about this value.
+            }
+        }
+        return others.Count == 0 ? "" : $"{field.ValueText} ist auch die Taste für {string.Join(" und ", others)}. Ein Druck löst beides aus.";
     }
 
     /// <summary>Checks and saves one value. All other keys of the file stay. Returns the field with the new value.</summary>
     public static SettingField Set(Installation install, string profile, string mod, string key, string text)
     {
         Profiles.Require(install, profile);
-        SettingField field = Read(install, profile, mod).FirstOrDefault(f => f.Key == key)
+        List<SettingField> fields = Read(install, profile, mod);
+        SettingField field = fields.FirstOrDefault(f => f.Key == key)
             ?? throw new EslException(ExitCode.Usage, $"Die Einstellung „{key}“ gibt es bei „{mod}“ nicht.");
         JsonNode value = Parse(field, text);
+        // The mod would quietly take another key for one of them.
+        if (field.Type == "key" && SameKey(fields.Where(f => f.Key != key), ToText(value)).FirstOrDefault() is SettingField taken)
+            throw new EslException(ExitCode.Usage, $"„{field.Label}“: {ToText(value)} ist schon die Taste für „{taken.Label}“. Bitte eine andere wählen.");
         if (mod == ServerPermissions.ModId && field.File == ServerPermissions.FileName)
         {
             new ServerPermissions(install, profile).SetValue(key, value.DeepClone());
@@ -95,6 +123,20 @@ public static class Settings
         string plain = string.Concat((name ?? "").Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
         plain = plain switch { "ins" => "insert", "del" => "delete", "pgup" => "pageup", "pgdn" => "pagedown", _ => plain };
         return Keys.FirstOrDefault(k => k.Equals(plain, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static IEnumerable<SettingField> SameKey(IEnumerable<SettingField> fields, string key) =>
+        fields.Where(f => f.Type == "key" && KeyOf(f.ValueText) == key);
+
+    // The value that counts in the mod. Loot Magnet 1.0.0 had only corpse_delay_s; without the new key a value
+    // above 1 is the extra delay (ExtraDelayFrom in its loot_settings.h, and nothing above the maximum).
+    private static JsonNode? ValueOf(string mod, JsonObject field, JsonObject? values)
+    {
+        JsonNode? value = values?[field.Text("key")];
+        if (mod == "loot_mod" && field.Text("key") == "extra_corpse_delay_s" && values != null && NumberOf(values, "extra_corpse_delay_s") == null
+            && NumberOf(values, "corpse_delay_s") is double old && old > 1)
+            return old > NumberOf(field, "max") ? field["max"] : values["corpse_delay_s"];
+        return value;
     }
 
     // This file has a schema with needed keys, so a new one gets the values that are shown.

@@ -344,6 +344,9 @@ public static class WindowTests
         Check.That(radius is { Text: "6,0", IsChanged: false });
         await window.Enter(() => key.Text = "F8");
         Check.Equal("F8", Stored("loot_menu.json").Text("menu_key"));
+        // The other mod of the example has the same field.
+        await window.Enter(() => key.Text = "F9");
+        window.Says("F9. F9 ist auch die Taste für „Taste für das Menü“", Tone.Attention);
 
         // The game writes the same file: the next look shows it.
         client.Write(LootFolder + "loot_settings.json", """{"enemy_corpses": true, "corpse_radius_m": 3.0}""");

@@ -165,6 +165,64 @@ public static class ProfileTests
         Check.Equal("F10", Core.Settings.Read(test.Install, "beide", "loot_mod").Single(f => f.Key == "menu_key").ValueText);
     }
 
+    /// <summary>The mod reads it like this (ParseJson in its loot_settings.cpp) and does not write the file when it loads it.</summary>
+    [Test(4)]
+    public static void OldCorpseDelayIsShownAsTheExtraDelay()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.WithSettings(Packages.FromExample("esl.mod.json"), Packages.Text("""
+            {"schema": 1, "fields": [
+              {"file": "loot_settings.json", "key": "extra_corpse_delay_s", "type": "float", "label": {"de": "Wartezeit"}, "default": 0.0, "min": 0.0, "max": 5.0, "live": true}]}
+            """)));
+        const string file = "esl/config/beide/loot_mod/loot_settings.json";
+        List<string> wrong = new();
+        foreach ((string old, string expected) in new[]
+        {
+            ("""{"corpse_delay_s": 3.0}""", "3.0"), ("""{"corpse_delay_s": 1.0}""", "0.0"), ("""{"corpse_delay_s": 1.5, "extra_corpse_delay_s": 0.0}""", "0.0"),
+            ("""{"corpse_delay_s": 9}""", "5.0"), ("""{"corpse_delay_s": 2, "extra_corpse_delay_s": "x"}""", "2"), ("""{"corpse_delay_s": "3"}""", "0.0"), ("{}", "0.0"),
+        })
+        {
+            test.Write(file, old);
+            string shown = Delay().ValueText;
+            if (shown != expected)
+                wrong.Add($"{old}: {shown}");
+        }
+        Check.Equal("", string.Join("\n", wrong));
+
+        test.Write(file, """{"corpse_delay_s": 3.0}""");
+        Core.Settings.Set(test.Install, "beide", "loot_mod", "extra_corpse_delay_s", "0");
+        Check.Equal("0.0", Delay().ValueText);
+        Check.That(test.Read(file).Contains("\"corpse_delay_s\": 3.0"), "the old key stays");
+
+        SettingField Delay() => Core.Settings.Read(test.Install, "beide", "loot_mod").Single();
+    }
+
+    /// <summary>One mod quietly takes another key then, so it is refused. Two mods both react, so that is only said.</summary>
+    [Test(4)]
+    public static void OneKeyForTwoThings()
+    {
+        TestInstall test = WithLoot();
+        test.Add(Packages.WithSettings(Packages.FromExample("esl.mod.minimap.json"), Packages.Text("""
+            {"schema": 1, "fields": [
+              {"file": "settings.json", "key": "toggle_key", "type": "key", "label": {"de": "Ein und aus"}, "default": "F10", "live": true},
+              {"file": "settings.json", "key": "cave_view_key", "type": "key", "label": {"de": "Höhlenansicht"}, "default": "F7", "live": true}]}
+            """)));
+        const string file = "esl/config/beide/minimap_mod/settings.json";
+        EslException e = Check.Fails(ExitCode.Usage, () => Core.Settings.Set(test.Install, "beide", "minimap_mod", "toggle_key", "f7"));
+        Check.That(e.Message.Contains("F7 ist schon die Taste für „Höhlenansicht“"), e.Message);
+        Check.That(!File.Exists(test.PathOf(file)));
+        test.Write(file, """{"toggle_key": "page up"}""");
+        Check.Fails(ExitCode.Usage, () => Core.Settings.Set(test.Install, "beide", "minimap_mod", "cave_view_key", "PageUp"));
+        Core.Settings.Set(test.Install, "beide", "minimap_mod", "cave_view_key", "F7");
+
+        (int code, JsonObject json) = Output.Esl(test, "mod", "set", "minimap_mod", "toggle_key", "F9");
+        Check.Equal(0, code);
+        Check.That(json.Texts("messages").Any(m => m.Contains("F9 ist auch die Taste für „Taste für das Menü“ (Enshrouded Loot Magnet)")), json.ToJsonString());
+        Check.Equal(1, Output.Esl(test, "mod", "set", "minimap_mod", "toggle_key", "F10").Json.Texts("messages").Count);
+        Profiles.SetEnabled(test.Install, "beide", "loot_mod", false);
+        Check.Equal(1, Output.Esl(test, "mod", "set", "minimap_mod", "toggle_key", "F9").Json.Texts("messages").Count, "a mod that is off does not count");
+    }
+
     [Test(4)]
     public static void StartWritesModeAndNamesWhatIsStillActive()
     {

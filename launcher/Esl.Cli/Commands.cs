@@ -300,6 +300,8 @@ internal sealed class Commands
                 arguments.End();
                 SettingField field = Settings.Set(Target, profile.Id, id, key, value);
                 output.Line($"{field.Label}: {field.ValueText}");
+                if (Settings.SameKeyNote(Target, profile.Id, id, field) is { Length: > 0 } note)
+                    output.Line(note);
                 if (!field.Live)
                     MarkRestart();
                 break;

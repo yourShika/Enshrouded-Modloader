@@ -88,11 +88,12 @@ public sealed class SettingsViewModel : PageViewModel
             try
             {
                 SettingField saved = Settings.Set(state.Install, profile.Id, row.Mod, row.Key, text);
+                string note = Settings.SameKeyNote(state.Install, profile.Id, row.Mod, saved);
                 return () =>
                 {
-                    string done = $"Gespeichert: {saved.Label} – {SettingRow.Shown(saved)}.";
+                    string done = $"Gespeichert: {saved.Label} – {SettingRow.Shown(saved)}. {note}".TrimEnd();
                     if (saved.Live)
-                        Shell.Show(done, Tone.Good);
+                        Shell.Show(done, note.Length > 0 ? Tone.Attention : Tone.Good);
                     else
                         Shell.ShowForNextStart(done);
                 };
