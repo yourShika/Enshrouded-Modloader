@@ -236,6 +236,13 @@ public static class InstallTests
         Check.Equal("text", Encoding.ASCII.GetString(bytes, at, 4));
         bytes[at] = (byte)'T';
         RefuseBytes("corrupted stored entry", bytes);
+        bytes = File.ReadAllBytes(Packages.Zip(new[]
+        {
+            new ZipItem("mods/x_mod/mod.json", Packages.Text("""{"id": "x_mod", "name": "x", "version": "1.0.0"}""")),
+            new ZipItem("mods/x_mod/x_mod.dll", FakeDll.Build(new[] { "CreateModInstance" }, "content"), 0, Stored: true),
+        }));
+        ++bytes[bytes.AsSpan().IndexOf("content"u8)];
+        RefuseBytes("corrupted stored entry without a hash list", bytes);
 
         Check.Equal(before, test.Snapshot());
 
@@ -349,12 +356,19 @@ public static class InstallTests
     }
 
     [Test(2)]
-    public static void LoaderPackageNeedsHashesAndOurName()
+    public static void LoaderPackageIsCheckedByHashAndName()
     {
         TestInstall test = new();
-        Check.Fails(ExitCode.InvalidPackage, () => test.Add(Packages.Loader().Where(i => !i.Name.EndsWith(".sha256.txt", StringComparison.Ordinal))));
         Check.Fails(ExitCode.InvalidPackage, () => test.Add(Packages.Loader(0, "Other")));
+        Check.Fails(ExitCode.InvalidPackage, () => test.Add(Packages.Loader().Append(new ZipItem("esl/loader/more.dll", Packages.Text("x")))));
+        Check.Fails(ExitCode.InvalidPackage, () => test.Add(Packages.Loader().Select(i => i.Name == "esl/loader/foreign.json" ? i with { Data = Packages.Text("{}") } : i)));
+        string zip = Packages.Zip(Packages.Loader(6).Where(i => !i.Name.EndsWith(".sha256.txt", StringComparison.Ordinal)));
+        string sums = Path.ChangeExtension(zip, ".sha256.txt");
+        File.WriteAllText(sums, $"{new string('0', 64)}  paket.zip\n");
+        Check.Fails(ExitCode.InvalidPackage, () => Installer.Install(test.Install, zip));
         Check.That(!Directory.Exists(test.PathOf("esl/loader")) && !File.Exists(test.PathOf("dinput8.dll")));
+        File.WriteAllText(sums, $"{Core.Files.Sha256(zip)}  paket.zip\n");
+        Check.Equal("0.9.6", Installer.Install(test.Install, zip).NewVersion);
         OperationReport report = test.Add(Packages.Loader(7));
         Check.Equal("0.9.7", report.NewVersion);
         Check.Equal(ProxyState.Ours, Proxy.StateOf(test.Install));

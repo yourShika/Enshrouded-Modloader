@@ -18,6 +18,14 @@ public sealed class Package : IDisposable
     private const int LinkMode = 0xA000;
     private const string LoaderFolder = "esl/loader/";
 
+    private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(i =>
+    {
+        uint value = (uint)i;
+        for (int bit = 0; bit < 8; ++bit)
+            value = (value & 1) != 0 ? 0xEDB88320 ^ (value >> 1) : value >> 1;
+        return value;
+    }).ToArray();
+
     private readonly FileStream stream;
     private readonly ZipArchive zip;
     /// <summary>File path in the zip to entry, without folders.</summary>
@@ -55,6 +63,7 @@ public sealed class Package : IDisposable
             package = new Package(stream, new ZipArchive(stream, ZipArchiveMode.Read));
             package.CheckEntries();
             package.Recognise();
+            package.CheckSumFile(path);
             return package;
         }
         catch (Exception e)
@@ -199,27 +208,43 @@ public sealed class Package : IDisposable
         NoteIgnored(entries.Keys.Where(k => !k.Contains('/')));
     }
 
-    // dinput8.dll and esl/loader/. Hashes come from the .sha256.txt in the zip.
+    // The hash of the whole zip lies next to it on the download page, in "<name>.sha256.txt".
+    private void CheckSumFile(string path)
+    {
+        string sums = Path.ChangeExtension(path, ".sha256.txt");
+        if (!File.Exists(sums) || !ReadSums(Files.ReadAll(sums)).TryGetValue(Path.GetFileName(path), out string? expected))
+            return;
+        if (Files.Sha256(path) != expected)
+            throw Refuse($"Die Datei passt nicht zu „{Path.GetFileName(sums)}“. Bitte noch einmal herunterladen.");
+        Notes.Add($"Die Prüfsumme aus „{Path.GetFileName(sums)}“ stimmt.");
+    }
+
+    // Lines like "<64 digits>  <file>".
+    private static Dictionary<string, string> ReadSums(byte[] text)
+    {
+        Dictionary<string, string> sums = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in Encoding.UTF8.GetString(text).Split('\n'))
+        {
+            string[] parts = line.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2 && parts[0].Length == 64)
+                sums[parts[1].TrimStart('*').Replace('\\', '/')] = parts[0].ToLowerInvariant();
+        }
+        return sums;
+    }
+
+    // dinput8.dll and esl/loader/. It has no manifest, so a list of hashes is used if the zip has one.
     private void ReadLoaderPackage()
     {
-        Dictionary<string, string> listed = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string list in entries.Keys.Where(k => k.EndsWith(".sha256.txt", StringComparison.OrdinalIgnoreCase)))
-        {
-            foreach (string line in Encoding.UTF8.GetString(ReadEntry(entries[list])).Split('\n'))
-            {
-                string[] parts = line.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 2 && parts[0].Length == 64)
-                    listed[parts[1].TrimStart('*').Replace('\\', '/')] = parts[0].ToLowerInvariant();
-            }
-        }
+        string? list = entries.Keys.FirstOrDefault(k => k.EndsWith(".sha256.txt", StringComparison.OrdinalIgnoreCase));
+        Dictionary<string, string>? listed = list == null ? null : ReadSums(ReadEntry(entries[list]));
         foreach ((string file, ZipArchiveEntry entry) in entries)
         {
             bool isPayload = file.Equals(Installation.ProxyName, StringComparison.OrdinalIgnoreCase)
                 || file.StartsWith(LoaderFolder, StringComparison.OrdinalIgnoreCase);
             if (!isPayload)
                 continue;
-            if (!listed.TryGetValue(file, out string? hash))
-                throw Refuse($"Für „{file}“ fehlt die Prüfsumme (Datei mit der Endung „.sha256.txt“).");
+            string hash = listed == null ? Files.Sha256(ReadEntry(entry))
+                : listed.GetValueOrDefault(file) ?? throw Refuse($"„{file}“ steht nicht in „{list}“.");
             Add(file, entry, hash);
         }
         RequireEntry(Installation.ProxyName, "DirectInput8Create");
@@ -252,7 +277,8 @@ public sealed class Package : IDisposable
             throw Refuse($"„{file}“ hat keinen Einstieg „{export}“.");
     }
 
-    // The size in the zip is only a claim: never read more than it says.
+    // The size in the zip is only a claim: never read more than it says. .NET does not compare the checksum
+    // of the zip format, so a damaged file would go unnoticed without the last check.
     private byte[] ReadEntry(ZipArchiveEntry entry)
     {
         if (entry.Length > MaxBytes)
@@ -262,7 +288,17 @@ public sealed class Package : IDisposable
         input.ReadExactly(data);
         if (input.ReadByte() >= 0)
             throw Refuse($"„{entry.FullName}“ ist größer als angegeben.");
+        if (Crc32(data) != entry.Crc32)
+            throw Refuse($"„{entry.FullName}“ ist beschädigt.");
         return data;
+    }
+
+    private static uint Crc32(byte[] data)
+    {
+        uint crc = uint.MaxValue;
+        foreach (byte value in data)
+            crc = CrcTable[(byte)(crc ^ value)] ^ (crc >> 8);
+        return ~crc;
     }
 
     private static string Printable(string name) => string.Concat(name.Select(c => char.IsControl(c) ? string.Create(CultureInfo.InvariantCulture, $"<{(int)c:x2}>") : c.ToString()));
