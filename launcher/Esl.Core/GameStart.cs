@@ -47,18 +47,28 @@ public sealed class GameStart
         {
             throw new EslException(ExitCode.GameRunning, $"Der {install.Side.Title()} läuft schon.");
         }
-        string text = OffText(ForeignScanner.Scan(install));
+        string text = OffText(install);
         StartProgram();
         return text;
     }
 
-    /// <summary>"Vanilla" is only said if nothing else was found.</summary>
-    public static string OffText(ForeignReport foreign)
+    /// <summary>
+    /// "Vanilla" is only said if nothing else was found: also no switched-off entry of foreign.json and no DLL
+    /// that our own dinput8.dll still starts for others.
+    /// </summary>
+    private static string OffText(Installation install)
     {
+        ForeignReport foreign = ForeignScanner.Scan(install);
         List<string> active = foreign.StillActive();
-        return active.Count == 0
-            ? "Vanilla: Es wurden keine Mods und keine anderen Loader gefunden."
-            : $"Eigene Mods aus. Fremde Loader sind noch aktiv: {string.Join(", ", active)}. Ein völlig unverändertes Spiel ist damit nicht nachgewiesen.";
+        if (Proxy.StateOf(install) == ProxyState.Ours)
+            active.AddRange(Proxy.ChainedDlls(install).Select(d => $"{d} (über dinput8-chain.ini)"));
+        List<string> inactive = foreign.Hits.Where(h => !h.Active).Select(h => h.Name).ToList();
+        if (active.Count + inactive.Count == 0)
+            return "Vanilla: Es wurden keine Mods und keine anderen Loader gefunden.";
+        return "Eigene Mods aus."
+            + (active.Count == 0 ? "" : $" Fremde Loader sind noch aktiv: {string.Join(", ", active)}.")
+            + (inactive.Count == 0 ? "" : $" Vorhanden, aber ausgeschaltet: {string.Join(", ", inactive)}.")
+            + " Ein völlig unverändertes Spiel ist damit nicht nachgewiesen.";
     }
 
     /// <summary>What the user should know before a start: needs of the other side and mods that will not load.</summary>
