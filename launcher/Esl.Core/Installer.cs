@@ -144,9 +144,7 @@ public static class Installer
         string? loader = Ledger.Read(install).VersionOf(Installation.LoaderOwner);
         if (loader == null)
             warnings.Add("Der Modloader selbst ist hier noch nicht installiert.");
-        else if (ModVersion.TryParse(loader, out ModVersion version) && !manifest.LoaderRange.Contains(version))
-            warnings.Add($"Diese Mod braucht den Modloader in Version {manifest.LoaderRange}, installiert ist {loader}.");
-        List<ModCandidate> candidates = ModStore.Load(install).Where(c => c.Id != manifest.Id).ToList();
+        List<ModCandidate> candidates = ModStore.Load(install).Where(c => c.Folder != manifest.Id).ToList();
         candidates.Add(new ModCandidate(manifest.Id, manifest, "", "", manifest.ModFiles[manifest.EntryFile]));
         HashSet<string> enabled = Profiles.Active(install)?.EnabledMods.ToHashSet() ?? new HashSet<string>();
         enabled.Add(manifest.Id);
@@ -346,7 +344,8 @@ public static class Installer
         foreach (string file in part.Kept)
         {
             string copy = Files.Join(prepared, file);
-            File.Delete(copy);
+            if (File.Exists(copy))
+                File.Delete(copy);
             Files.Copy(Files.Join(install.Root, $"{part.Target}/{file}"), copy);
         }
         return relative;

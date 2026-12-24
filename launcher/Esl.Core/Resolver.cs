@@ -23,15 +23,20 @@ public sealed record ModCandidate(string Folder, Manifest? Manifest, string Mani
     public string Id => Manifest?.Id ?? Folder;
 }
 
-public sealed record ModDecision(string Id, ModState State, string Reason);
+/// <summary>Folder: the name in esl/mods; for a sound package the same as the id.</summary>
+public sealed record ModDecision(string Folder, ModState State, string Reason);
 
+/// <summary>LoaderVersion is null if no loader is installed; then nothing is said about it.</summary>
 public sealed record ResolveInput(
     Side Side,
+    ModVersion? LoaderVersion,
+    string Build,
     IReadOnlySet<string> Enabled,
     IReadOnlyList<ModCandidate> Candidates,
     ForeignReport Foreign,
     IReadOnlySet<(string Id, string Sha256)> Quarantine);
 
+/// <summary>Decisions: one per folder in esl/mods.</summary>
 public sealed record Resolution(IReadOnlyList<string> Order, IReadOnlyDictionary<string, ModDecision> Decisions);
 
 /// <summary>
@@ -47,57 +52,65 @@ public static class Resolver
     {
         Dictionary<string, ModDecision> decisions = new();
         List<Manifest> remaining = new();
-        foreach (IGrouping<string, ModCandidate> group in input.Candidates.GroupBy(c => c.Id).OrderBy(g => g.Key, StringComparer.Ordinal))
+        foreach (ModCandidate candidate in input.Candidates.OrderBy(c => c.Folder, StringComparer.Ordinal))
         {
-            ModDecision? own = CheckAlone(input, group.Key, group.ToList());
+            ModDecision? own = CheckAlone(input, candidate);
             if (own != null)
-                decisions[group.Key] = own;
+                decisions[candidate.Folder] = own;
             else
-                remaining.Add(group.First().Manifest!);
+                remaining.Add(candidate.Manifest!);
         }
 
         foreach (ModDecision conflict in remaining.Select(m => FindConflict(m, remaining, input.Foreign)).OfType<ModDecision>().ToList())
             Remove(conflict);
 
-        while (remaining.Select(m => FindMissing(m, remaining)).OfType<ModDecision>().FirstOrDefault() is ModDecision missing)
-            Remove(missing);
-
+        RemoveUnmet();
         foreach (Manifest member in remaining.Where(m => Reaches(m, m.Id, remaining)).ToList())
             Remove(new ModDecision(member.Id, ModState.Cycle, "Mods brauchen sich gegenseitig, es gibt keine mögliche Startreihenfolge."));
-        while (remaining.Select(m => FindMissing(m, remaining)).OfType<ModDecision>().FirstOrDefault() is ModDecision orphan)
-            Remove(orphan);
+        RemoveUnmet();
 
         List<string> order = Order(remaining);
         foreach (string id in order)
             decisions[id] = new ModDecision(id, ModState.Load, "");
         return new Resolution(order, decisions);
 
+        void RemoveUnmet()
+        {
+            while (remaining.Select(m => FindMissing(input, m, remaining)).OfType<ModDecision>().FirstOrDefault() is ModDecision missing)
+                Remove(missing);
+        }
+
         void Remove(ModDecision decision)
         {
-            decisions[decision.Id] = decision;
-            remaining.RemoveAll(m => m.Id == decision.Id);
+            decisions[decision.Folder] = decision;
+            remaining.RemoveAll(m => m.Id == decision.Folder);
         }
     }
 
     // Everything that can be said about a mod without looking at the other mods.
-    private static ModDecision? CheckAlone(ResolveInput input, string id, List<ModCandidate> candidates)
+    private static ModDecision? CheckAlone(ResolveInput input, ModCandidate mod)
     {
-        if (!input.Enabled.Contains(id))
-            return new ModDecision(id, ModState.Disabled, "Im Profil ausgeschaltet.");
-        ModCandidate first = candidates[0];
-        if (first.Manifest is not Manifest manifest)
-            return new ModDecision(id, ModState.BadManifest, first.ManifestProblem);
-        if (candidates.Count > 1)
-            return new ModDecision(id, ModState.DuplicateId, $"Dieselbe Mod liegt mehrfach vor: {string.Join(", ", candidates.Select(c => c.Folder))}.");
+        if (!input.Enabled.Contains(mod.Id))
+            return LeftOut(ModState.Disabled, "Im Profil ausgeschaltet.");
+        if (mod.Manifest is not Manifest manifest)
+            return LeftOut(ModState.BadManifest, mod.ManifestProblem);
+        if (mod.Folder != manifest.Id)
+        {
+            return input.Candidates.Count(c => c.Manifest?.Id == manifest.Id) > 1
+                ? LeftOut(ModState.DuplicateId, $"Die Mod „{manifest.Id}“ liegt mehrfach vor. Bitte den Ordner „{mod.Folder}“ entfernen.")
+                : LeftOut(ModState.BadManifest, $"Der Ordner muss „{manifest.Id}“ heißen.");
+        }
         if (!manifest.Sides.Contains(input.Side))
-            return new ModDecision(id, ModState.WrongSide, $"Diese Mod gehört nicht auf den {input.Side.Title()}.");
-        if (first.FileProblem.Length > 0)
-            return new ModDecision(id, ModState.BadFile, first.FileProblem);
-        if (input.Quarantine.Contains((id, first.EntrySha256)))
-            return new ModDecision(id, ModState.Quarantined, "Die Mod hat einen früheren Start zum Absturz gebracht und bleibt gesperrt.");
+            return LeftOut(ModState.WrongSide, $"Diese Mod gehört nicht auf den {input.Side.Title()}.");
+        if (mod.FileProblem.Length > 0)
+            return LeftOut(ModState.BadFile, mod.FileProblem);
+        if (input.Quarantine.Contains((mod.Id, mod.EntrySha256)))
+            return LeftOut(ModState.Quarantined, "Die Mod hat einen früheren Start zum Absturz gebracht und bleibt gesperrt.");
         if (manifest.Replaces.Any(input.Foreign.ShroudtopiaMods.Contains))
-            return new ModDecision(id, ModState.SkippedForeign, "Wird bereits von Shroudtopia geladen.");
+            return LeftOut(ModState.SkippedForeign, "Wird bereits von Shroudtopia geladen.");
         return null;
+
+        ModDecision LeftOut(ModState state, string reason) => new(mod.Folder, state, reason);
     }
 
     private static ModDecision? FindConflict(Manifest mod, List<Manifest> remaining, ForeignReport foreign)
@@ -120,8 +133,12 @@ public static class Resolver
         ModDecision Conflict(string reason) => new(mod.Id, ModState.Conflict, reason);
     }
 
-    private static ModDecision? FindMissing(Manifest mod, List<Manifest> remaining)
+    private static ModDecision? FindMissing(ResolveInput input, Manifest mod, List<Manifest> remaining)
     {
+        if (input.LoaderVersion is ModVersion loader && !mod.LoaderRange.Contains(loader))
+            return new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt den Modloader in Version {mod.LoaderRange}, installiert ist {loader}.");
+        if (mod.BlocksUntestedBuilds && !mod.TestedBuilds.Contains(input.Build))
+            return new ModDecision(mod.Id, ModState.MissingDep, $"Die Mod ist für diese Spielversion ({input.Build}) nicht freigegeben.");
         ModReference? missing = mod.Requires.FirstOrDefault(r => !remaining.Any(o => r.Matches(o.Id, o.Version)));
         return missing == null ? null
             : new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt „{missing.Id}“{(missing.Range == null ? "" : $" in Version {missing.Range}")}. Diese Mod fehlt oder startet nicht.");

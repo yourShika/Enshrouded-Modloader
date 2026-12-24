@@ -15,7 +15,7 @@ public static class ModStore
             .ToList();
 
     public static Manifest? Find(Installation install, string id) =>
-        Load(install).FirstOrDefault(c => c.Folder.Equals(id, StringComparison.OrdinalIgnoreCase))?.Manifest;
+        Load(install).FirstOrDefault(c => c.Folder == id)?.Manifest;
 
     /// <summary>Like Find, but an unknown mod is an error for the user.</summary>
     public static Manifest Require(Installation install, string id) => Find(install, id)

@@ -1,6 +1,4 @@
 using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Esl.Core;
 
@@ -9,8 +7,6 @@ namespace Esl.Cli;
 /// <summary>Collects lines for people and data for programs; only one of the two is printed.</summary>
 internal sealed class Output
 {
-    private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     private readonly List<string> lines = new();
 
     /// <summary>Machine-readable result ("data" in the JSON output).</summary>
@@ -40,7 +36,7 @@ internal sealed class Output
             };
             if (error != null)
                 root["error"] = error;
-            Console.Out.WriteLine(root.ToJsonString(Format));
+            Console.Out.WriteLine(root.ToJsonString(Documents.Format));
             return;
         }
         foreach (string line in lines)

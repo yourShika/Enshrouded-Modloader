@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stands in for enshrouded_server.exe: writes the log lines of a start and records console events. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>enshrouded_server</AssemblyName>
+  </PropertyGroup>
+</Project>

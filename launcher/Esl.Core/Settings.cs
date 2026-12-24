@@ -116,7 +116,7 @@ public static class Settings
                 CheckRange(whole);
                 return JsonValue.Create(whole);
             case "float":
-                if (!double.TryParse(trimmed.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number))
+                if (!double.TryParse(trimmed.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number) || !double.IsFinite(number))
                     throw Refuse("eine Zahl");
                 CheckRange(number);
                 // "6.0" stays recognisable as a decimal number.

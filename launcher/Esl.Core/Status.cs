@@ -54,7 +54,7 @@ public static class StatusReader
         bool isChanged = IsChangedSince(install, status, mode, process.CreatedUtc);
         Dictionary<string, JsonObject> reported = status.Objects("mods").GroupBy(m => m.Text("id")).ToDictionary(g => g.Key, g => g.First());
         List<ModStatus> mods = store.Select(c => isChanged ? Waiting(c)
-            : reported.TryGetValue(c.Id, out JsonObject? mod) ? Running(c, mod) : Planned(install, c, profile, mode)).ToList();
+            : reported.TryGetValue(c.Folder, out JsonObject? mod) ? Running(c, mod) : Planned(install, c, profile, mode)).ToList();
         return new InstallStatus(true, status.Text("mode"), status.Text("profile"), status.Text("fallbackReason"), mods);
     }
 
@@ -121,7 +121,7 @@ public static class StatusReader
     private static string RemedyFor(string state) => state switch
     {
         "quarantined" => "Die Mod hat einen Start zum Absturz gebracht. Installiere eine neue Version oder gib sie wieder frei.",
-        "missing_dep" => "Bitte die fehlende Mod installieren und einschalten.",
+        "missing_dep" => "Bitte installieren oder einschalten, was fehlt.",
         "cycle" => "Bitte eine der beteiligten Mods ausschalten.",
         "wrong_side" => "Diese Mod gehört auf die andere Seite (Spielclient oder Dedicated Server). Bitte hier entfernen.",
         "duplicate_id" => "Bitte den doppelten Ordner in „esl\\mods“ entfernen.",

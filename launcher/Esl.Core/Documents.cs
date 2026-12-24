@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Esl.Core;
 
@@ -26,7 +27,11 @@ public sealed record Document(DocumentState State, JsonObject? Root, string Prob
 /// </summary>
 public static class Documents
 {
-    private static readonly JsonSerializerOptions Output = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// <summary>Readable for people: indented, umlauts as they are.</summary>
+    public static readonly JsonSerializerOptions Format = new()
+    {
+        WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+    };
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -95,7 +100,7 @@ public static class Documents
             : new Document(DocumentState.Damaged, null, string.Join(" ", problems));
     }
 
-    public static byte[] ToBytes(JsonNode root) => Encoding.UTF8.GetBytes(root.ToJsonString(Output).Replace("\r\n", "\n") + "\n");
+    public static byte[] ToBytes(JsonNode root) => Encoding.UTF8.GetBytes(root.ToJsonString(Format).Replace("\r\n", "\n") + "\n");
 
     /// <summary>Writes a file that only this program writes. The content must fit the schema.</summary>
     public static void Write(string path, string? schemaName, JsonObject root)

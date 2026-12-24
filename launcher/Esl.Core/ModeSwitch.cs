@@ -26,17 +26,18 @@ public static class ModeSwitch
     /// <summary>Next start with this profile. Puts our dinput8.dll back in place if it was switched off.</summary>
     public static void UseProfile(Installation install, string profile, string changedBy)
     {
-        switch (Proxy.StateOf(install))
+        Profiles.Require(install, profile);
+        ProxyState proxy = Proxy.StateOf(install);
+        switch (proxy)
         {
             case ProxyState.Foreign:
                 throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt eine fremde „dinput8.dll“. Sie wird nicht überschrieben, deshalb kann der Modloader nicht starten.");
             case ProxyState.Missing:
                 throw new EslException(ExitCode.InstallNotFound, "Der Modloader ist in diesem Ordner nicht installiert.");
-            case ProxyState.Off:
-                Files.Move(install.ProxyOffPath, install.ProxyPath);
-                break;
         }
         Write(install, on: true, profile, changedBy);
+        if (proxy == ProxyState.Off)
+            Files.Move(install.ProxyOffPath, install.ProxyPath);
     }
 
     /// <summary>

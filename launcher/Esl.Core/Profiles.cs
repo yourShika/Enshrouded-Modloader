@@ -151,7 +151,8 @@ public static class Profiles
     public static Resolution Preview(Installation install, IReadOnlySet<string> enabled) => Preview(install, enabled, ModStore.Load(install));
 
     internal static Resolution Preview(Installation install, IReadOnlySet<string> enabled, IReadOnlyList<ModCandidate> candidates) =>
-        Resolver.Resolve(new ResolveInput(install.Side, enabled, candidates, ForeignScanner.Scan(install), Quarantine.Read(install)));
+        Resolver.Resolve(new ResolveInput(install.Side, ModVersion.TryParse(Ledger.Read(install).VersionOf(Installation.LoaderOwner) ?? "", out ModVersion loader) ? loader : null,
+            install.Build, enabled, candidates, ForeignScanner.Scan(install), Quarantine.Read(install)));
 
     /// <summary>Copies the template settings if the profile has none for this mod yet (the core does the same).</summary>
     internal static void EnsureSettings(Installation install, string profile, string mod)

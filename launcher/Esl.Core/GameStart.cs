@@ -31,7 +31,7 @@ public sealed class GameStart
             foreach (ModDecision decision in Profiles.Preview(install, profile.EnabledMods).Decisions.Values)
             {
                 if (decision.State is not (ModState.Load or ModState.Disabled))
-                    remarks.Add($"„{decision.Id}“ wird nicht geladen: {decision.Reason}");
+                    remarks.Add($"„{decision.Folder}“ wird nicht geladen: {decision.Reason}");
             }
             ModeSwitch.UseProfile(install, profile.Id, changedBy);
         }

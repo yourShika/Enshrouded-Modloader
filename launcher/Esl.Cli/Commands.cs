@@ -244,9 +244,9 @@ internal sealed class Commands
                 output.Data["mods"] = Array(mods.Select(m => new JsonObject
                 {
                     ["id"] = m.Id, ["name"] = m.Manifest?.Name, ["version"] = m.Manifest?.Version.ToString(),
-                    ["state"] = preview.Decisions[m.Id].State.ToString(), ["reason"] = preview.Decisions[m.Id].Reason,
+                    ["state"] = preview.Decisions[m.Folder].State.ToString(), ["reason"] = preview.Decisions[m.Folder].Reason,
                 }));
-                output.Lines(mods.Select(m => $"{m.Id} {m.Manifest?.Version}: {(preview.Decisions[m.Id].State == ModState.Load ? "startet mit dem Profil" : preview.Decisions[m.Id].Reason)}"));
+                output.Lines(mods.Select(m => $"{m.Id} {m.Manifest?.Version}: {(preview.Decisions[m.Folder].State == ModState.Load ? "startet mit dem Profil" : preview.Decisions[m.Folder].Reason)}"));
                 if (mods.Count == 0)
                     output.Line("Keine Mods installiert.");
                 break;

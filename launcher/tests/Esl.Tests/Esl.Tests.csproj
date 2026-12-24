@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Esl.Core/Esl.Core.csproj" />
+    <!-- Only built, both are started as programs of their own. -->
+    <ProjectReference Include="../../Esl.Cli/Esl.Cli.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../FakeServer/FakeServer.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
