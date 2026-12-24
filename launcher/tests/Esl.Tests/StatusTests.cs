@@ -75,7 +75,10 @@ public static class StatusTests
     [Test(5)]
     public static void Conflict()
     {
-        Check.Equal("Grund vom Loader.", Expect(ModStatusKind.Conflict, "Konflikt", Prepared("skipped_foreign", 0)).Detail);
+        ModStatus foreign = Expect(ModStatusKind.Conflict, "Konflikt", Prepared("skipped_foreign", 0));
+        Check.Equal("Grund vom Loader.", foreign.Detail);
+        // Its switches for single mods do not help, only the main one, which this button turns off.
+        Check.That(foreign.Remedy.Contains("Shroudtopia ausschalten …"), foreign.Remedy);
         Check.Equal("Grund vom Loader.", Expect(ModStatusKind.Conflict, "Konflikt", Prepared("conflict", 0)).Detail);
         Check.Equal("Text der Mod.", Expect(ModStatusKind.Conflict, "Konflikt", Prepared("active", 5)).Detail);
     }

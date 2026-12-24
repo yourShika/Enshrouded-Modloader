@@ -98,7 +98,7 @@ public static class StatusReader
         if (state is "skipped_foreign" or "conflict" || status == conflict)
         {
             return Result(ModStatusKind.Conflict, state is "skipped_foreign" or "conflict" ? reason : text, state == "skipped_foreign"
-                ? "Schalte in Shroudtopia alle Mods ab oder lass die Mod dort laufen."
+                ? "Unter „Andere Loader“ hilft „Shroudtopia ausschalten …“. Die Schalter der einzelnen Mods in Shroudtopia genügen nicht. Oder lass die Mod dort laufen."
                 : "Bitte nur eine der beiden Mods einschalten.");
         }
         if (state == "disabled")
