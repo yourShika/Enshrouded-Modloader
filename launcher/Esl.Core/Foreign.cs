@@ -10,8 +10,6 @@ public sealed record ForeignHit(string Id, string Name, string Meaning, IReadOnl
 /// <summary>What else is in the game folder. Nothing here is ever changed by looking at it.</summary>
 public sealed record ForeignReport(IReadOnlyList<ForeignHit> Hits, IReadOnlySet<string> ShroudtopiaMods, IReadOnlyList<string> UnknownProxies)
 {
-    public static readonly ForeignReport Empty = new(Array.Empty<ForeignHit>(), new HashSet<string>(), Array.Empty<string>());
-
     /// <summary>Names of everything that can still change the game while our mods are off.</summary>
     public List<string> StillActive() => Hits.Where(h => h.Active).Select(h => h.Name).Concat(UnknownProxies.Select(p => $"unbekannte Datei {p}")).ToList();
 }
