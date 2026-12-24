@@ -9,13 +9,17 @@ namespace Esl
     {
         constexpr std::size_t kMaxFailedOnce = 8;
         constexpr DWORD kLockWaitMs = 500;
+        constexpr std::uint64_t kMaxEarlyEnds = 3;
+        constexpr DWORD kShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 
         // The crash handler in both exes (27410447, 27410843) writes its dumps and then calls ExitProcess
-        // with 0x2A, or 0x29 if it cannot. 0x17 is a crash while the graphics are being closed: the
-        // user had already ended the game.
+        // with 0x2A, or 0x29 if it cannot. 0x17 is a crash while the graphics are being closed. Other
+        // handlers pass on the error code of Windows. Only 0xC000013A is no crash: Windows ends a console
+        // program with it after Ctrl+C or when its window is closed.
         bool IsCrashCode(DWORD exitCode)
         {
-            return exitCode == 0x2A || exitCode == 0x29;
+            return exitCode == 0x2A || exitCode == 0x29 || exitCode == 0x17 ||
+                   (exitCode >= 0xC0000000 && exitCode != static_cast<DWORD>(STATUS_CONTROL_C_EXIT));
         }
 
         // Reads "key" as text; a missing key is wrong.
@@ -99,6 +103,13 @@ namespace Esl
         if (const Json* list = json.Find("failedOnce"))
             for (const Json& item : list->items)
                 out.failedOnce.push_back(item.text);
+        if (const Json* early = json.Find("endedDuring"); early != nullptr && out.clean)
+        {
+            const Json* count = early->Find("count");
+            if (!TakeText(*early, "id", out.earlyEnd.mod.id) || !TakeText(*early, "sha256", out.earlyEnd.mod.sha256) ||
+                count == nullptr || !count->ToUnsigned(out.earlyEnd.count))
+                out.earlyEnd = EarlyEnd();
+        }
         return true;
     }
 
@@ -118,6 +129,12 @@ namespace Esl
         for (const std::string& snapshot : session.failedOnce)
             failed.items.push_back(Json::String(snapshot));
         json.Set("failedOnce", std::move(failed));
+        if (session.clean && session.earlyEnd.count != 0)
+        {
+            Json early = ModJson(session.earlyEnd.mod.id, session.earlyEnd.mod.sha256);
+            early.Set("count", Json::Number(session.earlyEnd.count));
+            json.Set("endedDuring", std::move(early));
+        }
         return WriteJson(json);
     }
 
@@ -140,6 +157,12 @@ namespace Esl
     Verdict JudgeMarker(MarkerFile file, const Session& last, bool stillRunning, const std::optional<LastGood>& lastGood)
     {
         Verdict verdict;
+        if (file == MarkerFile::Valid && last.clean && last.earlyEnd.count >= kMaxEarlyEnds)
+        {
+            verdict.quarantine = last.earlyEnd.mod;
+            verdict.quarantineReason = "ended_in_" + last.stage;
+            return verdict;
+        }
         if (file == MarkerFile::Missing || (file == MarkerFile::Valid && last.clean))
             return verdict;
         if (file == MarkerFile::Damaged)
@@ -220,8 +243,11 @@ namespace Esl
     {
         std::string text;
         Json json;
-        if (ReadFileBytes(m_path, text, kMaxTextFile) == ReadResult::Ok && ParseJson(text, json))
+        m_read = ReadFileBytes(m_path, text, kMaxTextFile);
+        if (m_read == ReadResult::Ok && ParseJson(text, json) && json.IsObject())
             Take(std::move(json));
+        else
+            m_damaged = m_read == ReadResult::Ok || m_read == ReadResult::TooLarge;
     }
 
     void Quarantine::Take(Json json)
@@ -246,7 +272,7 @@ namespace Esl
         const FileLock lock(m_path, kLockWaitMs);
         std::string text;
         Json json;
-        const ReadResult read = ReadFileBytes(m_path, text, kMaxTextFile);
+        const ReadResult read = m_read = ReadFileBytes(m_path, text, kMaxTextFile);
         if (read == ReadResult::Failed)
         {
             json = m_json;   // written now, the file would lose what others added
@@ -338,48 +364,68 @@ namespace Esl
         return Save();
     }
 
+    // The text that OnDetach writes if the process ends in the state of m_session.
+    const Marker::CleanText* Marker::PrepareClean(std::size_t openSize)
+    {
+        if (m_session.currentMod == "chain")
+            return nullptr;
+        Session clean = m_session;
+        clean.clean = true;
+        clean.currentMod.clear();
+        clean.currentSha256.clear();
+        if (m_session.stage == "warmup" || m_session.stage == "ready")
+        {
+            clean.earlyEnd = EarlyEnd();        // all mods have come through their start
+        }
+        else if (!m_session.currentMod.empty())
+        {
+            const ModHash current{ m_session.currentMod, m_session.currentSha256 };
+            EarlyEnd& early = clean.earlyEnd;
+            if (early.mod.id != current.id || early.mod.sha256 != current.sha256)
+                early = EarlyEnd{ current, 0 };
+            ++early.count;
+        }
+        std::string text = WriteSession(clean);
+        if (text.size() < openSize)
+            text.resize(openSize, ' ');         // it is written over the open one
+        CleanText& next = m_clean == &m_texts[0] ? m_texts[1] : m_texts[0];
+        if (text.size() > sizeof next.text)
+            return nullptr;
+        std::memcpy(next.text, text.data(), text.size());
+        next.size = static_cast<DWORD>(text.size());
+        return &next;
+    }
+
+    // The process may end after every step here: the thread is gone then and OnDetach runs on another one.
     bool Marker::Save()
     {
         if (!m_own)
             return true;
-        m_cleanSize = 0;
-        m_startPhase = m_session.stage != "ready";
-        if (m_file != INVALID_HANDLE_VALUE)
-            CloseHandle(m_file);
-        m_file = INVALID_HANDLE_VALUE;
-        m_callThread = m_session.currentMod.empty() ? 0 : GetCurrentThreadId();
         const std::string open = WriteSession(m_session);
-        if (m_session.currentMod != "chain")
-        {
-            Session clean = m_session;
-            clean.clean = true;
-            clean.currentMod.clear();
-            clean.currentSha256.clear();
-            std::string text = WriteSession(clean);
-            if (text.size() < open.size())
-                text.resize(open.size(), ' ');      // it is written over the open one
-            if (text.size() <= sizeof m_clean)
-            {
-                std::memcpy(m_clean, text.data(), text.size());
-                m_cleanSize = static_cast<DWORD>(text.size());
-            }
-        }
+        m_clean = PrepareClean(open.size());
+        m_startPhase = m_session.stage != "ready";
+        m_callThread = m_session.currentMod.empty() ? 0 : GetCurrentThreadId();
+        if (const HANDLE old = m_file.exchange(INVALID_HANDLE_VALUE); old != INVALID_HANDLE_VALUE)
+            CloseHandle(old);
         if (!WriteFileAtomic(m_path, open))
             return false;
-        m_file = CreateFileW(m_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                             nullptr, OPEN_EXISTING, 0, nullptr);
+        m_file = CreateFileW(m_path.c_str(), GENERIC_WRITE, kShareAll, nullptr, OPEN_EXISTING, 0, nullptr);
         return true;
     }
 
     void Marker::OnDetach(DWORD exitCode)
     {
-        if (m_cleanSize == 0 || m_callThread == GetCurrentThreadId() || (m_startPhase && IsCrashCode(exitCode)))
+        const CleanText* clean = m_clean;
+        if (clean == nullptr || m_callThread == GetCurrentThreadId() || (m_startPhase && IsCrashCode(exitCode)))
             return;
-        // The clean text is at least as long as the open one, so it covers the whole file.
-        if (m_file == INVALID_HANDLE_VALUE)
-            m_file = CreateFileW(m_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        // Not open if the process ends inside Save. The thread that was there may still hold the file.
+        HANDLE file = m_file;
+        if (file == INVALID_HANDLE_VALUE)
+            file = CreateFileW(m_path.c_str(), GENERIC_WRITE, kShareAll, nullptr, OPEN_ALWAYS, 0, nullptr);
         DWORD written = 0;
-        WriteFile(m_file, m_clean, m_cleanSize, &written, nullptr);
+        // The file can already be the next open marker, which may be longer than this text.
+        if (WriteFile(file, clean->text, clean->size, &written, nullptr))
+            SetEndOfFile(file);
     }
 
     std::string ProcessCreated(HANDLE process)

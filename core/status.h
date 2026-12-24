@@ -2,6 +2,7 @@
 // esl\state\status.json (CONTRACTS.md 6): what this process really does, for the launcher.
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "foreign.h"
@@ -20,6 +21,9 @@ namespace Esl
         std::string modText;        // the mod, German
     };
 
+    // The texts are written for the game; on a server the reader wants to see "server".
+    std::string ForServer(std::string text);
+
     struct Status
     {
         std::uint64_t pid = 0;
@@ -34,6 +38,9 @@ namespace Esl
         bool ready = false;
         std::vector<Foreign> foreign;
         std::vector<ModStatus> mods;
+
+        // A German text for the side that this is. For everything that goes into a reason.
+        std::string Worded(std::string text) const { return server ? ForServer(std::move(text)) : text; }
     };
 
     std::string StatusJson(const Status& status);

@@ -11,6 +11,7 @@ import hashlib
 import json
 import msvcrt
 import os
+import random
 import re
 import shutil
 import statistics
@@ -28,6 +29,8 @@ WINDOWS = os.environ['SystemRoot']
 NO_WINDOW = 0x08000000
 KILLED = 0xDEAD
 GAME_CRASH = 0x2A                       # the crash handler of the game ends with ExitProcess of this code
+CRASHES = GAME_CRASH, 0x29, 0x17, 0xC0000005, 0xC0000409
+CONTROL_C = 0xC000013A                  # Windows ends a console program with it
 CODE = 37                               # exit code of the fake game; must arrive unchanged
 
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -258,6 +261,11 @@ def two_mods(name, **options):
     return Game(name, **options).add_mod('alpha').add_mod('beta').profile('alpha', 'beta')
 
 
+def signed(code):
+    """The fake game reads its exit code as an int."""
+    return code - (1 << 32) if code >> 31 else code
+
+
 def is_loaded_normally(result):
     """The game itself: all its steps, DirectInput works."""
     names = result.names()
@@ -387,6 +395,57 @@ def test_locked_mode_file():
         assert bool(result.status['fallbackReason']) == (mode == 'off'), result.status
 
 
+def test_guides_name_the_packages():
+    """The other package of each mod is for Shroudtopia. With it nothing of the guides would work."""
+    client = 'Enshrouded-Minimap-Plus-v2.0.0-esl.zip', 'Enshrouded-Loot-Magnet-v2.0.0-esl.zip'
+    for path, names in (('README.md', client), ('loader/ANLEITUNG-launcher.txt', client), ('loader/ANLEITUNG-client.txt', client),
+                        ('loader/ANLEITUNG-server.txt', ('Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip',))):
+        with open(os.path.join(ROOT, path), encoding='utf-8') as file:
+            text = file.read()
+        assert all(name in text for name in names), path
+
+
+def test_locked_quarantine_file():
+    """Nobody knows then which mod must not run: none of them is loaded, and the entry stays."""
+    game = two_mods('locked-quarantine').marker('start', 'alpha')
+    assert game.run(*SHORT).states()['alpha'] == 'quarantined'
+    before = game.read('esl/state/quarantine.json')
+    handle = kernel32.CreateFileW(game.path('esl/state/quarantine.json'), 0x80000000, 0, None, 3, 0, None)
+    result = game.run(*SHORT)
+    kernel32.CloseHandle(handle)
+    assert result.status['mode'] == 'safe' and 'quarantine.json' in result.status['fallbackReason'], result.status
+    assert not result.find('alpha') and not result.find('beta') and game.read('esl/state/quarantine.json') == before
+    assert game.run(*SHORT).states() == {'alpha': 'quarantined', 'beta': 'active'}
+
+
+def test_mode_file():
+    """The launcher reads the same cases (DocumentTests.cs)."""
+    with open(os.path.join(ROOT, 'tests', 'fixtures', 'mode.json'), encoding='utf-8') as file:
+        cases = json.load(file)
+    game = two_mods('mode-file')
+    for case in cases:
+        game.write('esl/state/mode.json', case['text'])
+        result = game.run('--run', 0)
+        assert result.status['mode'] == ('profile' if case['on'] else 'off'), (case['name'], result.status)
+
+
+def test_words_on_the_server():
+    """The reader has no game, only a server. This side is checked with all reasons that can name it."""
+    game = Game('server-words', side='server').add_mod('alpha').add_mod('beta').add_mod('gamma').add_mod('zeta')
+    game.add_mod('omega', game={'tested': ['1'], 'policy': 'block'}).profile('alpha', 'beta', 'gamma', 'omega', 'zeta').marker('start', 'zeta')
+    shutil.copy(os.path.join(TESTS, 'chain_testmod.dll'), game.path('alpha.dll'))
+    game.write('dinput8-chain.ini', '[Chain]\nalpha.dll\n')
+    result = game.run(*SHORT, beta='start=3', gamma='av_start')
+    assert result.states() == {'alpha': 'conflict', 'beta': 'conflict', 'gamma': 'failed', 'omega': 'missing_dep', 'zeta': 'quarantined'}, result.status
+    texts = [mod['reason'] for mod in result.status['mods']]
+    handle = kernel32.CreateFileW(game.path('esl/state/mode.json'), 0x80000000, 0, None, 3, 0, None)
+    texts.append(game.run(*SHORT).status['fallbackReason'])
+    kernel32.CloseHandle(handle)
+    print('      ' + '\n      '.join(texts))
+    assert all(texts) and not any('Spiel' in text for text in texts), texts
+    assert 'den Server neu starten' in texts[-1] and all('Spiel' not in line for line in game.log().splitlines())
+
+
 def test_huge_foreign_file():
     """950 KB with 95,000 keys, read on the main thread before the game starts."""
     game = two_mods('huge-file')
@@ -460,7 +519,7 @@ def test_game_without_winmm():
 def test_build_number():
     game = two_mods('library/steamapps/common/game')
     with open(os.path.join(game.dir, '..', '..', 'appmanifest_1203620.acf'), 'w') as file:
-        file.write('"AppState"\n{\n\t"appid"\t"1203620"\n\t"buildid"\t\t"27410447"\n}\n')
+        file.write('"AppState"\n{\n\t"appid"\t"1203620"\n\t"installdir"\t"game"\n\t"buildid"\t\t"27410447"\n}\n')
     result = game.run(*SHORT)
     assert result.status['gameBuild'] == '27410447' and result.mod('alpha')['testedBuild'] is True, result.status
     assert 'build=27410447' in result.first('alpha open')[3]
@@ -571,6 +630,9 @@ def test_row_detach_with_current_mod():
     """ExitProcess inside start, as a crash handler does it: the detach runs, but it is no clean end."""
     kill_step('row-detach', 'exit_start', 'start', 0)
     kill_step('row-detach-open', 'exit_open', 'start', 0)
+    # From another thread, as the error handling of a runtime library does it.
+    for code in CRASHES:
+        kill_step('row-detach-%x' % code, 'thread_start,code=0x%x' % code, 'start', code)
 
 
 def test_row_normal_end_during_start():
@@ -586,6 +648,63 @@ def test_row_normal_end_during_start():
     slow(GAME_CRASH)
     assert game.json('esl/state/session.json')['currentMod'] == 'alpha'
     assert game.run(*SHORT).states() == {'alpha': 'quarantined', 'beta': 'active'}
+
+
+def test_row_ended_by_a_thread_of_the_mod():
+    """It looks like a normal end, but the game would never get past this mod: the third time is the last."""
+    game = two_mods('row-thread')
+    for count in 1, 2, 3:
+        result = game.run(*SHORT, code=3, alpha='thread_start,code=3')
+        assert result.status['mode'] == 'profile' and result.find('alpha start'), count
+        session = game.json('esl/state/session.json')
+        assert not validate(schema('session'), session), session
+        assert session['ended'] == 'clean' and [session.get('endedDuring', {}).get(key) for key in ('id', 'count')] == ['alpha', count], session
+        # The short process before Steam starts the game again must not hide it.
+        game.run('--winmm', -1, '--run', 0)
+    result = game.run(*SHORT, alpha='thread_start,code=3')
+    assert result.states() == {'alpha': 'quarantined', 'beta': 'active'}, result.status
+    entry = game.json('esl/state/quarantine.json')
+    assert not validate(schema('quarantine'), entry) and entry['mods'][0]['reason'] == 'ended_in_start', entry
+    # Two early ends, then a start that gets through: forgotten.
+    game.mode(clearQuarantine=['alpha'])
+    for _ in range(2):
+        for _ in range(2):
+            game.run(*SHORT, code=3, alpha='thread_start,code=3')
+        assert set(game.run(*PATIENT).states().values()) == {'active'}
+
+
+def test_row_normal_end_at_any_moment():
+    """The end can cut the host thread off between any two steps of writing the marker. Readers make it slower."""
+    game = Game('row-any-moment')
+    names = ['mod%d' % i for i in range(6)]
+    for name in names:
+        game.add_mod(name)
+    game.profile(*names)
+    path, stop = game.path('esl/state/session.json'), threading.Event()
+
+    def read():
+        while not stop.is_set():
+            read_shared(path)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    moments = random.Random(1)
+    wrong = []
+    try:
+        for _ in range(120):
+            wait = moments.randrange(140)
+            if os.path.exists(path):
+                os.remove(path)     # each end counts alone, see row_ended_by_a_thread_of_the_mod
+            code = game.start('--winmm', 0, '--run', wait).wait(30)
+            assert code == CODE, (code, wait, game.read('fakegame.log'), game.log())
+            session = json.loads(game.read('esl/state/session.json'))
+            if session['ended'] != 'clean' or session['currentMod']:
+                wrong.append((wait, session['stage'], session['currentMod']))
+    finally:
+        stop.set()
+        reader.join()
+    assert not wrong, '%d of 120 ends are not clean: %s' % (len(wrong), wrong)
+    assert set(game.run(*PATIENT).states().values()) == {'active'}
 
 
 def test_row_warmup_without_last_good():
@@ -631,15 +750,16 @@ def test_row_warmup_same_as_last_good():
 
 def test_row_warmup_crash_handler():
     """The game handles its crash itself and calls ExitProcess: the detach runs, but it is no clean end."""
-    game = two_mods('row-crash-code')
-    game.run('--winmm', 20, '--run', 700, '--exit', GAME_CRASH, code=GAME_CRASH)
-    session = game.json('esl/state/session.json')
-    assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', ''), session
-    result = game.run(*SHORT)
-    assert result.status['mode'] == 'safe' and not result.find('alpha'), result.status
-    # Any other code is a normal end, also the one for a crash while the graphics are being closed.
-    for code in 0, 1, 0x17:
-        game.run('--winmm', 20, '--run', 700, '--exit', code, code=code)
+    for code in CRASHES:
+        game = two_mods('row-crash-code-%x' % code)
+        game.run('--winmm', 20, '--run', 700, '--exit', signed(code), code=code)
+        session = game.json('esl/state/session.json')
+        assert (session['stage'], session['currentMod'], session['ended']) == ('warmup', '', ''), (code, session)
+        result = game.run(*SHORT)
+        assert result.status['mode'] == 'safe' and not result.find('alpha'), (code, result.status)
+    # Any other code is a normal end, also the one of Ctrl+C.
+    for code in 0, 1, CONTROL_C:
+        game.run('--winmm', 20, '--run', 700, '--exit', signed(code), code=code)
         assert game.run(*SHORT).status['mode'] == 'profile', code
 
 
@@ -1010,7 +1130,6 @@ def test_ready_after_60_seconds():
     assert (session['stage'], session['ended']) == ('ready', 'clean'), session
     ready = next(line for line in game.log().splitlines() if line.endswith('[loader] ready'))
     print('      ' + ready)
-    assert game.json('esl/state/last_good.json') and READY.bad.json('esl/state/last_good.json') is None
     assert READY.bad.json('esl/state/status.json')['ready'] is False
 
 
@@ -1026,9 +1145,17 @@ def test_ready_with_a_failed_mod():
     seconds = [int(line[11:13]) * 3600 + int(line[14:16]) * 60 + float(line[17:23])
                for line in game.log().splitlines() if 'alpha: failed' in line or '60 s without a fault' in line]
     assert len(seconds) == 2 and (seconds[1] - seconds[0]) % 86400 >= 59.9, 'counted from the last fault: %s' % seconds
-    assert game.json('esl/state/last_good.json') is None, 'only a set without a failed mod is a good one'
+    # The good set is what really ran.
+    for game in READY.bad, READY.late:
+        last_good = game.json('esl/state/last_good.json')
+        assert not validate(schema('last_good'), last_good) and last_good['snapshot'] == game.snapshot('beta'), last_good
+        assert [mod['id'] for mod in last_good['mods']] == ['beta'], last_good
     result = game.run(*SHORT)
     assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}, result.status
+    # A later break in the warm-up falls back to it, instead of leaving the user without any mod.
+    game.run('--winmm', 20, '--run', 3000, '--kill', 700, code=KILLED)
+    result = game.run(*SHORT)
+    assert result.status['mode'] == 'fallback' and result.states() == {'alpha': 'fallback_off', 'beta': 'active'}, result.status
 
 
 def main():

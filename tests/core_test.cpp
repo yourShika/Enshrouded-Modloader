@@ -8,12 +8,14 @@
 
 #include "../core/files.h"
 #include "../core/foreign.h"
+#include "../core/gamebuild.h"
 #include "../core/json.h"
 #include "../core/log.h"
 #include "../core/manifest.h"
 #include "../core/resolve.h"
 #include "../core/safestart.h"
 #include "../core/sha256.h"
+#include "../core/status.h"
 #include "../proxy/chain.h"
 
 using namespace Esl;
@@ -247,6 +249,37 @@ namespace
         std::printf("resolve: %zu cases\n", files.size());
     }
 
+    // The same cases as in the launcher (DiagnosisTests.cs).
+    void TestSteamBuild()
+    {
+        const Json cases = Load(g_repo + L"\\tests\\fixtures\\game-build.json");
+        Check(cases.items.size() >= 6, "cases for the build number");
+        const std::wstring root = FreshFolder("steam");
+        for (std::size_t i = 0; i < cases.items.size(); ++i)
+        {
+            const Json& item = cases.items[i];
+            const std::wstring folder = root + L"\\" + std::to_wstring(i);
+            const std::wstring install = Below(folder, *item.FindString("install"));
+            Check(MakeFolders(install), "install folder");
+            for (const auto& [path, content] : item.Find("files")->members)
+            {
+                const std::wstring target = Below(folder, path);
+                Check(MakeFolders(target.substr(0, target.find_last_of(L'\\'))) && WriteFileAtomic(target, content.text), "Steam file");
+            }
+            const std::string build = SteamBuild(install, *item.FindString("side") == "server");
+            Check(build == *item.FindString("build"), *item.FindString("name") + ": " + build);
+        }
+    }
+
+    void TestServerWords()
+    {
+        Check(ForServer("Das Spiel ist. Bitte das Spiel neu starten. Das Spiel endete.") ==
+              "Der Server ist. Bitte den Server neu starten. Der Server endete.", "all places are replaced");
+        Check(ForServer("Ist für diesen Stand des Spiels nicht freigegeben. Läuft schon im Spiel.") ==
+              "Ist für diesen Stand des Servers nicht freigegeben. Läuft schon auf dem Server.", "other cases");
+        Check(ForServer("Dieser Mod läuft nur im Spielclient.") == "Dieser Mod läuft nur im Spielclient.", "the client keeps its name");
+    }
+
     Session Open(const char* stage, const char* mod = "", const char* snapshot = "")
     {
         Session session;
@@ -295,6 +328,16 @@ namespace
                   verdict.quarantine->sha256 == "22" && verdict.quarantineReason == std::string("crash_in_") + stage, std::string("quarantine after ") + stage);
         }
 
+        // Normal ends in the middle of one mod's start: harmless, until it is the third one in a row.
+        Session early = Open("start");
+        early.clean = true;
+        early.earlyEnd = { { "loot_mod", "22" }, 2 };
+        Check(!judge(early, good).quarantine && kind(early, good) == StartKind::Normal, "two early ends: normal");
+        early.earlyEnd.count = 3;
+        verdict = judge(early, good);
+        Check(verdict.kind == StartKind::Normal && verdict.quarantine && verdict.quarantine->id == "loot_mod" &&
+              verdict.quarantine->sha256 == "22" && verdict.quarantineReason == "ended_in_start", "three early ends: quarantine");
+
         Check(kind(Open("warmup", "", "bbbb"), std::nullopt) == StartKind::Safe, "warm-up without last_good: safe");
         verdict = judge(Open("warmup", "", "bbbb"), good);
         Check(verdict.kind == StartKind::Fallback && verdict.brokenSnapshot == "bbbb", "warm-up, other set: fallback");
@@ -318,6 +361,12 @@ namespace
         std::string wrong = text;
         wrong.replace(wrong.find("\"start\""), 7, "\"other\"");
         Check(!ParseSession(wrong, back), "unknown stage is damaged");
+
+        session.earlyEnd = { { "loot_mod", "22" }, 2 };
+        Check(WriteSession(session) == text, "an open marker does not count early ends");
+        session.clean = true;
+        Check(ParseSession(WriteSession(session), back) && back.earlyEnd.mod.id == "loot_mod" && back.earlyEnd.mod.sha256 == "22" &&
+              back.earlyEnd.count == 2, "early ends round trip");
     }
 
     void TestMarkerFile()
@@ -343,16 +392,44 @@ namespace
         marker.OnDetach(0);
         Check(!read().clean, "detach while the chain is being loaded stays a crash");
         Check(marker.Write("warmup", nullptr), "warm-up");
-        for (const DWORD crash : { 0x2Au, 0x29u })
+        for (const DWORD crash : { 0x2Au, 0x29u, 0x17u, 0xC0000005u, 0xC0000409u, 0xFFFFFFFFu })
         {
             marker.OnDetach(crash);
-            Check(!read().clean, "the crash handler of the game is no clean end");
+            Check(!read().clean, "a crash handler is no clean end");
         }
+        marker.OnDetach(0xC000013A);
+        Check(read().clean && read().stage == "warmup", "Ctrl+C is a clean end");
+        Check(marker.Write("warmup", nullptr), "warm-up");
         marker.OnDetach(0);
         Check(read().clean && read().stage == "warmup", "clean detach");
         Check(marker.Write("ready", nullptr) && !read().clean, "ready");
         marker.OnDetach(0x2A);
         Check(read().clean, "after the start phase every normal end is clean");
+
+        // An end on another thread while a mod is being called is counted until the warm-up is reached.
+        int starts = 0;
+        const auto endIn = [&](const char* stage, const Package* current, const EarlyEnd& before) {
+            const std::wstring file = path + std::to_wstring(++starts);     // a marker keeps its file open
+            Marker next;
+            Session session = Open("resolve");
+            session.earlyEnd = before;
+            next.Open(file, session);
+            Check(next.Write(stage, current), "marker of the next start");
+            std::thread([&] { next.OnDetach(0); }).join();
+            Check(ParseSession(ReadText(file), session) && session.clean, "clean end");
+            return session.earlyEnd;
+        };
+        EarlyEnd ends = endIn("load", &package, {});
+        Check(ends.mod.id == "alpha" && ends.mod.sha256 == "77" && ends.count == 1, "first early end");
+        ends = endIn("start", nullptr, ends);
+        Check(ends.count == 1, "an end before the mod was reached changes nothing");
+        ends = endIn("start", &package, ends);
+        Check(ends.mod.id == "alpha" && ends.count == 2, "second early end");
+        Package update = package;
+        update.sha256 = "78";
+        Check(endIn("start", &update, ends).count == 1, "another DLL starts from the beginning");
+        Check(endIn("warmup", nullptr, ends).count == 0, "forgotten once all mods have started");
+
         const Marker foreign;
         Check(!foreign.IsOwn(), "a marker that was never opened belongs to somebody else");
     }
@@ -379,6 +456,12 @@ namespace
         Check(WriteFileAtomic(path, "{\"schema\": 2, \"mods\": []}") && !again.AddMod({ "x", "y" }, "r") && again.Mods().size() == 1 &&
               ReadText(path).find("\"x\"") == std::string::npos, "schema 2 is read only");
         Check(WriteFileAtomic(path, "{ broken") && again.AddMod({ "x", "y" }, "r") && ReadText(path + L".bad") == "{ broken", "damaged file is kept as .bad");
+
+        Check(!Quarantine(path).IsDamaged() && !Quarantine(path + L"x").IsDamaged() && !Quarantine(path + L"x").IsUnreadable(), "sound or missing");
+        Check(Quarantine(path + L".bad").IsDamaged(), "damaged");
+        HANDLE scanner = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        Check(Quarantine(path).IsUnreadable() && !Quarantine(path).IsDamaged(), "held by another program");
+        CloseHandle(scanner);
 
         // Held by another program for a moment: the old entries must not get lost.
         const std::wstring held = FreshFolder("held") + L"\\quarantine.json";
@@ -555,6 +638,8 @@ int wmain(int count, wchar_t** arguments)
     TestSha256();
     TestContractExamples();
     TestResolveCases();
+    TestSteamBuild();
+    TestServerWords();
     TestMarkerTable();
     TestSessionText();
     TestMarkerFile();

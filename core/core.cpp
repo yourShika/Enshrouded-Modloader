@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 #include <utility>
 
@@ -12,6 +11,7 @@
 #include "core_api.h"
 #include "files.h"
 #include "foreign.h"
+#include "gamebuild.h"
 #include "host.h"
 #include "json.h"
 #include "log.h"
@@ -77,25 +77,6 @@ namespace Esl
             return text != nullptr ? *text : fallback;
         }
 
-        // buildid from Steam's app manifest: next to the library folder, or below a server that
-        // steamcmd installed on its own.
-        std::string ReadGameBuild(const std::wstring& install, bool server)
-        {
-            const std::wstring name = server ? L"appmanifest_2278520.acf" : L"appmanifest_1203620.acf";
-            for (const std::wstring& folder : { install + L"\\..\\..\\", install + L"\\steamapps\\" })
-            {
-                std::string text;
-                if (ReadFileBytes(folder + name, text, kMaxTextFile) != ReadResult::Ok)
-                    continue;
-                const std::size_t key = text.find("\"buildid\"");
-                const std::size_t start = key == std::string::npos ? key : text.find_first_of("0123456789", key);
-                if (start == std::string::npos)
-                    continue;
-                return text.substr(start, text.find_first_not_of("0123456789", start) - start);
-            }
-            return "unknown";
-        }
-
         std::uint32_t ExeStamp()
         {
             const auto* base = reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
@@ -119,15 +100,6 @@ namespace Esl
         {
             char text[32];
             std::snprintf(text, sizeof text, "%.1f ms", value);
-            return text;
-        }
-
-        // The rules are written for the game; on a server the reader wants to see "server".
-        std::string ForServer(std::string text)
-        {
-            for (const auto& [from, to] : { std::pair("Das Spiel ", "Der Server "), std::pair("das Spiel ", "den Server ") })
-                for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += std::strlen(to))
-                    text.replace(at, std::strlen(from), to);
             return text;
         }
 
@@ -165,7 +137,7 @@ namespace Esl
             m_status.processCreated = ProcessCreated(GetCurrentProcess());
             m_status.exe = Utf8(name);
             m_status.exeSize = (static_cast<std::uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
-            m_status.gameBuild = ReadGameBuild(m_paths.install, m_status.server);
+            m_status.gameBuild = SteamBuild(m_paths.install, m_status.server);
             if (m_status.gameBuild == "unknown")
                 m_status.gameBuild = KnownBuild(m_status.exeSize, ExeStamp());
             m_status.mode = "off";
@@ -243,6 +215,9 @@ namespace Esl
             Verdict verdict = JudgeMarker(file, last, IsRunning(last.pid, last.processCreated), m_lastGood);
             if (file == MarkerFile::Valid && !last.clean)
                 LogWarn("the last start left an open marker: stage " + last.stage + ", mod \"" + last.currentMod + "\"");
+            if (verdict.quarantine && last.clean)
+                LogWarn("the last " + std::to_string(last.earlyEnd.count) + " starts all ended while \"" + last.earlyEnd.mod.id +
+                        "\" was being loaded or started");
             if (!verdict.ownMarker)
                 LogWarn("another instance of the game is running, the marker stays with it");
             if (verdict.chainBroke)
@@ -252,6 +227,8 @@ namespace Esl
                     verdict.reason += (i == 0 ? " " : ", ") + Utf8(m_chain.names[i]);
             }
             session.failedOnce = last.failedOnce;
+            if (!verdict.quarantine)
+                session.earlyEnd = last.earlyEnd;
             if (!verdict.brokenSnapshot.empty())
             {
                 auto& once = session.failedOnce;
@@ -370,7 +347,7 @@ namespace Esl
         void Core::SetMode(const Verdict& verdict)
         {
             m_status.mode = verdict.kind == StartKind::Safe ? "safe" : verdict.kind == StartKind::Fallback ? "fallback" : "profile";
-            m_status.fallbackReason = m_status.server ? ForServer(verdict.reason) : verdict.reason;
+            m_status.fallbackReason = m_status.Worded(verdict.reason);
         }
 
         void Core::LogStart(double milliseconds)
@@ -399,7 +376,7 @@ namespace Esl
                 mod.sha256 = package.sha256;
                 mod.state = package.state;
                 mod.testedBuild = package.testedBuild;
-                mod.reason = m_status.server ? ForServer(package.reason) : package.reason;
+                mod.reason = m_status.Worded(package.reason);
                 m_status.mods.push_back(std::move(mod));
             }
             m_host.Prepare(m_paths, m_status, std::move(order), &m_marker);
@@ -429,7 +406,7 @@ namespace Esl
 
             const Mode mode = ReadMode();
             m_status.profile = mode.profile;
-            m_status.fallbackReason = mode.problem;
+            m_status.fallbackReason = m_status.Worded(mode.problem);
             if (!mode.on)
             {
                 LogStart(elapsed());
@@ -440,6 +417,8 @@ namespace Esl
             }
 
             m_quarantine = std::make_unique<Quarantine>(StateFile(L"quarantine.json"));
+            if (m_quarantine->IsDamaged())
+                LogWarn("quarantine.json is damaged, mods and sets that were locked are loaded again");
             m_lastGood = ReadLastGood(StateFile(L"last_good.json"));
             Session session;
             session.pid = m_status.pid;
@@ -454,7 +433,10 @@ namespace Esl
             }
             Verdict verdict = JudgeLastStart(session);
             if (!mode.release.empty())
+            {
                 session.failedOnce.clear();
+                session.earlyEnd = EarlyEnd();
+            }
             if (verdict.ownMarker)
             {
                 m_marker.Open(StateFile(L"session.json"), session);
@@ -464,6 +446,12 @@ namespace Esl
             {
                 verdict.kind = StartKind::Safe;
                 verdict.reason = "Der Ordner esl\\state ist nicht beschreibbar. Dieser Start läuft ohne Mods.";
+            }
+            if (m_quarantine->IsUnreadable())
+            {
+                verdict.kind = StartKind::Safe;
+                verdict.reason = "quarantine.json lässt sich gerade nicht lesen, vielleicht hält ein anderes Programm die Datei fest. "
+                                 "Welche Mods gesperrt sind, ist deshalb unbekannt. Dieser Start läuft ohne Mods.";
             }
             if (FileExists(StateFile(L"journal.json")) || IsLockedByOther(StateFile(L"operation.lock")))
             {

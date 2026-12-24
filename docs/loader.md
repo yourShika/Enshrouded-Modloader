@@ -11,8 +11,8 @@ geht es einfacher.
    Mods und den Merker des letzten Starts und lädt die gewählten DLLs.
 3. Sobald das Spiel läuft (es hat `winmm.dll` geladen, sonst nach 3 Sekunden), startet ein eigener Thread die
    Mods, einen nach dem anderen, und ruft sie danach regelmäßig auf.
-4. Nach 60 Sekunden ohne Fehler gilt der Start als geschafft. Als gute Auswahl merkt der Loader sie sich nur,
-   wenn dabei kein Mod ausgefallen ist.
+4. Nach 60 Sekunden ohne Fehler gilt der Start als geschafft. Als letzte gute Auswahl merkt sich der Loader
+   genau die Mods, die dann laufen. Ein ausgefallener Mod gehört nicht dazu.
 
 Fehlt der Kern oder ist er beschädigt, startet das Spiel ohne unsere Mods, und es entsteht kein neues Log.
 In allen anderen Fällen steht der Grund im Log. Schaltet das Profil eine Mod ein, die nicht installiert ist,
@@ -26,7 +26,7 @@ steht dort eine Zeile `WARN` mit ihrer Kennung; in `status.json` kommt sie nicht
 | `esl\profiles\<Profil>.json` | welche Mods an sind |
 | `esl\state\status.json` | was in diesem Start wirklich passiert ist |
 | `esl\state\session.json` | Merker: Was tut der Loader gerade? |
-| `esl\state\last_good.json` | letzte Auswahl, die 60 Sekunden gelaufen ist |
+| `esl\state\last_good.json` | die Mods, die zuletzt 60 Sekunden gelaufen sind |
 | `esl\state\quarantine.json` | was nach Abstürzen wegbleibt |
 | `esl\logs\esl-client.log`, `esl-server.log` | Log dieses Starts; ältere mit `.1` bis `.9`, je höchstens 8 MB |
 
@@ -64,6 +64,7 @@ er dadurch, was zuletzt passiert ist:
 |---|---|
 | normal beendet, oder länger als 60 Sekunden gelaufen | normal |
 | endete, während ein Mod geladen oder gestartet wurde | dieser Mod kommt in Quarantäne, die anderen laufen |
+| endete dreimal hintereinander ordentlich, während derselbe Mod geladen oder gestartet wurde | dieser Mod kommt in Quarantäne, die anderen laufen |
 | endete, als die Mods geladen, aber noch nicht gestartet waren | ohne Mods |
 | endete in den ersten 60 Sekunden | nur Mods der letzten guten Auswahl; gibt es keine: ohne Mods |
 | genau diese letzte gute Auswahl hat die ersten 60 Sekunden nicht geschafft | ohne Mods |
@@ -75,11 +76,14 @@ er dadurch, was zuletzt passiert ist:
   änderst oder sie freigibst.
 - Fällt nur ein Mod aus und das Spiel läuft weiter, zählen die 60 Sekunden ab dem letzten Fehler. Ein Absturz
   Stunden später sperrt also nichts.
-- Das Spiel fängt eigene Abstürze oft selbst ab und beendet sich dann ordentlich, mit dem Code 42 oder 41. In den
-  ersten 60 Sekunden zählt auch das als Absturz.
+- Das Spiel fängt eigene Abstürze oft selbst ab und beendet sich dann ordentlich, mit dem Code 42, 41 oder 23. In
+  den ersten 60 Sekunden zählt auch das als Absturz, ebenso jeder Fehlercode von Windows (ab 0xC0000000). Nur
+  Strg+C und das Schließen des Konsolenfensters (0xC000013A) sind ein normales Ende.
 - **Starte das Spiel über Steam oder den Launcher, nicht direkt über `enshrouded.exe`.** Sonst beendet es sich
   sofort wieder und Steam startet es neu. Den Mods schadet das nicht: Ein ordentliches Ende während eines
-  Modstarts zählt nicht als Absturz, außer der Mod selbst hat das Spiel beendet.
+  Modstarts zählt nicht als Absturz, außer der aufgerufene Mod selbst hat das Spiel beendet. Erst wenn dasselbe
+  dreimal hintereinander beim selben Mod passiert, bleibt er weg: Vielleicht beendet ein Thread des Mods das
+  Spiel, oder es hängt dort, und du schließt es jedes Mal.
 - Die Quarantäne eines Mods endet mit einer neuen Version oder durch Freigabe im Launcher. Von Hand:
   `"clearQuarantine": ["<Mod>"]` in `mode.json` eintragen. Das gibt auch gesperrte Auswahlen frei; der Loader
   entfernt den Eintrag danach.
@@ -88,6 +92,8 @@ er dadurch, was zuletzt passiert ist:
   Fehler in einem eigenen Thread des Mods und beim Laden seiner DLL kann er nicht abfangen. Beim Laden kann das
   Spiel dann eine Minute hängen, weil Windows erst einen Fehlerbericht erstellt. Du kannst es beenden; beim
   nächsten Start fehlt dieser Mod.
+- Lässt sich `quarantine.json` nicht lesen, weil ein anderes Programm sie festhält, startet das Spiel ohne Mods.
+  Sonst könnte ein gesperrter Mod laufen.
 - Liegt `esl\state\journal.json` da oder installiert der Launcher gerade etwas, starten keine Mods:
   „Installation nicht abgeschlossen“.
 
@@ -123,7 +129,8 @@ sie nach `esl\state\adapter\shroudtopia.json`.
 - Linux, Wine, Proton und AMP: **nicht getestet.**
 - Ein Mod ist fremder Code mit allen Rechten des Spiels. Prüfsummen zeigen, dass eine Datei unverändert ist,
   nicht, dass sie harmlos ist.
-- Der Loader liest den Spielstand (`gameBuild`) aus Steams `appmanifest`. In einer Kopie ohne diese Datei erkennt
+- Der Loader liest den Spielstand (`gameBuild`) aus Steams `appmanifest`, bei einem Server von steamcmd auch aus
+  dessen eigenem Ordner `steamapps`. In einer Kopie ohne diese Datei erkennt
   er nur die Stände 27410447 (Spiel) und 27410843 (Server); sonst steht dort `unknown`, und jeder Mod gilt als
   „nicht geprüft“.
 

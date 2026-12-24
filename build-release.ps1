@@ -92,7 +92,7 @@ if (-not $SkipTests) {
     New-Item -ItemType Directory -Force $tests | Out-Null
     $common = "/nologo", "/W4", "/WX", "/O2", "/std:c++17", "/utf-8", "/permissive-", "/EHsc", "/DNOMINMAX", "/DUNICODE", "/D_UNICODE",
               "/DESL_VERSION_TEXT=\`"$version\`"", "/Iinclude", "/Fobuild\tests\"
-    $core = "files", "foreign", "json", "log", "manifest", "resolve", "safestart", "sha256" | ForEach-Object { "core\$_.cpp" }
+    $core = "files", "foreign", "gamebuild", "json", "log", "manifest", "resolve", "safestart", "sha256", "status" | ForEach-Object { "core\$_.cpp" }
     $adapter = "adapter\shroudtopia_host.cpp", "adapter\memory.cpp", "core\files.cpp", "core\json.cpp"
     Invoke-Checked "cl core_test.exe" { cl @common /MT tests\core_test.cpp @core proxy\chain.cpp /Fe:build\tests\core_test.exe }
     Invoke-Checked "cl fakegame.exe" { cl @common /MT tests\fakegame\fakegame.cpp /Fe:build\tests\fakegame.exe /link dinput8.lib }

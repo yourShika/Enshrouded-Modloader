@@ -213,7 +213,7 @@ namespace Esl
         AcquireSRWLockExclusive(&m_lock);
         ModStatus& entry = StatusOf(mod);
         entry.state = state;
-        entry.reason = reason;
+        entry.reason = m_status.Worded(reason);
         if (entry.state == "conflict")
             entry.status = ESL_STATUS_CONFLICT;
         else if (entry.state == "failed")
@@ -226,7 +226,7 @@ namespace Esl
             m_quietSince = GetTickCount64();
         const bool good = entry.state == "loaded" || entry.state == "active";
         Log(good ? ESL_LOG_INFO : ESL_LOG_ERROR, "loader",
-            mod.id + ": " + state + (reason.empty() ? "" : ", " + reason));
+            mod.id + ": " + state + (reason.empty() ? "" : ", " + m_status.Worded(reason)));
     }
 
     void Host::Fail(Mod& mod, const char* where, DWORD code)
@@ -492,8 +492,8 @@ namespace Esl
         return std::any_of(m_mods.begin(), m_mods.end(), [&](const Mod& mod) { return IsState(mod, "failed"); });
     }
 
-    // 60 s of ticks without a fault: the game has survived its start with what runs now. The set as a
-    // whole is good only if none of its mods failed.
+    // 60 s of ticks without a fault: the game has survived its start with what runs now. The last good
+    // set is exactly that, without the mods that failed or stood back.
     void Host::BecomeReady()
     {
         m_warmupOver = true;
@@ -502,12 +502,15 @@ namespace Esl
         m_status.ready = good;
         m_dirty = true;
         ReleaseSRWLockExclusive(&m_lock);
-        const std::string snapshot = Snapshot(m_order);
-        m_marker->ForgetFailure(snapshot);
+        m_marker->ForgetFailure(Snapshot(m_order));
         if (!m_marker->Write("ready", nullptr))
             LogError("session.json cannot be written");
-        if (good && !m_order.empty() && m_marker->IsOwn() &&
-            !WriteLastGood(m_paths.state + L"\\last_good.json", m_status.profile, m_status.gameBuild, snapshot, m_order))
+        std::vector<Package*> running;
+        for (const Mod& mod : m_mods)
+            if (IsState(mod, "active"))
+                running.push_back(mod.package);
+        if (!running.empty() && m_marker->IsOwn() &&
+            !WriteLastGood(m_paths.state + L"\\last_good.json", m_status.profile, m_status.gameBuild, Snapshot(running), running))
             LogError("last_good.json cannot be written");
         LogInfo(good ? "ready" : "60 s without a fault, but not all mods run");
     }
