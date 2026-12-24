@@ -67,7 +67,9 @@ Spielclient und Dedicated Server haben eigene Ordner. Eine Änderung am Client �
 6. Solange das Spiel oder der Server aus diesem Ordner läuft, wird nichts installiert oder entfernt.
 7. Installiert wird genau das Paket aus der Vorschau. Ist die Datei inzwischen eine andere, gibt es
    zuerst eine neue Vorschau.
-8. Ist die Liste der installierten Dateien (`esl\state\ledger.json`) beschädigt, gilt ihre Kopie. Fehlt
+8. Einstellungen, Profile und Listen dürfen höchstens 1 MB groß werden, denn Modloader und Mods lesen nicht
+   mehr. Würde eine Änderung die Datei größer machen, wird sie abgelehnt und die alte bleibt.
+9. Ist die Liste der installierten Dateien (`esl\state\ledger.json`) beschädigt, gilt ihre Kopie. Fehlt
    auch die, installierst du den Modloader und die Mods einfach noch einmal. „Ohne Mods starten“ geht immer.
 
 ## Übernahme der alten Installation
@@ -140,6 +142,12 @@ Zu den Tests gehört ein Durchgang, der jede Seite des Fensters im Speicher zeic
 (`-Previews`, sonst `launcher\out\previews`). Dabei öffnet sich kein Fenster. Er meldet falsche Bindungen,
 Knöpfe ohne Funktion, Befehle ohne Knopf, fehlende Namen für Vorleseprogramme und abgeschnittene Texte.
 
+Die Bilder der README zeigen Beispieldaten und einen Beispielordner. So entstehen sie neu:
+
+```
+launcher\tests\Esl.Views\bin\Release\net8.0-windows\Esl.Views.exe --readme docs\images <esl.settings.json der Minimap>
+```
+
 `-Baseline` zeigt auf Kopien der alten Dateien (`shroudtopia.json`, `mods\…`). Ohne sie werden drei
 Tests übersprungen und als `SKIP` gemeldet. Das Ergebnis liegt in `launcher\out`.
 
@@ -192,8 +200,9 @@ Fehler aus der unabhängigen Prüfung gibt es einen Test in `RegressionTests.cs`
 | Teil | Stand |
 |---|---|
 | Regeln und Kommandozeile | fertig, geprüft mit Testordnern und einem Ersatzserver |
-| Start des Spiels über Steam | implementiert, Live-Test offen |
-| Start und Stopp des echten Dedicated Servers | implementiert, Live-Test offen |
-| Zustand aus dem laufenden Spiel | implementiert, Live-Test offen |
-| Fenster | implementiert, Befehle geprüft und Seiten im Speicher gezeichnet, Live-Test offen |
+| Start des Spiels über Steam | am 24.12.2026 im echten Spiel geprüft, bis ins Hauptmenü, mit `esl` |
+| Start und Stopp des echten Dedicated Servers | am 24.12.2026 mit einer Kopie des Servers geprüft, ohne Mod, mit `esl` |
+| Zustand aus dem laufenden Spiel | am 24.12.2026 im Fenster gesehen, Seite „Mods“ |
+| Fenster | Befehle geprüft und Seiten im Speicher gezeichnet; Bedienung mit Maus und Tastatur: Live-Test offen |
+| Spielen in einer Welt, Freigaben auf einem echten Server | nicht geprüft |
 | Linux, Wine, Proton, AMP | nicht geprüft |

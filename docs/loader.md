@@ -15,7 +15,8 @@ geht es einfacher.
    wenn dabei kein Mod ausgefallen ist.
 
 Fehlt der Kern oder ist er beschädigt, startet das Spiel ohne unsere Mods, und es entsteht kein neues Log.
-In allen anderen Fällen steht der Grund im Log. Ein Fenster mit einer Fehlermeldung öffnet der Loader nie.
+In allen anderen Fällen steht der Grund im Log. Schaltet das Profil eine Mod ein, die nicht installiert ist,
+steht dort eine Zeile `WARN` mit ihrer Kennung; in `status.json` kommt sie nicht vor. Ein Fenster mit einer Fehlermeldung öffnet der Loader nie.
 
 ## Dateien
 
@@ -115,8 +116,10 @@ sie nach `esl\state\adapter\shroudtopia.json`.
 
 ## Grenzen
 
-- Geprüft ist der Loader mit einem nachgebauten Spielprogramm. **Test im echten Spiel und auf dem Dedicated
-  Server: offen.**
+- Geprüft mit einem nachgebauten Spielprogramm, dazu am 24.12.2026 im echten Spiel (Build 27410447, mit Minimap
+  Plus und Loot Magnet) bis ins Hauptmenü und auf einer Kopie des Dedicated Servers (Build 27410843, ohne Mod).
+  **Offen: das Spielen in einer Welt und der Server mit Loot Magnet Server.**
+- Dateien über 1 MB (Profile, Einstellungen, Listen) liest der Loader nicht. Sie gelten als beschädigt.
 - Linux, Wine, Proton und AMP: **nicht getestet.**
 - Ein Mod ist fremder Code mit allen Rechten des Spiels. Prüfsummen zeigen, dass eine Datei unverändert ist,
   nicht, dass sie harmlos ist.
