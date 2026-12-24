@@ -6,7 +6,7 @@ namespace Esl.Tests;
 public static class ExclusionTests
 {
     private const string Config = "esl/config/beide/loot_mod/";
-    private const string Catalog = """
+    internal const string Catalog = """
         {"schema": 1, "source": {"build": "1", "files": []}, "items": [
           {"id": "0x00000001", "de": "Fackel", "en": "Torch", "key": "A", "category": "Tools"},
           {"id": "0x00000002", "de": "Fackel", "en": "Old Torch", "key": "B", "category": "Tools"},

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything the window shows and does, without any Windows UI type, so that it is tested without a window. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Esl.Core/Esl.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Esl.Tests" />
+    <InternalsVisibleTo Include="Esl.Views" />
+  </ItemGroup>
+</Project>

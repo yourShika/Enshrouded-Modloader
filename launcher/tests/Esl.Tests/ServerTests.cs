@@ -19,7 +19,7 @@ public static class ServerTests
         }
     }
 
-    private static void KillLeftOver(TestInstall test)
+    internal static void KillLeftOver(TestInstall test)
     {
         foreach (ProcessIdentity process in Processes.FindByPath(test.Install.ExePath))
         {

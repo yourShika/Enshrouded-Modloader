@@ -33,6 +33,8 @@ public sealed class ServerControl
 
     private readonly Installation install;
     private readonly string recordPath;
+    /// <summary>The process whose log already said that the world runs: its log is not read again.</summary>
+    private ProcessIdentity? ready;
 
     public ServerControl(Installation install)
     {
@@ -44,11 +46,13 @@ public sealed class ServerControl
 
     public ServerPhase Phase()
     {
-        if (ReadRecord() is not JsonObject record || Managed(record) == null)
+        if (ReadRecord() is not JsonObject record || Managed(record) is not ProcessIdentity process)
             return Processes.IsRunning(install.ExePath) ? ServerPhase.NotManaged : ServerPhase.Stopped;
         if (record.Text("stopSentAt").Length > 0)
             return ServerPhase.Stopping;
-        return IsReady(record) ? ServerPhase.Running : ServerPhase.Starting;
+        if (ready != process && IsReady(record))
+            ready = process;
+        return ready == process ? ServerPhase.Running : ServerPhase.Starting;
     }
 
     public ProcessIdentity Start()

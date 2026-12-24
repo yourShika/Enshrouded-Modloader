@@ -14,8 +14,8 @@ public sealed class GameStart
         this.changedBy = changedBy;
     }
 
-    /// <summary>Opens a steam:// address. Replaced by the tests.</summary>
-    internal Action<string> OpenUri { get; init; } = uri => Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose();
+    /// <summary>Opens a steam:// address. The window and the tests put their own in.</summary>
+    public Action<string> OpenUri { get; init; } = uri => Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose();
 
     /// <summary>Starts with a profile. Returns remarks for the user, for example what the other side needs.</summary>
     public List<string> WithProfile(string profileId)
@@ -27,12 +27,7 @@ public sealed class GameStart
             if (operation.Recovered != null)
                 remarks.Add(operation.Recovered);
             Profile profile = Profiles.Require(install, profileId);
-            remarks.AddRange(CounterpartNotes(install, profile));
-            foreach (ModDecision decision in Profiles.Preview(install, profile.EnabledMods).Decisions.Values)
-            {
-                if (decision.State is not (ModState.Load or ModState.Disabled))
-                    remarks.Add($"„{decision.Folder}“ wird nicht geladen: {decision.Reason}");
-            }
+            remarks.AddRange(Remarks(install, profile));
             ModeSwitch.UseProfile(install, profile.Id, changedBy);
         }
         StartProgram();
@@ -64,6 +59,18 @@ public sealed class GameStart
         return active.Count == 0
             ? "Vanilla: Es wurden keine Mods und keine anderen Loader gefunden."
             : $"Eigene Mods aus. Fremde Loader sind noch aktiv: {string.Join(", ", active)}. Ein völlig unverändertes Spiel ist damit nicht nachgewiesen.";
+    }
+
+    /// <summary>What the user should know before a start: needs of the other side and mods that will not load.</summary>
+    public static List<string> Remarks(Installation install, Profile profile)
+    {
+        List<string> remarks = CounterpartNotes(install, profile);
+        foreach (ModDecision decision in Profiles.Preview(install, profile.EnabledMods).Decisions.Values)
+        {
+            if (decision.State is not (ModState.Load or ModState.Disabled))
+                remarks.Add($"„{decision.Folder}“ wird nicht geladen: {decision.Reason}");
+        }
+        return remarks;
     }
 
     /// <summary>Requirements for the other side, shown before the start.</summary>
