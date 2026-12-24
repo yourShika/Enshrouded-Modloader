@@ -198,6 +198,27 @@ public static class ImportTests
         Check.Equal(trails, TestFolder.Snapshot(test.PathOf("esl/data/minimap_mod/cave_trails")));
     }
 
+    /// <summary>Through the adapter they would keep settings and lists where the launcher does not look.</summary>
+    [Test(11)]
+    public static void ShroudtopiaPackageOfAnOwnNewModIsRefused()
+    {
+        foreach (string id in new[] { "loot_mod", "minimap_mod" })
+        {
+            TestInstall test = new TestInstall().WithLoader();
+            EslException e = Check.Fails(ExitCode.InvalidPackage, () => test.Add(Classic(id, "2.0.0")));
+            Check.That(e.Message.Contains("-esl.zip"), e.Message);
+            Check.That(!Directory.Exists(test.PathOf("esl/mods/" + id)));
+            test.Add(Classic(id, "1.9.9"));
+        }
+        new TestInstall().WithLoader().Add(Classic("other_mod", "2.0.0"));
+
+        static ZipItem[] Classic(string id, string version) => new[]
+        {
+            new ZipItem($"mods/{id}/mod.json", Packages.Text($$"""{"id": "{{id}}", "name": "Mod", "version": "{{version}}"}""")),
+            new ZipItem($"mods/{id}/{id}.dll", FakeDll.Build(new[] { "CreateModInstance", "EslModOpen" }, "new")),
+        };
+    }
+
     /// <summary>The same rule without the user's files, so that it is always tested.</summary>
     [Test(11)]
     public static void OldPackageWithInventedFiles()

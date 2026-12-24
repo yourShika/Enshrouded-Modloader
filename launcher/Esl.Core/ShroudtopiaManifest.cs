@@ -5,6 +5,7 @@ namespace Esl.Core;
 /// <summary>Writes the esl.mod.json for a package that was made for Shroudtopia (contracts 4.4).</summary>
 internal static class ShroudtopiaManifest
 {
+    /// <summary>From here on they need no adapter and have their own package.</summary>
     private static readonly ModVersion FirstOwnVersion = new(2, 0, 0);
 
     /// <summary>What we know about the builds of the two own mods that need the adapter.</summary>
@@ -13,6 +14,12 @@ internal static class ShroudtopiaManifest
         ["loot_mod"] = ("autoloot", "loot_settings.json"),
         ["minimap_mod"] = ("hud-minimap", "cave_trails"),
     };
+
+    /// <summary>
+    /// True for a build of an own mod that also starts without the adapter. Through the adapter it would keep
+    /// its settings and lists in its package folder, where the launcher does not look.
+    /// </summary>
+    public static bool HasOwnPackage(string id, ModVersion version) => OwnMods.ContainsKey(id) && version.CompareTo(FirstOwnVersion) >= 0;
 
     /// <summary>The hash list "files" is still empty.</summary>
     public static JsonObject Create(JsonObject mod, string entryFile)
@@ -44,8 +51,7 @@ internal static class ShroudtopiaManifest
         if (OwnMods.TryGetValue(id, out (string Group, string UserFile) own))
         {
             root["groups"] = JsonAccess.ToArray(new[] { own.Group });
-            if (ModVersion.TryParse(root.Text("version"), out ModVersion version) && version.CompareTo(FirstOwnVersion) < 0)
-                root["userFiles"] = JsonAccess.ToArray(new[] { own.UserFile });
+            root["userFiles"] = JsonAccess.ToArray(new[] { own.UserFile });
         }
         return root;
     }

@@ -209,6 +209,8 @@ public sealed class Package : IDisposable
         Manifest = Manifest.TryCreate(root, out string problem) ?? throw Refuse(problem);
         if (Manifest.Id == Installation.LoaderOwner)
             throw Refuse($"Die ID „{Manifest.Id}“ ist vergeben.");
+        if (ShroudtopiaManifest.HasOwnPackage(Manifest.Id, Manifest.Version))
+            throw Refuse($"Diese Ausgabe von „{Manifest.Name}“ ist nur für Shroudtopia. Für den Enshrouded Modloader gibt es die Zip mit „-esl.zip“ am Ende. Bitte nimm die.");
         Notes.Add("Herkunft nicht geprüft. Die Mod ist für Shroudtopia gebaut und läuft über den Adapter.");
         NoteIgnored(entries.Keys.Where(k => !k.Contains('/')));
     }
