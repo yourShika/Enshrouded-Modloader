@@ -657,11 +657,13 @@ internal sealed class Commands
     private void QuarantineCommand(string action)
     {
         IReadOnlySet<(string Id, string Sha256)> locked = Quarantine.Read(Target);
+        bool isSetLocked = Quarantine.HasLockedSet(Target);
         if (action == "release")
         {
             string id = arguments.Word("die ID der Mod");
             arguments.End();
-            if (locked.All(q => q.Id != id))
+            // A locked set has no name; any installed mod releases it.
+            if (locked.All(q => q.Id != id) && !(isSetLocked && ModStore.Load(Target).Any(m => m.Id == id)))
                 throw new EslException(ExitCode.Usage, $"„{id}“ ist nicht gesperrt.");
             ModeSwitch.ReleaseQuarantine(Target, id, ChangedBy);
             Done($"„{id}“ wird beim nächsten Start wieder geladen.");
@@ -671,8 +673,11 @@ internal sealed class Commands
             throw Unknown("quarantine " + action);
         arguments.End();
         output.Data["mods"] = Array(locked.Select(q => q.Id));
+        output.Data["setLocked"] = isSetLocked;
         output.Lines(locked.Select(q => $"{q.Id} ist nach einem Absturz gesperrt."));
-        if (locked.Count == 0)
+        if (isSetLocked)
+            output.Line("Eine Auswahl von Mods ist gesperrt. „esl quarantine release <Mod>“ mit einer installierten Mod hebt das auf.");
+        else if (locked.Count == 0)
             output.Line("Keine Mod ist gesperrt.");
     }
 

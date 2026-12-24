@@ -194,4 +194,17 @@ public static class CliTests
         Check.Equal(before, test.Read("esl/state/quarantine.json"), "belongs to the core");
         Check.Equal("loot_mod", Documents.Require(test.PathOf("esl/state/mode.json"), "mode").Texts("clearQuarantine").Single());
     }
+
+    [Test(8)]
+    public static void LockedSetIsListedAndReleased()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.FromExample("esl.mod.json"));
+        Check.Equal(2, Output.Esl(test, "quarantine", "release", "loot_mod").Code, "nothing is locked");
+        test.Write("esl/state/quarantine.json", """{"schema": 1, "mods": [], "snapshots": [{"snapshot": "0123456789abcdef", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
+        Check.That(Output.Esl(test, "quarantine", "list").Json.Texts("messages").Single().Contains("Auswahl von Mods ist gesperrt"));
+        Check.Equal(2, Output.Esl(test, "quarantine", "release", "other_mod").Code, "not installed");
+        Check.Equal(0, Output.Esl(test, "quarantine", "release", "loot_mod").Code);
+        Check.That(ModeSwitch.IsReleaseWaiting(test.Install));
+    }
 }

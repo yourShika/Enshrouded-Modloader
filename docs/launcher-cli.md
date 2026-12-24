@@ -66,7 +66,7 @@ Liegt neben `name.zip` eine Datei `name.sha256.txt` mit der Prüfsumme der Zip-D
 | `mod list` | was mit dem aktiven Profil startet, sonst der Grund |
 | `mod enable\|disable <Mod> [--profile <id>]` | ein- und ausschalten; ein Konflikt wird abgelehnt (5) |
 | `mod settings <Mod>` | alle Einstellungen mit Wert |
-| `mod set <Mod> <Schlüssel> <Wert>` | ändert einen Wert und prüft ihn vorher |
+| `mod set <Mod> <Schlüssel> <Wert>` | ändert einen Wert und prüft ihn vorher. Fehlt die Datei noch, entsteht sie vollständig; bei Loot Magnet Server ist darin niemand freigegeben |
 
 ## Starten und stoppen
 
@@ -113,6 +113,6 @@ Server wertet es aber nicht aus. Ein Radius hat höchstens 12 m, bei Truhen 8 m.
 | `foreign shroudtopia-off --allow-foreign-edit` | führt sie nach einer Sicherung aus |
 | `foreign undo --allow-foreign-edit` | nimmt die letzte Änderung an fremden Dateien zurück |
 | `export-legacy minimap_mod --allow-foreign-edit` | kopiert neuere Höhlenkarten zur alten Minimap zurück; `foreign undo` nimmt es zurück |
-| `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, freigeben |
+| `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, freigeben. Ist eine ganze Auswahl gesperrt, genügt eine der installierten Mods |
 
 Ohne `--allow-foreign-edit` zeigen diese Befehle nur, was sie tun würden, und enden mit Code 2.
