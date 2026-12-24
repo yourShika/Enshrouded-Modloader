@@ -1,0 +1,109 @@
+{
+  "name": "Two folders with one id: only the folder with the name of the id counts",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "loot_mod": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "loot_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "loot_mod",
+          "name": "loot_mod",
+          "version": "2.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "loot_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "loot_mod.dll": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "folder": "loot_mod_alt",
+        "manifest": {
+          "schema": 1,
+          "id": "loot_mod",
+          "name": "loot_mod",
+          "version": "1.9.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "loot_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "loot_mod.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "loot_mod"
+    ],
+    "states": {
+      "loot_mod": "loaded",
+      "loot_mod_alt": "duplicate_id"
+    }
+  }
+}

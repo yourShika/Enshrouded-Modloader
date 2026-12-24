@@ -1,0 +1,156 @@
+{
+  "name": "No dependency: sorted by id",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "alpha": {
+          "enabled": true
+        },
+        "minimap_mod": {
+          "enabled": true
+        },
+        "zeta": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "zeta",
+        "manifest": {
+          "schema": 1,
+          "id": "zeta",
+          "name": "zeta",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "zeta.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "zeta.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      },
+      {
+        "folder": "alpha",
+        "manifest": {
+          "schema": 1,
+          "id": "alpha",
+          "name": "alpha",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "alpha.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "alpha.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      },
+      {
+        "folder": "minimap_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "minimap_mod",
+          "name": "minimap_mod",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "minimap_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "minimap_mod.dll": "7777777777777777777777777777777777777777777777777777777777777777"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "alpha",
+      "minimap_mod",
+      "zeta"
+    ],
+    "states": {
+      "alpha": "loaded",
+      "minimap_mod": "loaded",
+      "zeta": "loaded"
+    }
+  }
+}

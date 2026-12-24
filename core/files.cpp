@@ -134,20 +134,28 @@ namespace Esl
     bool WriteFileAtomic(const std::wstring& path, std::string_view text)
     {
         const std::wstring temp = path + L".tmp";
-        const HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                                        FILE_ATTRIBUTE_NORMAL, nullptr);
+        // A virus scanner or a reader that does not share deletion blocks a file for a moment.
+        const ULONGLONG end = GetTickCount64() + 300;
+        const auto wait = [&] {
+            Sleep(5);
+            return GetTickCount64() < end;
+        };
+        HANDLE file;
+        do
+            file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        while (file == INVALID_HANDLE_VALUE && wait());
         if (file == INVALID_HANDLE_VALUE)
             return false;
         DWORD written = 0;
         const bool ok = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) &&
                         written == text.size() && FlushFileBuffers(file);
         CloseHandle(file);
-        // A reader that does not share deletion blocks the replace for a moment.
-        for (int attempt = 0; ok && attempt < 5; ++attempt)
+        if (ok)
         {
-            if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-                return true;
-            Sleep(10);
+            do
+                if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                    return true;
+            while (wait());
         }
         DeleteFileW(temp.c_str());
         return false;

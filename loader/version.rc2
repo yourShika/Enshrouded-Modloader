@@ -1,4 +1,5 @@
 // Version resource of the three DLLs. Each .rc file defines ESL_FILE, ESL_NAME and ESL_TEXT first.
+// Not named .h: the resource compiler reads only preprocessor lines from .h files.
 #include <winver.h>
 #define ESL_STRING2(x) #x
 #define ESL_STRING(x) ESL_STRING2(x)

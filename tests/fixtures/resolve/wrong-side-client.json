@@ -1,0 +1,113 @@
+{
+  "name": "A server mod in the client",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "both_sides": {
+          "enabled": true
+        },
+        "loot_mod_server": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "loot_mod_server",
+        "manifest": {
+          "schema": 1,
+          "id": "loot_mod_server",
+          "name": "loot_mod_server",
+          "version": "1.0.0",
+          "sides": [
+            "server"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "loot_mod_server.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "loot_mod_server.dll": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      {
+        "folder": "both_sides",
+        "manifest": {
+          "schema": 1,
+          "id": "both_sides",
+          "name": "both_sides",
+          "version": "1.0.0",
+          "sides": [
+            "client",
+            "server"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "both_sides.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "both_sides.dll": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {},
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "both_sides"
+    ],
+    "states": {
+      "both_sides": "loaded",
+      "loot_mod_server": "wrong_side"
+    }
+  }
+}

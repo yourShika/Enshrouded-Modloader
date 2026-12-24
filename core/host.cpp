@@ -40,15 +40,12 @@ namespace Esl
             }
         }
 
-        HMODULE LoadGuarded(const wchar_t* path, DWORD& error, DWORD& fault)
+        // Not guarded: Windows handles a fault in DllMain itself. It reports error 1114 or ends the
+        // process, then the marker keeps this DLL out of the next start.
+        HMODULE LoadDll(const std::wstring& path, DWORD& error)
         {
-            HMODULE module = nullptr;
-            error = 0;
-            Guarded([&] {
-                module = LoadLibraryExW(path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-                error = module == nullptr ? GetLastError() : 0;
-                return ESL_OK;
-            }, fault);
+            const HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+            error = module == nullptr ? GetLastError() : 0;
             return module;
         }
 
@@ -255,12 +252,12 @@ namespace Esl
         if (m_adapterOpen != nullptr || !m_adapterProblem.empty())
             return;
         const std::wstring path = m_paths.esl + L"\\loader\\esl_shroudtopia.dll";
-        DWORD error = 0, fault = 0;
+        DWORD error = 0;
         if (!FileExists(path))
         {
             m_adapterProblem = "esl_shroudtopia.dll fehlt. Bitte den Loader neu installieren.";
         }
-        else if (const HMODULE module = LoadGuarded(path.c_str(), error, fault))
+        else if (const HMODULE module = LoadDll(path, error))
         {
             m_adapterOpen = reinterpret_cast<EslAdapterOpenFn>(GetProcAddress(module, ESL_ADAPTER_OPEN_NAME));
             if (m_adapterOpen == nullptr)
@@ -285,10 +282,8 @@ namespace Esl
             if (m_adapterOpen == nullptr)
                 return SetState(mod, "failed", m_adapterProblem);
         }
-        DWORD error = 0, fault = 0;
-        mod.module = LoadGuarded(Below(mod.dir, mod.package->manifest.entryFile).c_str(), error, fault);
-        if (fault != 0)
-            return Fail(mod, "beim Laden", fault);
+        DWORD error = 0;
+        mod.module = LoadDll(Below(mod.dir, mod.package->manifest.entryFile), error);
         if (mod.module == nullptr)
             return SetState(mod, "failed", error == ERROR_MOD_NOT_FOUND
                 ? "Eine benötigte Datei fehlt, meist die Microsoft Visual C++ Runtime (x64)."

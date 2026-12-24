@@ -164,15 +164,20 @@ namespace EslAdapter
         return m_context.game.isServer ? data.hasServerSupport : data.hasClientSupport;
     }
 
+    void ShroudtopiaMod::Load()
+    {
+        m_mod->Load(&m_context);
+        m_mod->loaded = true;
+        m_context.loadedMods.insert(m_mod);
+    }
+
     int32_t ShroudtopiaMod::Start()
     {
         if (!m_claimsItself && !EslClaimMod(Esl::Wide(m_host->mod_id).c_str()))
             return ESL_E_DUPLICATE;
         try
         {
-            m_mod->Load(&m_context);
-            m_mod->loaded = true;
-            m_context.loadedMods.insert(m_mod);
+            Load();
             m_mod->Activate(&m_context);
             return ESL_OK;
         }

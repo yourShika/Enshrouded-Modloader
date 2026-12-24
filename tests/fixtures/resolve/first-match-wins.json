@@ -1,0 +1,189 @@
+{
+  "name": "Several reasons at once: the first one in the list counts",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "all_wrong": {
+          "enabled": true
+        },
+        "alpha": {
+          "enabled": true
+        },
+        "loot_mod": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "all_wrong",
+        "manifest": {
+          "schema": 1,
+          "id": "all_wrong",
+          "name": "all_wrong",
+          "version": "1.0.0",
+          "sides": [
+            "server"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "all_wrong.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "all_wrong.dll": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        },
+        "disk": {
+          "all_wrong.dll": "missing"
+        }
+      },
+      {
+        "folder": "alpha",
+        "manifest": {
+          "schema": 1,
+          "id": "alpha",
+          "name": "alpha",
+          "version": "1.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "alpha.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [],
+          "replaces": [],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "alpha.dll": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        },
+        "disk": {
+          "alpha.dll": "changed"
+        }
+      },
+      {
+        "folder": "loot_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "loot_mod",
+          "name": "loot_mod",
+          "version": "2.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "loot_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [
+            {
+              "id": "minimap_mod",
+              "version": "<2.0.0",
+              "reason": "x"
+            }
+          ],
+          "groups": [
+            "autoloot"
+          ],
+          "replaces": [
+            {
+              "loader": "shroudtopia",
+              "id": "loot_mod"
+            }
+          ],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "loot_mod.dll": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {
+      "winmm.dll": "MZ ... shroudtopia.dll ...",
+      "shroudtopia.dll": "MZ",
+      "mods/loot_mod/mod.json": "{\"id\": \"loot_mod\", \"version\": \"1.0.0\"}",
+      "plugins/AutolootCoop.dll": "MZ"
+    },
+    "quarantine": {
+      "schema": 1,
+      "mods": [
+        {
+          "id": "alpha",
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "reason": "crash_in_start",
+          "since": "2026-12-24T12:00:09Z"
+        },
+        {
+          "id": "loot_mod",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "reason": "crash_in_start",
+          "since": "2026-12-24T12:00:09Z"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "order": [],
+    "states": {
+      "all_wrong": "wrong_side",
+      "alpha": "bad_file",
+      "loot_mod": "quarantined"
+    }
+  }
+}

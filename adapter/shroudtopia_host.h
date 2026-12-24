@@ -21,7 +21,8 @@ namespace EslAdapter
         // Shroudtopia calls Load only for the side that the mod names.
         bool FitsSide();
 
-        int32_t Start();
+        int32_t Start();                // Load, then Activate
+        void Load();
         void Tick();
         void Stop();
 
