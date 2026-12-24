@@ -56,7 +56,8 @@ internal static class Program
             {
                 if (isReadme)
                 {
-                    await Readme(folder);
+                    await Readme(folder, isDark: false);
+                    await Readme(folder, isDark: true);
                 }
                 else
                 {
@@ -99,8 +100,8 @@ internal static class Program
         return Stage.Problems.Count == 0 ? 0 : 1;
     }
 
-    /// <summary>The pages that README.md shows, as after an ordinary installation.</summary>
-    private static async Task Readme(string folder)
+    /// <summary>The pages that README.md shows, light and dark, as after an ordinary installation.</summary>
+    private static async Task Readme(string folder, bool isDark)
     {
         const string steam = @"C:\Program Files (x86)\Steam\steamapps\common\";
         TestInstall client = new TestInstall().WithLoader();
@@ -117,7 +118,7 @@ internal static class Program
         new Exclusions(client.Install, "beide").Add(new[] { new Exclusion("0x1A2B3C02", ""), new Exclusion("0x1A2B3C04", "") });
         TestWindow window = await TestWindow.Open(client);
         ShellViewModel shell = window.Shell;
-        Stage stage = new(folder, isDark: false, steam + "Enshrouded");
+        Stage stage = new(folder, isDark, steam + "Enshrouded");
         stage.Use(shell);
         stage.Shoot("mods");
         shell.Settings.Choose("minimap_mod");
@@ -134,7 +135,7 @@ internal static class Program
         permissions.Set(player, null, new Dictionary<string, double?>(), "Beispiel");
         window = await TestWindow.Open(server);
         shell = window.Shell;
-        stage = new Stage(folder, isDark: false, steam + "EnshroudedServer");
+        stage = new Stage(folder, isDark, steam + "EnshroudedServer");
         stage.Use(shell);
         await window.Show(shell.Permissions);
         stage.Shoot("freigaben");

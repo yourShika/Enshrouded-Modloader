@@ -148,7 +148,8 @@ Zu den Tests gehört ein Durchgang, der jede Seite des Fensters im Speicher zeic
 (`-Previews`, sonst `launcher\out\previews`). Dabei öffnet sich kein Fenster. Er meldet falsche Bindungen,
 Knöpfe ohne Funktion, Befehle ohne Knopf, fehlende Namen für Vorleseprogramme und abgeschnittene Texte.
 
-Die Bilder der README zeigen Beispieldaten und einen Beispielordner. So entstehen sie neu:
+Die Bilder der README zeigen Beispieldaten und einen Beispielordner. So entstehen sie neu, jedes hell (`mods.png`) und
+dunkel (`mods-dunkel.png`):
 
 ```
 launcher\tests\Esl.Views\bin\Release\net8.0-windows\Esl.Views.exe --readme docs\images <esl.settings.json der Minimap>

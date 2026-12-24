@@ -1,0 +1,89 @@
+name: Bug report
+description: Something in the modloader, the launcher or esl.exe doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. English and German are both fine. Check [Troubleshooting](https://github.com/yourShika/Enshrouded-Modloader/blob/main/docs/troubleshooting.md) and the open issues first.
+        A problem inside a mod belongs to its own page: [Minimap Plus](https://github.com/yourShika/Enshrouded-Minimap-Plus/issues), [Loot Magnet](https://github.com/yourShika/Enshrouded-Loot-Magnet/issues).
+  - type: dropdown
+    id: part
+    attributes:
+      label: What it's about
+      multiple: true
+      options:
+        - Launcher window
+        - Command line esl.exe
+        - Loader (the game or a mod does not start)
+        - Dedicated server
+        - Another mod or loader next to it
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the modloader
+      description: At the bottom left of the launcher window, or in the name of the zip file.
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: input
+    id: mods
+    attributes:
+      label: Mods and their versions
+      placeholder: Minimap Plus 2.0.0, Loot Magnet 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: loaders
+    attributes:
+      label: Other loaders and their versions
+      description: The page "Andere Loader" of the launcher lists them. Write "none" if there are none.
+      placeholder: Shroudtopia 0.1.1
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Enshrouded build number
+      description: The launcher shows it at the top as "Spielversion (Build)".
+      placeholder: "27410447"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How you play
+      options:
+        - Single player
+        - I host for others
+        - I play on somebody else's world or server
+        - Dedicated server (the problem is on the server)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: |
+        From `esl\logs\esl-client.log` or `esl-server.log` in the game or server folder ([where the logs are](https://github.com/yourShika/Enshrouded-Modloader/blob/main/docs/troubleshooting.md#logs)). Paste only the lines around the problem.
+        **Remove personal data first:** your Windows user name in paths, names of players, server names, addresses, passwords, player keys and Steam numbers.
+      render: text

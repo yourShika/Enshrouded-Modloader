@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something the modloader or the launcher should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The problem or the situation, in your own words, rather than a solution. English and German are both fine.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: checkboxes
+    id: parts
+    attributes:
+      label: Where
+      options:
+        - label: Launcher window
+        - label: Command line esl.exe
+        - label: Loader
+        - label: Dedicated server
+        - label: Interface for mods (SDK)
