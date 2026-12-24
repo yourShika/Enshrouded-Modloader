@@ -268,6 +268,8 @@ def is_loaded_normally(result):
 
 
 SHORT = ('--winmm', 20, '--run', 700)
+# For tests that failed on a busy PC: there, at idle priority, the mods need more than a second to start.
+PATIENT = ('--winmm', 20, '--run', 3000)
 
 
 # --- 1. The game always starts ---
@@ -490,7 +492,7 @@ def test_settings_folder():
 def test_row_clean_and_no_file():
     game = two_mods('row-clean')
     for _ in range(2):
-        result = game.run(*SHORT)
+        result = game.run(*PATIENT)
         assert result.status['mode'] == 'profile' and set(result.states().values()) == {'active'}
     # A short process, like the first one before Steam starts the game again.
     game.run('--run', 0)
@@ -773,10 +775,10 @@ def test_second_copy():
     game = Game('second-copy').add_mod('alpha').add_mod('beta', groups=['autoloot']).add_mod('gamma').profile('alpha', 'beta', 'gamma')
     shutil.copy(os.path.join(TESTS, 'testmod.dll'), game.path('gamma.dll'))
     shutil.copy(os.path.join(TESTS, 'chain_testmod.dll'), game.path('AutolootCoop.dll'))
-    result = game.run('--winmm', 20, '--run', 1000, '--load', game.path('gamma.dll'), 500)
+    result = game.run(*PATIENT, '--load', game.path('gamma.dll'), 1500)
     assert result.states() == {'alpha': 'active', 'beta': 'active', 'gamma': 'conflict'} and result.mod('gamma')['status'] == 5
     assert len(result.find('gamma stop')) == 1
-    result = game.run('--winmm', 20, '--run', 1000, '--load', 'AutolootCoop.dll', 500)
+    result = game.run(*PATIENT, '--load', 'AutolootCoop.dll', 1500)
     assert result.states() == {'alpha': 'active', 'beta': 'conflict', 'gamma': 'active'}, result.status
     # A copy that is there before us.
     game = chained('copy-in-chain', 'alpha.dll')
