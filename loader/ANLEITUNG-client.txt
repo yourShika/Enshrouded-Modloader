@@ -31,7 +31,7 @@ Von Hand
        { "schema": 1, "mode": "profile", "profile": "beide",
          "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
-  6. Das Spiel wie immer über Steam starten.
+  6. Das Spiel über Steam starten, nicht direkt über enshrouded.exe.
 
 Läuft es?
   esl\logs\esl-client.log zeigt jeden Schritt, esl\state\status.json den Zustand
@@ -48,3 +48,6 @@ Stürzt das Spiel beim Start ab?
   Einfach noch einmal starten. Der Modloader merkt sich, welcher Mod gerade
   gestartet wurde, und lässt ihn beim nächsten Mal weg. Der Grund steht in
   esl\state\status.json.
+  Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
+  ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
+         "clearQuarantine": ["<Name des Mods>"]

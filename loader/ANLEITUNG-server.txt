@@ -46,3 +46,6 @@ Entfernen
 Stürzt der Server beim Start ab?
   Noch einmal starten. Der Modloader lässt den Mod weg, der gerade gestartet
   wurde. Der Grund steht in esl\state\status.json.
+  Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
+  ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
+         "clearQuarantine": ["<Name des Mods>"]

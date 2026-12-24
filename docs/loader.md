@@ -11,7 +11,8 @@ geht es einfacher.
    Mods und den Merker des letzten Starts und lädt die gewählten DLLs.
 3. Sobald das Spiel läuft (es hat `winmm.dll` geladen, sonst nach 3 Sekunden), startet ein eigener Thread die
    Mods, einen nach dem anderen, und ruft sie danach regelmäßig auf.
-4. Nach 60 Sekunden ohne Fehler gilt diese Auswahl als gut.
+4. Nach 60 Sekunden ohne Fehler gilt der Start als geschafft. Als gute Auswahl merkt der Loader sie sich nur,
+   wenn dabei kein Mod ausgefallen ist.
 
 Fehlt der Kern oder ist er beschädigt, startet das Spiel ohne unsere Mods, und es entsteht kein neues Log.
 In allen anderen Fällen steht der Grund im Log. Ein Fenster mit einer Fehlermeldung öffnet der Loader nie.
@@ -45,7 +46,7 @@ Die Prüfungen laufen in dieser Reihenfolge, die erste zählt. `reason` erklärt
 | `duplicate_id` | derselbe Mod liegt in zwei Ordnern | einen Ordner löschen |
 | `wrong_side` | Client-Mod auf dem Server oder umgekehrt | aus diesem Profil nehmen |
 | `bad_file` | Datei fehlt, wurde geändert oder ist keine 64-Bit-DLL | neu installieren |
-| `quarantined` | das Spiel ist mit dieser Version abgestürzt | Mod aktualisieren oder freigeben |
+| `quarantined` | das Spiel endete, während diese Version geladen oder gestartet wurde | freigeben; passiert es wieder, aktualisieren |
 | `skipped_foreign` | Shroudtopia lädt diesen Mod schon | nur einen der beiden Wege benutzen |
 | `conflict` | verträgt sich nicht mit einem anderen aktiven Mod | einen ausschalten |
 | `missing_dep` | benötigter Mod, passende Loader-Version oder geprüfter Spielstand fehlt | nachinstallieren oder aktualisieren |
@@ -62,6 +63,7 @@ er dadurch, was zuletzt passiert ist:
 |---|---|
 | normal beendet, oder länger als 60 Sekunden gelaufen | normal |
 | endete, während ein Mod geladen oder gestartet wurde | dieser Mod kommt in Quarantäne, die anderen laufen |
+| endete, als die Mods geladen, aber noch nicht gestartet waren | ohne Mods |
 | endete in den ersten 60 Sekunden | nur Mods der letzten guten Auswahl; gibt es keine: ohne Mods |
 | genau diese letzte gute Auswahl hat die ersten 60 Sekunden nicht geschafft | ohne Mods |
 | endete im Loader selbst oder in einer fremden DLL aus `dinput8-chain.ini` | ohne Mods, die fremden DLLs werden genannt |
@@ -70,6 +72,13 @@ er dadurch, was zuletzt passiert ist:
 
 - Das gilt für einen Start. Scheitert dieselbe Auswahl ein zweites Mal, bleibt es dabei, bis du die Auswahl
   änderst oder sie freigibst.
+- Fällt nur ein Mod aus und das Spiel läuft weiter, zählen die 60 Sekunden ab dem letzten Fehler. Ein Absturz
+  Stunden später sperrt also nichts.
+- Das Spiel fängt eigene Abstürze oft selbst ab und beendet sich dann ordentlich, mit dem Code 42 oder 41. In den
+  ersten 60 Sekunden zählt auch das als Absturz.
+- **Starte das Spiel über Steam oder den Launcher, nicht direkt über `enshrouded.exe`.** Sonst beendet es sich
+  sofort wieder und Steam startet es neu. Trifft dieses Ende einen Mod, der gerade startet, kommt er zu Unrecht
+  in Quarantäne. Dasselbe passiert, wenn du das Spiel genau in diesem Moment beendest. Dann den Mod freigeben.
 - Die Quarantäne eines Mods endet mit einer neuen Version oder durch Freigabe im Launcher. Von Hand:
   `"clearQuarantine": ["<Mod>"]` in `mode.json` eintragen. Das gibt auch gesperrte Auswahlen frei; der Loader
   entfernt den Eintrag danach.
