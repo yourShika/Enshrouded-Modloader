@@ -21,6 +21,9 @@ public sealed class ModsViewModel : PageViewModel
     {
         List<Notice> found = FindNotices(state);
         HashSet<string> locked = state.Mods.Where(m => Quarantine.Read(state.Install).Contains((m.Id, m.EntrySha256))).Select(m => m.Id).ToHashSet();
+        // With a locked mod its own button releases the set, too.
+        if (locked.Count == 0 && state.Mods.Count > 0 && Quarantine.HasLockedSet(state.Install) && !ModeSwitch.IsReleaseWaiting(state.Install))
+            found.Add(new Notice("Eine Auswahl von Mods ist nach mehreren Abbrüchen gesperrt. Mit ihr laufen beim Start nur die zuletzt guten Mods oder keine.", Tone.Attention, "Sperre aufheben", new Command(() => Release(state))));
         return () =>
         {
             if (!Notices.Select(n => n.Text).SequenceEqual(found.Select(n => n.Text)))
@@ -31,6 +34,12 @@ public sealed class ModsViewModel : PageViewModel
                 (row, mod) => row.Update(mod, state.Mods.First(m => m.Id == mod.Id).Manifest, state.Active, locked.Contains(mod.Id)));
         };
     }
+
+    private Task Release(TargetState state) => Shell.RunAsync("Wird freigegeben …", () =>
+    {
+        ModeSwitch.ReleaseQuarantine(state.Install, state.Mods[0].Id, ShellViewModel.ChangedBy);
+        return () => Shell.ShowForNextStart("Die Sperre ist aufgehoben. Beim nächsten Start werden alle eingeschalteten Mods wieder versucht.");
+    });
 
     private List<Notice> FindNotices(TargetState state)
     {

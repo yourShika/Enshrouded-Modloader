@@ -205,6 +205,21 @@ public static class WindowTests
         Check.Equal("minimap_mod", Documents.Require(client.PathOf("esl/state/mode.json"), "mode").Texts("clearQuarantine").Single());
     });
 
+    /// <summary>The loader says "im Launcher freigegeben" also if no single mod is to blame.</summary>
+    [Test(9)]
+    public static void LockedSetIsReleased() => UiThread.Run(async () =>
+    {
+        TestInstall client = Client();
+        TestWindow window = await TestWindow.Open(client);
+        ModsViewModel mods = window.Shell.Mods;
+        Check.That(!mods.Notices.Any(n => n.ActionText == "Sperre aufheben"));
+        client.Write("esl/state/quarantine.json", """{"schema": 1, "mods": [], "snapshots": [{"snapshot": "0123456789abcdef", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
+        await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
+        await window.Press(mods.Notices.Single(n => n.ActionText == "Sperre aufheben"), nameof(Notice.ActionCommand));
+        window.Says("Die Sperre ist aufgehoben", Tone.Good);
+        Check.That(ModeSwitch.IsReleaseWaiting(client.Install) && !mods.Notices.Any(n => n.ActionText == "Sperre aufheben"));
+    });
+
     [Test(9)]
     public static void EmptyInstallationLeadsToThePackages() => UiThread.Run(async () =>
     {

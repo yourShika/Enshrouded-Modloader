@@ -301,4 +301,8 @@ public static class Quarantine
     public static IReadOnlySet<(string Id, string Sha256)> Read(Installation install) =>
         Documents.Read(install.State("quarantine.json"), "quarantine").Root?.Objects("mods").Select(m => (m.Text("id"), m.Text("sha256"))).ToHashSet()
         ?? new HashSet<(string, string)>();
+
+    /// <summary>The core also locks a set of mods that broke twice, without knowing which of them it was.</summary>
+    public static bool HasLockedSet(Installation install) =>
+        Documents.Read(install.State("quarantine.json"), "quarantine").Root?.Objects("snapshots").Any() ?? false;
 }

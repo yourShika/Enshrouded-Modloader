@@ -59,7 +59,10 @@ public static class ModeSwitch
         }
     }
 
-    /// <summary>Asks the core to end a quarantine at the next start; it removes the entry after use.</summary>
+    /// <summary>True until the next start if a quarantine was released.</summary>
+    public static bool IsReleaseWaiting(Installation install) => Documents.Read(PathOf(install), SchemaName).Root?.Texts("clearQuarantine").Any() ?? false;
+
+    /// <summary>Asks the core to end a quarantine at the next start; it removes the entry after use. Any release also frees locked sets.</summary>
     public static void ReleaseQuarantine(Installation install, string mod, string changedBy) => Change(install, changedBy, root =>
     {
         if (!root.Texts("clearQuarantine").Contains(mod))
