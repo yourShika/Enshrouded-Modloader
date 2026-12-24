@@ -452,6 +452,7 @@
         </Setter>
     </Style>
     <Style x:Key="Navigation" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="FontWeight" Value="SemiBold" />
