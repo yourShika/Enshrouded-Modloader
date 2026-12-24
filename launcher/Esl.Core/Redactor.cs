@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -13,10 +14,11 @@ public sealed class Redactor
 
     private static readonly (Regex Pattern, string Replacement)[] Forms =
     {
-        (new Regex(@"([a-z]:[\\/]+users[\\/]+)[^\\/""\r\n]+", Options), "$1<Benutzer>"),
+        (new Regex(@"([\\/]users[\\/]+)[^\\/""\r\n]+", Options), "$1<Benutzer>"),
         (new Regex(@"\b0x[0-9a-f]{16}\b", Options), "<Spieler>"),
-        (new Regex(@"\b7656119[0-9]{10}\b", Options), "<Steam-ID>"),
-        (new Regex(@"\[U:[0-9]:[0-9]+\]|\bSTEAM_[0-9]:[0-9]:[0-9]+\b", Options), "<Steam-ID>"),
+        (new Regex(@"(\bkey[""']?\s*[=:]?\s*[""']?)[0-9a-f]{16}\b", Options), "$1<Spieler>"),
+        (new Regex(@"(?<![0-9])7656119[0-9]{10}(?![0-9])", Options), "<Steam-ID>"),
+        (new Regex(@"\[?\bU:[0-9]:[0-9]+\]?|\bSTEAM_[0-9]:[0-9]:[0-9]+\b", Options), "<Steam-ID>"),
         (new Regex(@"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", Options), "<E-Mail>"),
         (new Regex(@"\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b", Options), "<IP-Adresse>"),
         (new Regex(@"(?<![0-9a-z:])(([0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?=[0-9a-f:]*::)[0-9a-f]{1,4}(:[0-9a-f]{0,4}){2,7}|::[0-9a-f]{1,4}(:[0-9a-f]{1,4}){0,6})(?![0-9a-z:])", Options), "<IP-Adresse>"),
@@ -26,7 +28,8 @@ public sealed class Redactor
     private readonly List<(string Secret, string Replacement)> secrets;
 
     private Redactor(IEnumerable<(string Secret, string Replacement)> secrets) => this.secrets = secrets
-        .Select(s => (s.Secret.Trim(), s.Replacement)).Where(s => s.Item1.Length >= 2).Distinct()
+        .Select(s => (Secret: s.Secret.Trim(), s.Replacement)).Where(s => s.Secret.Length >= 2)
+        .SelectMany(s => FormsOf(s.Secret).Select(f => (f, s.Replacement))).Distinct()
         .OrderByDescending(s => s.Item1.Length).ToList();
 
     /// <summary>Collects what must not leave the PC. These files are only read here, never exported.</summary>
@@ -35,7 +38,6 @@ public sealed class Redactor
         List<(string, string)> secrets = new()
         {
             (install.Root, "<Installation>"),
-            (install.Root.Replace(@"\", @"\\"), "<Installation>"),
             (install.Root.Replace('\\', '/'), "<Installation>"),
             (Environment.UserName, "<Benutzer>"),
             (Environment.MachineName, "<Computer>"),
@@ -95,6 +97,16 @@ public sealed class Redactor
         foreach ((Regex pattern, string replacement) in Forms)
             text = pattern.Replace(text, replacement);
         return text;
+    }
+
+    // As it is and as JSON files show it: escaped as little as possible, only ASCII, or like .NET does it.
+    private static IEnumerable<string> FormsOf(string secret)
+    {
+        string relaxed = JavaScriptEncoder.UnsafeRelaxedJsonEscaping.Encode(secret);
+        yield return secret;
+        yield return relaxed;
+        yield return string.Concat(relaxed.Select(c => c < 0x80 ? c.ToString() : $"\\u{(int)c:x4}"));
+        yield return JavaScriptEncoder.Default.Encode(secret);
     }
 
     private static IEnumerable<string> FilesBelow(string folder, string name) => Directory.Exists(folder)

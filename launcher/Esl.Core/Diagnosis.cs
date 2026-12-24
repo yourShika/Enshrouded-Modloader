@@ -51,7 +51,11 @@ public static class Diagnosis
                 return;
             using FileStream stream = Files.OpenShared(path);
             stream.Seek(Math.Max(0, stream.Length - MaxLogBytes), SeekOrigin.Begin);
+            bool isCut = stream.Position > 0;
             using StreamReader reader = new(stream, Encoding.UTF8);
+            // The rest of a cut line could be the end of a name that is no longer recognised as one.
+            if (isCut)
+                reader.ReadLine();
             parts[name] = reader.ReadToEnd();
         }
     }
