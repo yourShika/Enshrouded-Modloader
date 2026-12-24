@@ -1,0 +1,12 @@
+{
+  "schemaName": "loot_exclusions",
+  "document": {
+    "schema": 1,
+    "revision": 7,
+    "items": [
+      {
+        "id": "0x00000000"
+      }
+    ]
+  }
+}

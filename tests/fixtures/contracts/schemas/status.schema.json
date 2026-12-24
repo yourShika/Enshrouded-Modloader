@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "status",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "processCreated": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "exe": {
+      "type": "string"
+    },
+    "exeSize": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gameBuild": {
+      "type": "string"
+    },
+    "loaderVersion": {
+      "type": "string",
+      "pattern": "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}$"
+    },
+    "side": {
+      "enum": [
+        "client",
+        "server"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "profile",
+        "off",
+        "fallback",
+        "safe"
+      ]
+    },
+    "profile": {
+      "type": "string"
+    },
+    "fallbackReason": {
+      "type": "string"
+    },
+    "ready": {
+      "type": "boolean"
+    },
+    "updatedAt": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "foreign": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "version",
+          "note"
+        ]
+      }
+    },
+    "mods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "loaded",
+              "active",
+              "skipped_foreign",
+              "conflict",
+              "quarantined",
+              "failed",
+              "missing_dep",
+              "cycle",
+              "wrong_side",
+              "bad_manifest",
+              "bad_file",
+              "duplicate_id",
+              "disabled",
+              "fallback_off"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "testedBuild": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "modText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "sha256",
+          "state",
+          "status",
+          "testedBuild",
+          "reason",
+          "modText"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "pid",
+    "processCreated",
+    "exe",
+    "exeSize",
+    "gameBuild",
+    "loaderVersion",
+    "side",
+    "mode",
+    "profile",
+    "fallbackReason",
+    "ready",
+    "updatedAt",
+    "foreign",
+    "mods"
+  ]
+}

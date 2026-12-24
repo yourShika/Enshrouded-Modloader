@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "loot_menu",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "menu_key": {
+      "type": "string"
+    },
+    "position": {
+      "enum": [
+        "left-center",
+        "left-top",
+        "left-bottom",
+        "center",
+        "right-center"
+      ]
+    },
+    "migrated_from": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "menu_key"
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "schemaName": "esl.mod",
+  "document": {
+    "schema": 1,
+    "id": "loot_mod",
+    "name": "Enshrouded Loot Magnet",
+    "version": "2.0.0",
+    "authors": [
+      "yourShika"
+    ],
+    "license": "MIT",
+    "description": {
+      "de": "Automatisches Sammeln mit vier Schaltern und eigener Ausschlussliste.",
+      "en": "Auto-loot with four switches and an exclusion list."
+    },
+    "stability": "stable",
+    "sides": [
+      "both"
+    ],
+    "entry": {
+      "type": "esl-c",
+      "file": "loot_mod.dll"
+    },
+    "abi": 1,
+    "loader": ">=0.9.0 <2.0.0",
+    "game": {
+      "tested": [
+        "27410447"
+      ],
+      "policy": "warn"
+    },
+    "requires": [],
+    "optional": [],
+    "conflicts": [
+      {
+        "id": "minimap_mod",
+        "version": "<2.0.0",
+        "reason": "Minimap Plus 1.x hat noch ein eigenes F9-Menü. Bitte auf 2.0.0 aktualisieren."
+      }
+    ],
+    "groups": [
+      "autoloot"
+    ],
+    "replaces": [
+      {
+        "loader": "shroudtopia",
+        "id": "loot_mod"
+      }
+    ],
+    "counterpart": {
+      "required": false,
+      "note": {
+        "de": "Mitspieler brauchen nichts zu installieren."
+      }
+    },
+    "imports": [
+      {
+        "kind": "file",
+        "from": "mods/loot_mod/loot_settings.json",
+        "to": "config/loot_settings.json"
+      }
+    ],
+    "settings": "esl.settings.json",
+    "panels": [
+      "loot-exclusions"
+    ],
+    "files": {
+      "loot_mod.dll": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "loot_layer.dll": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "loot_layer.json": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "esl.settings.json": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "userFiles": []
+  }
+}

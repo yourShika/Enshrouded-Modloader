@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "operation": "install",
+  "mod": "loot_mod",
+  "staging": "5c1f9d5e",
+  "backup": "20261224-115810",
+  "step": "staged",
+  "startedAt": "2026-12-24T11:58:10Z"
+}

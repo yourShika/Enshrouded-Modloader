@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "profile": "beide",
+  "snapshot": "9f2c1d0a55b3e671",
+  "gameBuild": "27410447",
+  "savedAt": "2026-12-24T12:01:30Z",
+  "mods": [
+    {
+      "id": "loot_mod",
+      "version": "2.0.0",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "minimap_mod",
+      "version": "2.0.0",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ]
+}

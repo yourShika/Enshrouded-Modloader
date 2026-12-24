@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "esl.mod",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}$"
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "license": {
+      "type": "string"
+    },
+    "description": {
+      "type": "object",
+      "properties": {
+        "de": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "de"
+      ]
+    },
+    "stability": {
+      "enum": [
+        "stable",
+        "experimental"
+      ]
+    },
+    "sides": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "client",
+          "server"
+        ]
+      },
+      "minItems": 1
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "esl-c",
+            "shroudtopia"
+          ]
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+        }
+      },
+      "required": [
+        "type",
+        "file"
+      ]
+    },
+    "abi": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "loader": {
+      "type": "string",
+      "pattern": "^(>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+( (>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+)*$"
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "tested": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          }
+        },
+        "policy": {
+          "enum": [
+            "warn",
+            "block"
+          ]
+        }
+      },
+      "required": [
+        "tested",
+        "policy"
+      ]
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+( (>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+)*$"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "optional": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+( (>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+)*$"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+( (>=|<=|<|>|=)[0-9]+\\.[0-9]+\\.[0-9]+)*$"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+      }
+    },
+    "replaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "loader": {
+            "enum": [
+              "shroudtopia"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+          }
+        },
+        "required": [
+          "loader",
+          "id"
+        ]
+      }
+    },
+    "counterpart": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "object",
+          "properties": {
+            "de": {
+              "type": "string"
+            },
+            "en": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "de"
+          ]
+        }
+      },
+      "required": [
+        "required",
+        "note"
+      ]
+    },
+    "imports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "file",
+              "json-block",
+              "dir"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^(shroudtopia\\.json|mods/(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-])$"
+          },
+          "pointer": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^(config|data)/(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+          }
+        },
+        "required": [
+          "kind",
+          "from",
+          "to"
+        ]
+      }
+    },
+    "settings": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "loot-exclusions",
+          "loot-server-players"
+        ]
+      }
+    },
+    "files": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+      }
+    },
+    "userFiles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "version",
+    "sides",
+    "entry",
+    "loader",
+    "game",
+    "requires",
+    "conflicts",
+    "counterpart",
+    "files"
+  ]
+}

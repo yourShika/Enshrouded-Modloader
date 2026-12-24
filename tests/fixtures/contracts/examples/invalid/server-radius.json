@@ -1,0 +1,39 @@
+{
+  "schemaName": "loot_server_settings",
+  "document": {
+    "schema": 1,
+    "revision": 3,
+    "enabled": true,
+    "observe_only": false,
+    "limits": {
+      "categories": [
+        "ground_pickables",
+        "enemy_corpses",
+        "world_chests"
+      ],
+      "max_radius_m": 99.0,
+      "events_per_player_pass": 2,
+      "events_per_tick": 4
+    },
+    "players": {
+      "0x0123456789abcdef": {
+        "enabled": true,
+        "categories": [
+          "ground_pickables",
+          "enemy_corpses"
+        ],
+        "radius_m": {
+          "enemy_corpses": 6.0
+        },
+        "exclude": [
+          "0xACB994B8"
+        ],
+        "label": "Beispiel",
+        "consent": {
+          "confirmed_by_player": true,
+          "at": "2026-12-24T12:00:00Z"
+        }
+      }
+    }
+  }
+}

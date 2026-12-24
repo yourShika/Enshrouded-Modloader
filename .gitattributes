@@ -1,0 +1,4 @@
+
+# frozen SDK copy, compared by hash
+sdk/** -text
+tests/fixtures/** -text

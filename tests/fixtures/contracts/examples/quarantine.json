@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "mods": [
+    {
+      "id": "loot_mod",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reason": "crash_in_start",
+      "since": "2026-12-24T12:00:09Z"
+    }
+  ],
+  "snapshots": [
+    {
+      "snapshot": "9f2c1d0a55b3e671",
+      "failures": 2,
+      "since": "2026-12-24T12:00:09Z"
+    }
+  ]
+}

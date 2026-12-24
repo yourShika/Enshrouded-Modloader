@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "source": {
+    "build": "27410447",
+    "files": [
+      {
+        "name": "enshrouded.kfc",
+        "size": 9392128,
+        "mtime": "134100000000000000"
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "0xACB994B8",
+      "de": "Dietrich",
+      "en": "Lockpick",
+      "key": "lockpick",
+      "category": "tool",
+      "stack": 50
+    }
+  ]
+}

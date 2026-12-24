@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "shroudtopia",
+      "name": "Shroudtopia",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "winmm.dll",
+          "sha256": "2519ab074597c39f9241456711370cac907e86957833a7ae16705714ce6d7297",
+          "size": 120832
+        },
+        {
+          "path": "winmm.dll",
+          "contains": "shroudtopia.dll"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Shroudtopia ist aktiv. Mods im Ordner mods werden von ihm geladen."
+      }
+    },
+    {
+      "id": "greeneye",
+      "name": "Greeneye Loader",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "dbgcore.dll",
+          "contains": "Greeneye Loader"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Fremder Loader. Er läuft neben unserem und wird nicht verändert."
+      }
+    },
+    {
+      "id": "autolootcoop",
+      "name": "AutolootCoop",
+      "groups": [
+        "autoloot"
+      ],
+      "anyOf": [
+        {
+          "path": "plugins/AutolootCoop.dll"
+        }
+      ],
+      "meaning": "mod",
+      "remedy": {
+        "de": "Sammelt ebenfalls automatisch. Bitte nur einen der beiden Mods aktivieren."
+      }
+    },
+    {
+      "id": "greeneye-autoloot",
+      "name": "Greeneye's Autoloot",
+      "groups": [
+        "autoloot"
+      ],
+      "anyOf": [
+        {
+          "path": "greeneye/auto-loot/mod.json",
+          "jsonFlag": "enabled"
+        }
+      ],
+      "meaning": "mod",
+      "remedy": {
+        "de": "Sammelt ebenfalls automatisch. Bitte nur einen der beiden Mods aktivieren."
+      }
+    },
+    {
+      "id": "auto-loot-plus",
+      "name": "Auto Loot Plus",
+      "groups": [
+        "autoloot"
+      ],
+      "anyOf": [
+        {
+          "path": "mods/auto-loot-plus/mod.json"
+        }
+      ],
+      "meaning": "mod",
+      "remedy": {
+        "de": "Sammelt ebenfalls automatisch. Bitte nur einen der beiden Mods aktivieren."
+      }
+    },
+    {
+      "id": "worst-map-mod",
+      "name": "The Worst Map Mod",
+      "groups": [
+        "hud-minimap"
+      ],
+      "anyOf": [
+        {
+          "path": "greeneye/unlock-map-markers/mod.json",
+          "jsonFlag": "enabled"
+        }
+      ],
+      "meaning": "mod",
+      "remedy": {
+        "de": "Zweite Minimap. Zusammenspiel nicht geprüft."
+      }
+    },
+    {
+      "id": "shroudforge",
+      "name": "ShroudForge",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "winmm.dll",
+          "contains": "ShroudForge"
+        },
+        {
+          "path": "shroudforge"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Fremder Loader, belegt winmm.dll und die Tasten F9 und F10."
+      }
+    },
+    {
+      "id": "eml",
+      "name": "EML",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "eml.json"
+        },
+        {
+          "path": "dbghelp.dll",
+          "contains": "EML_CONSOLE"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Ändert enshrouded.kfc. Vor einem Start ohne Mods die Spieldateien in Steam prüfen."
+      }
+    },
+    {
+      "id": "kiln",
+      "name": "Kiln",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "kiln"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Kann Shroudtopia-Mods selbst laden. Unsere Mods dort nicht doppelt aktivieren."
+      }
+    },
+    {
+      "id": "emf",
+      "name": "EMF",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "emf"
+        }
+      ],
+      "meaning": "loader",
+      "remedy": {
+        "de": "Fremder Loader über dinput8.dll."
+      }
+    },
+    {
+      "id": "kfc-backup",
+      "name": "Geänderte Spieldaten",
+      "groups": [],
+      "anyOf": [
+        {
+          "path": "enshrouded.kfc.bak"
+        }
+      ],
+      "meaning": "data",
+      "remedy": {
+        "de": "Spieldaten wurden vermutlich verändert. In Steam die Dateien überprüfen."
+      }
+    }
+  ]
+}

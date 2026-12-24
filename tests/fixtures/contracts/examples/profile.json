@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "beide",
+  "name": "Beide",
+  "side": "client",
+  "mods": {
+    "minimap_mod": {
+      "enabled": true
+    },
+    "loot_mod": {
+      "enabled": true
+    }
+  },
+  "template": "beide"
+}

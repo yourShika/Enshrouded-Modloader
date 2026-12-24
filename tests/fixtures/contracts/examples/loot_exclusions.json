@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "revision": 7,
+  "items": [
+    {
+      "id": "0xACB994B8",
+      "name": "Dietrich",
+      "added": "2026-12-24T12:10:00Z"
+    },
+    {
+      "id": "0x9B99EAFE",
+      "name": "Alte Bücher",
+      "added": "2026-12-24T12:11:00Z"
+    }
+  ]
+}

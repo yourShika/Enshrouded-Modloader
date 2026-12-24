@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "players": [
+    {
+      "key": "0x0123456789abcdef",
+      "slot": 1,
+      "rights": 63,
+      "first": "2026-12-24T11:00:00Z",
+      "last": "2026-12-24T12:00:00Z",
+      "online": true
+    }
+  ]
+}

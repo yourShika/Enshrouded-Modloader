@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "item_catalog",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "build": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mtime": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "size",
+              "mtime"
+            ]
+          }
+        }
+      },
+      "required": [
+        "build",
+        "files"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^0x(?!0{8}$)[0-9A-F]{8}$"
+          },
+          "de": {
+            "type": "string"
+          },
+          "en": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "source",
+    "items"
+  ]
+}

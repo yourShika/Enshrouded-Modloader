@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "esl.settings",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^(?!.*\\.\\.)(?!.*//)(?!.*[. ](/|$))[A-Za-z0-9_][A-Za-z0-9_ ./()+-]*[A-Za-z0-9_()+-]$"
+          },
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "bool",
+              "int",
+              "float",
+              "text",
+              "enum",
+              "key"
+            ]
+          },
+          "label": {
+            "type": "object",
+            "properties": {
+              "de": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "de"
+            ]
+          },
+          "help": {
+            "type": "object",
+            "properties": {
+              "de": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "de"
+            ]
+          },
+          "default": {},
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "advanced": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file",
+          "key",
+          "type",
+          "label",
+          "default"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "fields"
+  ]
+}
