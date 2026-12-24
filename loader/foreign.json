@@ -117,7 +117,7 @@
       ],
       "meaning": "loader",
       "remedy": {
-        "de": "Fremder Loader, belegt winmm.dll und die Tasten F9 und F10."
+        "de": "Fremder Loader, belegt dbghelp.dll, in alten Ausgaben auch winmm.dll und dinput8.dll, dazu die Tasten F9 und F10."
       }
     },
     {

@@ -149,7 +149,8 @@ namespace Esl
     {
         const std::wstring temp = path + L".tmp";
         // A virus scanner or a reader that does not share deletion blocks a file for a moment.
-        const ULONGLONG end = GetTickCount64() + 300;
+        // The launcher waits as long (Files.cs).
+        const ULONGLONG end = GetTickCount64() + 500;
         const auto wait = [&] {
             Sleep(5);
             return GetTickCount64() < end;
