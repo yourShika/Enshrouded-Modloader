@@ -29,7 +29,7 @@ Von Hand
 
      esl\state\mode.json
        { "schema": 1, "mode": "profile", "profile": "beide",
-         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "user" }
+         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
   6. Das Spiel wie immer über Steam starten.
 

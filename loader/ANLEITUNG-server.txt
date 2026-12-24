@@ -25,7 +25,7 @@ Von Hand (ohne .NET, ohne Launcher)
 
      esl\state\mode.json
        { "schema": 1, "mode": "profile", "profile": "dedicated-server",
-         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "user" }
+         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
   6. Den Server wie immer starten.
 
