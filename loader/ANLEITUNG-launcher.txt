@@ -10,13 +10,14 @@ Was du brauchst
     https://dotnet.microsoft.com/download/dotnet/8.0
     Startet EslLauncher.exe nicht, fehlt meistens sie.
   - für Minimap Plus und Loot Magnet: "Microsoft Visual C++ 2015-2022
-    Redistributable" (x64), meist schon vorhanden
+    Redistributable" (x64), aktuelle Version
   - diese Zip-Dateien (nicht entpacken):
       Enshrouded-Modloader-v@VERSION@-client.zip   für das Spiel
       Enshrouded-Modloader-v@VERSION@-server.zip   nur für einen eigenen Server
       die Zip jeder Mod, die du haben willst, und zwar die mit "-esl.zip" am Ende:
         Enshrouded-Minimap-Plus-v2.0.0-esl.zip
         Enshrouded-Loot-Magnet-v2.0.0-esl.zip
+        Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip   nur für einen eigenen Server
       Nicht die mit "shroudtopia" im Namen: Sie ist für den alten Loader.
   Administratorrechte brauchst du nicht. Das Programm lädt nichts aus dem
   Internet und verschickt nichts.
@@ -34,7 +35,8 @@ Einrichten
      enshrouded.exe liegt.
   5. Links auf "Pakete", dann "Paket installieren …". Zuerst die Zip des Modloaders
      wählen. Es erscheint eine Vorschau, geändert ist noch nichts. "Installieren"
-     führt sie aus.
+     führt sie aus. Meldet das Programm eine fremde dinput8.dll, hilft der
+     Abschnitt "Fremde dinput8.dll" weiter unten.
   6. Schritt 5 mit der "-esl.zip" jeder Mod wiederholen.
   7. Nur wenn du Mods bisher mit Shroudtopia benutzt: links auf "Andere Loader",
      dann "Shroudtopia ausschalten …" und "Ausschalten". Sonst laufen dort weiter
@@ -44,6 +46,8 @@ Einrichten
 Spielen
   1. Oben unter "Aktives Profil" wählen: "Beide", "Nur Minimap", "Nur Loot" oder
      "Vanilla" (keine Mod). Einzelne Mods schaltest du links unter "Mods".
+     Hattest du den Modloader vorher von Hand eingerichtet, fehlen einige davon:
+     links unter "Profile" mit der passenden Vorlage anlegen.
   2. "Mit Profil starten". Das Spiel startet über Steam.
   3. Läuft das Spiel, steht unter "Mods" bei jeder Mod "tatsächlich geladen". Steht
      dort etwas anderes, steht der Grund daneben.
@@ -60,6 +64,15 @@ Das Spiel stürzt ab?
   gestartet wurde. "Mods" nennt den Grund, "Sperre aufheben" versucht es wieder.
   Hilft das nicht: "Ohne Mods starten".
   Für eine Fehlermeldung: "Diagnose", dann "Bericht speichern …".
+
+Fremde dinput8.dll
+  Sie gehört zu einem anderen Mod und wird nie überschrieben. Willst du beide
+  benutzen, benenne sie um, zum Beispiel in andere.dll, und lege daneben die
+  Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
+       [Chain]
+       andere.dll
+  Installiere dann den Modloader noch einmal. Ob der andere Mod das verträgt, ist
+  nicht geprüft.
 
 Rückgängig machen
   - Letzte Installation oder Entfernung: "Pakete", "Rückgängig …", "Rückgängig
@@ -81,10 +94,14 @@ Alles entfernen
 
 Dedicated Server
   Oben "Dedicated Server" wählen. Alles geht wie beim Spiel, mit diesen
-  Unterschieden: Der Ordner ist der mit enshrouded_server.exe, der Modloader kommt
-  aus der Zip mit "server" im Namen, und statt "Mit Profil starten" heißt es "Server
-  starten". Mit "Geordnet stoppen" speichert der Server und beendet sich. Der
-  Server-Teil von Loot Magnet sammelt erst, wenn du unter "Freigaben" Spieler
+  Unterschieden:
+  - Der Ordner ist der mit enshrouded_server.exe.
+  - Der Modloader kommt aus der Zip mit "server" im Namen.
+  - Von den Mods gehört nur Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip auf den
+    Server. Minimap Plus hat keinen Server-Teil.
+  - Statt "Mit Profil starten" heißt es "Server starten". Mit "Geordnet stoppen"
+    speichert der Server und beendet sich.
+  Der Server-Teil von Loot Magnet sammelt erst, wenn du unter "Freigaben" Spieler
   freigibst.
 
 Kommandozeile

@@ -13,6 +13,11 @@ Von Hand (ohne .NET, ohne Launcher)
   1. Den Server beenden und seinen Ordner sichern.
   2. Gibt es im Serverordner (dort liegt enshrouded_server.exe) schon eine
      dinput8.dll? Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
+     Willst du beide benutzen, benenne sie um, zum Beispiel in andere.dll, und
+     lege daneben die Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
+       [Chain]
+       andere.dll
+     Ob der andere Mod das verträgt, ist nicht geprüft.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Serverordner kopieren.
   4. Die Zip des Server-Mods in einen Ordner mit seiner Kennung entpacken. Es muss
      die mit "Server" im Namen und "-esl.zip" am Ende sein:
@@ -30,6 +35,8 @@ Von Hand (ohne .NET, ohne Launcher)
          "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
   6. Den Server wie immer starten.
+  Loot Magnet Server sammelt danach noch für niemanden. Wie du Spieler freigibst,
+  steht in der ANLEITUNG.txt in seiner Zip.
 
 Mit dem Launcher (eigenes Paket "Enshrouded-Launcher", braucht .NET 8)
   Diese Zip dafür nicht entpacken. Im Fenster "Dedicated Server" wählen, dann

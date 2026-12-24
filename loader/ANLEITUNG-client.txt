@@ -6,7 +6,7 @@ nichts am Spiel.
 
 Voraussetzungen
   - Windows 10 oder 11 (x64), Enshrouded über Steam
-  - Microsoft Visual C++ 2015-2022 Redistributable (x64), meist schon vorhanden.
+  - Microsoft Visual C++ 2015-2022 Redistributable (x64), aktuelle Version.
     Minimap Plus, Loot Magnet und Mods im alten Shroudtopia-Format brauchen sie.
 
 Einfacher Weg
@@ -18,7 +18,12 @@ Einfacher Weg
 Von Hand
   1. Enshrouded beenden.
   2. Gibt es im Spielordner (dort liegt enshrouded.exe) schon eine dinput8.dll?
-     Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
+     Dann NICHT überschreiben. Sie gehört zu einem anderen Mod. Willst du beide
+     benutzen, benenne sie um, zum Beispiel in andere.dll, und lege daneben die
+     Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
+       [Chain]
+       andere.dll
+     Ob der andere Mod das verträgt, ist nicht geprüft.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Spielordner kopieren.
   4. Die Zip jedes Mods in einen Ordner mit seiner Kennung entpacken. Es muss die
      mit "-esl.zip" am Ende sein, nicht die mit "shroudtopia" im Namen:
