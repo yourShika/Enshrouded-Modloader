@@ -21,15 +21,18 @@ public sealed class Operation : IDisposable
     /// <summary>German text if a cut-off operation was cleaned up at the start, else null.</summary>
     public string? Recovered { get; private init; }
 
-    /// <summary>Takes the lock and cleans up first. Refuses while the program of this folder runs.</summary>
-    public static Operation Begin(Installation install)
+    /// <summary>
+    /// Takes the lock and cleans up first. Refuses while the program of this folder runs. whileRunning: for
+    /// changes that the running program allows; a cut-off exchange still has to wait for its end.
+    /// </summary>
+    public static Operation Begin(Installation install, bool whileRunning = false)
     {
         SafeNames.Resolve(install.Root, "esl/state");
         FileLock held = FileLock.TryAcquire(install.State("operation.lock"), FileLock.DefaultWait)
             ?? throw new EslException(ExitCode.OtherOperationRunning, "Eine andere Installation läuft gerade.");
         try
         {
-            if (Processes.IsRunning(install.ExePath))
+            if (!(whileRunning && !Journal.Exists(install)) && Processes.IsRunning(install.ExePath))
                 throw new EslException(ExitCode.GameRunning, $"Der {install.Side.Title()} läuft noch. Bitte zuerst beenden.");
             return new Operation(install, held) { Recovered = Journal.Recover(install) };
         }
@@ -40,11 +43,36 @@ public sealed class Operation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Called by every program before it looks at an installation: finishes or takes back an operation that was
+    /// cut off (contracts 6). Without one it does nothing and creates nothing.
+    /// </summary>
+    public static CutOffOperation CleanUp(Installation install)
+    {
+        if (!Journal.Exists(install))
+            return new CutOffOperation("", "");
+        try
+        {
+            using Operation operation = Begin(install);
+            return new CutOffOperation(operation.Recovered ?? "", "");
+        }
+        catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
+        {
+            return new CutOffOperation("", $"Eine Installation ist nicht abgeschlossen. Bis dahin lädt der Modloader keine Mods. {e.Message}");
+        }
+    }
+
     public void Dispose() => operationLock.Dispose();
 }
 
+/// <summary>German texts, empty if there is nothing to say. Recovered: what was just cleaned up. Pending: why it is still there.</summary>
+public sealed record CutOffOperation(string Recovered, string Pending);
+
 /// <summary>One file or folder that is exchanged as a whole. New is null if it is only removed.</summary>
 internal sealed record SwapTarget(string Path, string? New);
+
+/// <summary>One file or folder that an import adds. Prepared: where it waits (relative to staging). Hash: of its content.</summary>
+internal sealed record AddedTarget(string Path, string Prepared, string Hash);
 
 /// <summary>
 /// Exchanges files and folders so that a cut at any moment ends in the old or the new state. Everything
@@ -72,6 +100,8 @@ internal sealed class Journal
     /// <summary>Called after every step. The tests cut the operation off here.</summary>
     internal static Action<string>? StepReached { get; set; }
 
+    public static bool Exists(Installation install) => File.Exists(PathOf(install));
+
     private static string PathOf(Installation install) => install.State("journal.json");
 
     private string Staging => Path.Combine(install.StagingDirectory, root.Text("staging"));
@@ -79,11 +109,11 @@ internal sealed class Journal
     private string Backup => Path.Combine(install.BackupDirectory, root.Text("backup"));
 
     /// <summary>
-    /// Runs an exchange. created: files and folders (relative) that the imports add; they are removed again
-    /// if the exchange is taken back. An error takes everything back and ends with exit code 11.
+    /// Runs an exchange. created: what the imports add; it is removed again if the exchange is taken back. An
+    /// error takes everything back and ends with exit code 11.
     /// </summary>
     public static void Run(Installation install, string operation, string mod, string staging, string backup,
-        IReadOnlyList<SwapTarget> targets, IReadOnlyList<string> created, Action import, Action writeLedger)
+        IReadOnlyList<SwapTarget> targets, IReadOnlyList<AddedTarget> created, Action import, Action writeLedger)
     {
         JsonArray list = new();
         foreach (SwapTarget target in targets)
@@ -106,7 +136,7 @@ internal sealed class Journal
             ["startedAt"] = Documents.Now(),
             ["hadLedger"] = File.Exists(Ledger.PathOf(install)),
             ["targets"] = list,
-            ["created"] = JsonAccess.ToArray(created),
+            ["created"] = new JsonArray(created.Select(c => (JsonNode)new JsonObject { ["path"] = c.Path, ["prepared"] = c.Prepared, ["sha256"] = c.Hash }).ToArray()),
         });
         try
         {
@@ -172,17 +202,14 @@ internal sealed class Journal
             if (Files.Exists(Old(target)))
                 Files.Move(Old(target), live);
         }
-        foreach (string path in root.Texts("created"))
+        foreach (JsonObject added in root.Objects("created"))
         {
-            string full = Files.Join(install.Root, path);
-            if (Files.Exists(full))
-                Files.Delete(full);
+            // Somebody else may have made or changed it since: only what is surely the import goes.
+            string live = Live(added);
+            if (!Files.Exists(Path.Combine(Staging, added.Text("prepared"))) && Files.Exists(live) && Files.HashOfTree(live) == added.Text("sha256"))
+                Files.Delete(live);
         }
-        string ledger = Ledger.PathOf(install);
-        if (root.Flag("hadLedger"))
-            Files.WriteAtomic(ledger, Files.ReadAll(LedgerBefore));
-        else
-            File.Delete(ledger);
+        Ledger.Restore(install, root.Flag("hadLedger") ? Files.ReadAll(LedgerBefore) : null);
         Finish();
         TryDelete(Backup);
     }
@@ -195,7 +222,7 @@ internal sealed class Journal
     }
 
     // Leftovers do no harm, the next operation removes them.
-    private static void TryDelete(string directory)
+    internal static void TryDelete(string directory)
     {
         try
         {
@@ -223,13 +250,15 @@ internal sealed class Journal
     // The journal lies in the game folder. A changed one must not lead anywhere else.
     private void CheckPaths()
     {
-        IEnumerable<string> names = root.Objects("targets").Select(t => t.Text("path")).Concat(root.Texts("created"))
+        List<string> created = root.Objects("created").Select(c => c.Text("path")).ToList();
+        IEnumerable<string> names = root.Objects("targets").Select(t => t.Text("path")).Concat(created)
             .Concat(root.Objects("targets").Where(t => t["new"] != null).Select(t => t.Text("new")))
+            .Concat(root.Objects("created").Select(c => c.Text("prepared")))
             .Append(root.Text("staging")).Append(root.Text("backup"));
         foreach (string name in names)
             SafeNames.Resolve(install.Root, name);
         bool foreign = root.Objects("targets").Any(t => !Installer.IsOwnTarget(t.Text("path")))
-            || root.Texts("created").Any(c => !c.StartsWith("esl/config/", StringComparison.Ordinal) && !c.StartsWith("esl/data/", StringComparison.Ordinal));
+            || created.Any(c => !c.StartsWith("esl/config/", StringComparison.Ordinal) && !c.StartsWith("esl/data/", StringComparison.Ordinal));
         if (foreign)
             throw new EslException(ExitCode.InternalError, "Das Protokoll einer unterbrochenen Installation (journal.json) passt nicht zu diesem Ordner. Es wurde nichts geändert.");
     }

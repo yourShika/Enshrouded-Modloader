@@ -53,9 +53,23 @@ internal sealed class Commands
         string side = arguments.Option("--side") ?? "client";
         if (side is not ("client" or "server"))
             throw new EslException(ExitCode.Usage, "--side erwartet client oder server.");
-        target = new Lazy<Installation>(() => Installation.Open(folder
+        target = new Lazy<Installation>(() => CleanedUp(Installation.Open(folder
             ?? Steam.Find(steamPath).FirstOrDefault(i => i.Side.Id() == side)?.Folder
-            ?? throw new EslException(ExitCode.InstallNotFound, "Es wurde keine Installation gefunden. Bitte den Ordner mit --install angeben.")));
+            ?? throw new EslException(ExitCode.InstallNotFound, "Es wurde keine Installation gefunden. Bitte den Ordner mit --install angeben."))));
+    }
+
+    /// <summary>Before anything else is said about an installation: a cut-off operation is cleaned up or named.</summary>
+    private Installation CleanedUp(Installation install)
+    {
+        CutOffOperation found = Operation.CleanUp(install);
+        foreach ((string key, string text) in new[] { ("recovered", found.Recovered), ("pending", found.Pending) })
+        {
+            if (text.Length == 0)
+                continue;
+            output.Data[key] = text;
+            output.Line(text);
+        }
+        return install;
     }
 
     private Installation Target => target.Value;
@@ -126,6 +140,8 @@ internal sealed class Commands
         output.Data["loader"] = proxy.ToString().ToLowerInvariant();
         output.Data["on"] = mode.On;
         output.Data["profile"] = status.Profile;
+        string ledgerProblem = Ledger.Read(Target).Problem;
+        output.Data["ledgerProblem"] = ledgerProblem;
         output.Data["running"] = Processes.IsRunning(Target.ExePath);
         output.Data["mode"] = status.Mode;
         output.Data["fallbackReason"] = status.FallbackReason;
@@ -144,6 +160,8 @@ internal sealed class Commands
             ProxyState.Foreign => "Modloader: „dinput8.dll“ gehört einem anderen Programm",
             _ => "Modloader: nicht installiert",
         });
+        if (ledgerProblem.Length > 0)
+            output.Line(ledgerProblem);
         if (status.Profile.Length > 0)
             output.Line($"Profil: {status.Profile}");
         if (status.FallbackReason.Length > 0)

@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Text.Json.Nodes;
 
 namespace Esl.Core;
 
@@ -38,27 +37,10 @@ public static class LegacyExport
         List<TrailCopy> copies = Plan(install);
         if (copies.Count == 0)
             return copies;
-        string backup = Backups.NewName(install);
-        Ledger ledger = Ledger.Read(install);
+        string source = Path.Combine(install.DataOf(ModId), "cave_trails");
+        ForeignEdits.Write(install, Backups.NewName(install), copies.Select(c => ($"{TargetFolder}/{c.File}", Files.ReadAll(Path.Combine(source, c.File)))).ToList(), "export-legacy");
         foreach (TrailCopy copy in copies)
-        {
-            string path = $"{TargetFolder}/{copy.File}";
-            string from = Path.Combine(install.DataOf(ModId), "cave_trails", copy.File);
-            string to = Files.Join(install.Root, path);
-            byte[] data = Files.ReadAll(from);
-            if (File.Exists(to))
-            {
-                Files.Copy(to, Files.Join(Path.Combine(install.BackupDirectory, backup), path));
-                ledger.Root.List("foreignEdits").Add(new JsonObject
-                {
-                    ["path"] = path, ["before"] = Files.Sha256(to), ["after"] = Files.Sha256(data),
-                    ["backup"] = $"{backup}/{path}", ["what"] = "export-legacy", ["at"] = Documents.Now(),
-                });
-            }
-            Files.WriteAtomic(to, data);
-            File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
-        }
-        ledger.Save();
+            File.SetLastWriteTimeUtc(Files.Join(install.Root, $"{TargetFolder}/{copy.File}"), File.GetLastWriteTimeUtc(Path.Combine(source, copy.File)));
         return copies;
     }
 

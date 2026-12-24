@@ -11,7 +11,7 @@ namespace Esl.Core;
 public static class ForeignEdits
 {
     private const string What = "root active=false";
-    /// <summary>Stands for a settings file that did not exist.</summary>
+    /// <summary>Stands for a settings file that did not exist. The ledger wants a hash, so such an edit has this one and no backup.</summary>
     private static readonly byte[] NoFile = "{}"u8.ToArray();
 
     /// <summary>What will change, for the question to the user. Null if there is nothing to switch off.</summary>
@@ -39,17 +39,34 @@ public static class ForeignEdits
         {
             throw new EslException(ExitCode.InternalError, "„shroudtopia.json“ ist beschädigt und wird nicht geändert.", e);
         }
-        string backup = $"{Backups.NewName(install)}/{ForeignScanner.ShroudtopiaConfig}";
-        Files.WriteAtomic(Files.Join(install.BackupDirectory, backup), before);
-        // First the note, then the change: a cut in between leaves a note that undo recognises as not done.
+        Write(install, Backups.NewName(install), new[] { (ForeignScanner.ShroudtopiaConfig, after) }, What);
+    }
+
+    /// <summary>
+    /// Writes foreign files so that Undo can take all of them back together: backups, then the note, then the
+    /// files. A cut in between leaves notes that Undo recognises as not done.
+    /// </summary>
+    internal static void Write(Installation install, string stamp, IReadOnlyList<(string Path, byte[] Data)> files, string what)
+    {
         Ledger ledger = Ledger.Read(install);
-        ledger.Root.List("foreignEdits").Add(new JsonObject
+        ledger.MakeWritable();
+        // Also without any old file: the folder keeps its name from being used twice.
+        Directory.CreateDirectory(Path.Combine(install.BackupDirectory, stamp));
+        foreach ((string path, byte[] data) in files)
         {
-            ["path"] = ForeignScanner.ShroudtopiaConfig, ["before"] = Files.Sha256(before), ["after"] = Files.Sha256(after),
-            ["backup"] = backup, ["what"] = What, ["at"] = Documents.Now(),
-        });
+            string live = Files.Join(install.Root, path);
+            bool isNew = !File.Exists(live);
+            if (!isNew)
+                Files.Copy(live, Files.Join(Path.Combine(install.BackupDirectory, stamp), path));
+            ledger.Root.List("foreignEdits").Add(new JsonObject
+            {
+                ["path"] = path, ["before"] = isNew ? Files.Sha256(NoFile) : Files.Sha256(live), ["after"] = Files.Sha256(data),
+                ["backup"] = $"{stamp}/{path}", ["what"] = what, ["at"] = Documents.Now(),
+            });
+        }
         ledger.Save();
-        Files.WriteAtomic(path, after);
+        foreach ((string path, byte[] data) in files)
+            Files.WriteAtomic(Files.Join(install.Root, path), data);
     }
 
     /// <summary>
@@ -61,6 +78,7 @@ public static class ForeignEdits
     {
         using Operation operation = Operation.Begin(install);
         Ledger ledger = Ledger.Read(install);
+        ledger.MakeWritable();
         string stamp = ledger.Root.Objects("foreignEdits").LastOrDefault() is JsonObject last ? StampOf(last)
             : throw new EslException(ExitCode.Usage, "Es gibt keine Änderung an fremden Dateien, die zurückgenommen werden kann.");
         List<string> restored = new();
@@ -81,7 +99,7 @@ public static class ForeignEdits
         string path = SafeNames.Resolve(install.Root, edit.Text("path"));
         string backup = SafeNames.Resolve(install.BackupDirectory, edit.Text("backup"));
         string present = File.Exists(path) ? Files.Sha256(path) : "";
-        if (present == edit.Text("after") && edit.Text("before") == Files.Sha256(NoFile))
+        if (present == edit.Text("after") && edit.Text("before") == Files.Sha256(NoFile) && !File.Exists(backup))
             File.Delete(path);
         else if (present == edit.Text("after") && File.Exists(backup))
             Files.WriteAtomic(path, Files.ReadAll(backup));

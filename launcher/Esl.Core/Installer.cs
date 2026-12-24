@@ -18,6 +18,8 @@ public sealed class OperationReport
     public List<string> Warnings { get; } = new();
     public List<string> Notes { get; } = new();
     public List<ImportResult> Imports { get; } = new();
+    /// <summary>Only in the preview of a package: hash of the zip that was looked at.</summary>
+    public string PackageSha256 { get; set; } = "";
     /// <summary>Folder name of the backup; empty in a preview.</summary>
     public string Backup { get; set; } = "";
 }
@@ -34,13 +36,18 @@ public static class Installer
     public static OperationReport PreviewInstall(Installation install, string zip)
     {
         using Package package = Package.Open(zip);
-        return package.IsLoader ? PlanLoader(install, package).Report : PlanMod(install, package.Manifest!, package).Report;
+        OperationReport report = package.IsLoader ? PlanLoader(install, package).Report : PlanMod(install, package.Manifest!, package).Report;
+        report.PackageSha256 = package.Sha256;
+        return report;
     }
 
-    public static OperationReport Install(Installation install, string zip)
+    /// <summary>previewed: PackageSha256 of the preview that the user saw. Another content is refused.</summary>
+    public static OperationReport Install(Installation install, string zip, string? previewed = null)
     {
         using Operation operation = Operation.Begin(install);
         using Package package = Package.Open(zip);
+        if (previewed != null && previewed != package.Sha256)
+            throw new PackageChangedException(zip);
         Plan plan = package.IsLoader ? PlanLoader(install, package) : PlanMod(install, package.Manifest!, package);
         OperationReport report = Execute(operation, plan, staging =>
         {
@@ -75,10 +82,11 @@ public static class Installer
     {
         using Operation operation = Operation.Begin(install);
         Manifest manifest = ModStore.Require(install, mod);
+        Ledger ledger = Ledger.Read(install);
+        ledger.MakeWritable();
         string staging = NewStaging(install);
         Importer importer = Importer.Prepare(install, manifest, manifest, staging, again: true);
         importer.Apply();
-        Ledger ledger = Ledger.Read(install);
         if (importer.Record(ledger))
             ledger.Save();
         if (Directory.Exists(install.StagingDirectory))
@@ -189,6 +197,8 @@ public static class Installer
                 if (isOwn)
                     plan.Parts.Add(new Part(proxy, null, new List<string>()));
             }
+            if (plan.Parts.Any(p => p.Target == Installation.ProxyName))
+                WarnAboutChain(install, plan);
         }
         else
         {
@@ -240,6 +250,15 @@ public static class Installer
             return;
         plan.Parts.Add(new Part(present, had ? Restored(target) : null, new List<string>()));
         plan.Report.Changes.Add(new PlannedChange(present, !had ? "entfernt" : state == ProxyState.Missing ? "neu" : "ersetzt"));
+        if (!had && state == ProxyState.Ours)
+            WarnAboutChain(install, plan);
+    }
+
+    private static void WarnAboutChain(Installation install, Plan plan)
+    {
+        List<string> chained = Proxy.ChainedDlls(install);
+        if (chained.Count > 0)
+            plan.Report.Warnings.Add($"Über „dinput8-chain.ini“ startet der Modloader auch: {string.Join(", ", chained)}. Ohne ihn startet das nicht mehr.");
     }
 
     private static string Restored(string target) => "restore/" + target.Replace('/', '+');
@@ -287,9 +306,11 @@ public static class Installer
     {
         Installation install = operation.Install;
         SafeNames.Resolve(install.Root, "esl/staging");
+        Ledger.Read(install).MakeWritable();
         string staging = NewStaging(install);
         string backup = "";
         Importer? importer = null;
+        List<AddedTarget> added = new();
         List<SwapTarget> targets = new();
         try
         {
@@ -305,7 +326,10 @@ public static class Installer
             foreach (Part part in plan.Parts)
                 targets.Add(new SwapTarget(part.Target, Prepare(install, staging, part)));
             if (plan.Manifest != null)
+            {
                 importer = Importer.Prepare(install, plan.Manifest, plan.Previous, staging, again: false);
+                added = importer.Created(staging);
+            }
             backup = Backups.Create(install, plan.Report.Operation, plan.Report.Mod, targets.Select(t => t.Path).ToList());
         }
         catch
@@ -314,7 +338,7 @@ public static class Installer
             Files.Delete(install.StagingDirectory);
             throw;
         }
-        Journal.Run(install, plan.Report.Operation, plan.Report.Mod, Path.GetFileName(staging), backup, targets, importer?.Created ?? new List<string>(),
+        Journal.Run(install, plan.Report.Operation, plan.Report.Mod, Path.GetFileName(staging), backup, targets, added,
             () => importer?.Apply(),
             () =>
             {

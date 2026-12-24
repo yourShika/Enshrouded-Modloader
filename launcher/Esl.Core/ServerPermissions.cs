@@ -111,6 +111,12 @@ public sealed class ServerPermissions
             player["label"] = label;
     });
 
+    /// <summary>Switches one category of a player and leaves the others as the file has them now.</summary>
+    public void SetCategory(string key, string category, bool on) => ChangePlayer(key, player => Switch(player, category, on));
+
+    /// <summary>Switches one category of the whole server and leaves the others as the file has them now.</summary>
+    public void SetLimitCategory(string category, bool on) => Change(root => Switch(root.Child("limits"), category, on));
+
     public void Exclude(string key, string itemId, bool add) => ChangePlayer(key, player =>
     {
         string id = ItemCatalog.RequireId(itemId);
@@ -172,6 +178,13 @@ public sealed class ServerPermissions
         categories.FirstOrDefault(c => !AllCategories.Contains(c)) is string unknown
             ? throw new EslException(ExitCode.Usage, $"„{unknown}“ ist keine Kategorie. Möglich sind: {string.Join(", ", AllCategories)}.")
             : categories.Distinct().ToList();
+
+    private static void Switch(JsonObject owner, string category, bool on)
+    {
+        CheckCategories(new[] { category });
+        List<string> present = owner.Texts("categories");
+        owner["categories"] = JsonAccess.ToArray(AllCategories.Where(c => c == category ? on : present.Contains(c)));
+    }
 
     private void ChangePlayer(string key, Action<JsonObject> change) => Change(root =>
     {

@@ -10,10 +10,21 @@ public static class Verifier
     {
         List<VerifyFinding> findings = new();
         Ledger ledger = Ledger.Read(install);
+        if (ledger.Problem.Length > 0)
+            findings.Add(new VerifyFinding("esl/state/ledger.json", ledger.Problem, false));
         foreach (System.Text.Json.Nodes.JsonObject entry in ledger.Entries())
         {
             string path = entry.Text("path");
-            string full = SafeNames.Resolve(install.Root, path);
+            string full;
+            try
+            {
+                full = SafeNames.Resolve(install.Root, path);
+            }
+            catch (EslException e)
+            {
+                findings.Add(new VerifyFinding(path, e.Message, false));
+                continue;
+            }
             if (path == Installation.ProxyName && !File.Exists(full) && File.Exists(install.ProxyOffPath))
                 full = install.ProxyOffPath;
             if (!File.Exists(full))

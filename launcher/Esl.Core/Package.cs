@@ -45,6 +45,9 @@ public sealed class Package : IDisposable
 
     public bool IsLoader => Manifest == null;
 
+    /// <summary>Hash of the zip file itself.</summary>
+    public string Sha256 { get; private set; } = "";
+
     /// <summary>Remarks for the user, for example about the unknown origin.</summary>
     public List<string> Notes { get; } = new();
 
@@ -64,6 +67,8 @@ public sealed class Package : IDisposable
             package.CheckEntries();
             package.Recognise();
             package.CheckSumFile(path);
+            // Read through a second handle: the open one lets nobody write.
+            package.Sha256 = Files.Sha256(path);
             return package;
         }
         catch (Exception e)

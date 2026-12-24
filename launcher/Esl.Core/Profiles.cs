@@ -103,23 +103,59 @@ public static class Profiles
 
     /// <summary>
     /// Back to the switches of the template (without one: everything off) and to the settings after the
-    /// installation. The present settings are kept in a backup folder. Returns its name.
+    /// installation. The present settings are kept in a backup folder. Returns its name. Any error, for
+    /// example an open file, leaves the profile as it was.
     /// </summary>
     public static string Reset(Installation install, string id)
     {
+        using Operation operation = Operation.Begin(install, whileRunning: true);
         Profile profile = Require(install, id);
-        string backup = Backups.NewName(install);
-        string kept = Path.Combine(install.BackupDirectory, backup, "profil", id);
-        Files.Copy(PathOf(install, id), Path.Combine(kept, id + ".json"));
         string settings = Path.Combine(install.ConfigDirectory, id);
-        if (Directory.Exists(settings))
+        string template = Path.Combine(install.ConfigDirectory, Installation.TemplateFolder);
+        string staging = Path.Combine(install.StagingDirectory, "reset"), old = Path.Combine(staging, "old"), next = Path.Combine(staging, "new");
+        string backup = Backups.NewName(install);
+        try
         {
-            Files.CopyDirectory(settings, Path.Combine(kept, "config"));
-            Files.Delete(settings);
+            string kept = Path.Combine(install.BackupDirectory, backup, "profil", id);
+            Files.Copy(PathOf(install, id), Path.Combine(kept, id + ".json"));
+            if (Directory.Exists(settings))
+                Files.CopyDirectory(settings, Path.Combine(kept, "config"));
+            if (Directory.Exists(template))
+                Files.CopyDirectory(template, next);
+            // A folder with an open file cannot be renamed, so it goes as a whole or not at all.
+            if (Directory.Exists(settings))
+                Files.Move(settings, old);
+            if (Directory.Exists(next))
+                Files.Move(next, settings);
+            SwitchTo(TemplateMods(install, profile.Template) ?? Array.Empty<string>());
+            return backup;
         }
-        CopySettings(install, Installation.TemplateFolder, id);
-        string[] mods = TemplateMods(install, profile.Template) ?? Array.Empty<string>();
-        Change(install, id, root =>
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or EslException)
+        {
+            throw new EslException(ExitCode.RolledBack, $"Das Profil wurde nicht zurückgesetzt, {PutBack()}. Grund: {e.Message}", e);
+        }
+        finally
+        {
+            Journal.TryDelete(install.StagingDirectory);
+        }
+
+        string PutBack()
+        {
+            try
+            {
+                if (Directory.Exists(old) && Directory.Exists(settings))
+                    Files.Move(settings, next);
+                if (Directory.Exists(old))
+                    Files.Move(old, settings);
+                return "es ist alles wie vorher";
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return $"seine alten Einstellungen liegen in der Sicherung {backup}";
+            }
+        }
+
+        void SwitchTo(string[] mods) => Change(install, id, root =>
         {
             JsonObject switches = root.Child("mods");
             foreach (string mod in switches.Select(m => m.Key).ToList())
@@ -127,7 +163,6 @@ public static class Profiles
             foreach (string mod in mods)
                 switches.Child(mod)["enabled"] = true;
         });
-        return backup;
     }
 
     /// <summary>

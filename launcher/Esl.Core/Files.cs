@@ -79,6 +79,10 @@ public static class Files
         }
     }
 
+    /// <summary>Hash of a file, or of the names and contents of all files below a folder.</summary>
+    public static string HashOfTree(string path) => !Directory.Exists(path) ? Sha256(path)
+        : Sha256(System.Text.Encoding.UTF8.GetBytes(string.Concat(List(path).Select(f => $"{f}\n{Sha256(Join(path, f))}\n"))));
+
     /// <summary>Copies one file and keeps its time stamp. The target must not exist.</summary>
     public static void Copy(string source, string target)
     {

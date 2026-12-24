@@ -34,8 +34,9 @@ internal sealed class Importer
 
     public IReadOnlyList<ImportResult> Results => results;
 
-    /// <summary>Files and folders (relative to the installation) that Apply will add.</summary>
-    public List<string> Created => moves.Select(m => m.Target).ToList();
+    /// <summary>What Apply will add. staging: the folder that Prepare got.</summary>
+    public List<AddedTarget> Created(string staging) =>
+        moves.Select(m => new AddedTarget(m.Target, SafeNames.Relative(staging, m.Prepared), Files.HashOfTree(m.Prepared))).ToList();
 
     /// <summary>
     /// previous: the version in our own store. If it was made for Shroudtopia, its user files lie in its own

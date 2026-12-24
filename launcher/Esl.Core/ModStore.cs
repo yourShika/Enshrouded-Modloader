@@ -37,7 +37,16 @@ public static class ModStore
     {
         foreach ((string file, string hash) in manifest.ModFiles.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
-            string path = SafeNames.Resolve(folder, file);
+            string path;
+            try
+            {
+                path = SafeNames.Resolve(folder, file);
+            }
+            catch (EslException e)
+            {
+                // A link. It makes this mod unusable, not the whole list.
+                return $"{e.Message} Bitte entferne sie und installiere die Mod neu.";
+            }
             if (!File.Exists(path))
                 return $"Die Datei „{file}“ fehlt. Bitte die Mod neu installieren.";
             if (!file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
