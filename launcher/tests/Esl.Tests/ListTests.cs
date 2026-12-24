@@ -87,6 +87,35 @@ public static class ExclusionTests
         Check.Fails(ExitCode.InternalError, list.Reset);
     }
 
+    /// <summary>The mod takes a list above 1 MB for damaged, so the launcher neither writes nor believes one.</summary>
+    [Test(6)]
+    public static void NoListThatTheModWouldNotRead()
+    {
+        const string path = Config + "loot_exclusions.json";
+        TestInstall test = new TestInstall().WithLoader();
+        Exclusions list = new(test.Install, "beide");
+        list.Add(new[] { new Exclusion("0x00000001", "x") });
+        string before = test.Read(path), copy = test.Read(path + ".bak");
+        int room = Documents.MaxSharedBytes - Packages.Text(before).Length;
+        EslException e = Check.Fails(ExitCode.Usage, () => list.Add(new[] { new Exclusion("0x00000002", new string('n', room)) }));
+        Check.That(e.Message.Contains("loot_exclusions.json") && e.Message.Contains("größer als 1 MB"), e.Message);
+        Check.Equal(before, test.Read(path));
+        Check.Equal(copy, test.Read(path + ".bak"));
+
+        // The entry itself needs less than 200 characters around its name.
+        list.Add(new[] { new Exclusion("0x00000002", new string('n', room - 200)) });
+        Check.That(new FileInfo(test.PathOf(path)).Length is > Documents.MaxSharedBytes - 200 and <= Documents.MaxSharedBytes);
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 2 });
+
+        test.Write(path, before.TrimEnd() + new string(' ', Documents.MaxSharedBytes));
+        test.Write(path + ".bak", copy);
+        Check.That(list.Read() is { State: ExclusionState.FromBackup, Items.Count: 1 });
+        test.Write(path + ".bak", before.TrimEnd() + new string(' ', Documents.MaxSharedBytes));
+        Check.Equal(ExclusionState.Paused, list.Read().State);
+        list.Reset();
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 0 });
+    }
+
     [Test(6)]
     public static void LockedFileGivesExit13()
     {

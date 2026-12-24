@@ -96,12 +96,12 @@ public sealed class Exclusions
 
     private (ExclusionState State, JsonObject? Root) Load()
     {
-        Document main = Documents.Read(FilePath, SchemaName);
+        Document main = Documents.Read(FilePath, SchemaName, Documents.MaxSharedBytes);
         if (main.State == DocumentState.Valid)
             return (ExclusionState.Valid, main.Root);
         if (main.State == DocumentState.Newer)
             return (ExclusionState.ReadOnly, main.Root);
-        Document copy = Documents.Read(FilePath + ".bak", SchemaName);
+        Document copy = Documents.Read(FilePath + ".bak", SchemaName, Documents.MaxSharedBytes);
         if (copy.IsValid)
             return (ExclusionState.FromBackup, copy.Root);
         return (main.State == DocumentState.Missing && copy.State == DocumentState.Missing ? ExclusionState.Empty : ExclusionState.Paused, null);
