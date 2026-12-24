@@ -24,7 +24,7 @@ public static class WindowTests
     internal static TestInstall Server()
     {
         TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
-        test.Add(Packages.FromExample("esl.mod.server.json"));
+        test.Add(Packages.ServerMod());
         test.Write("esl/data/loot_mod_server/seen_players.json", $$"""
             {"schema": 1, "players": [
               {"key": "{{Player}}", "slot": 1, "rights": 15, "first": "2026-12-24T10:00:00Z", "last": "2026-12-24T12:00:00Z", "online": true},
@@ -318,6 +318,21 @@ public static class WindowTests
         Check.That(page.Fields[1].Text == "6,0", "settings are per profile");
 
         JsonObject Stored(string file) => Documents.Read(client.PathOf(LootFolder + file), null).Root!;
+    });
+
+    [Test(9)]
+    public static void ServerSettingsBeforeTheFileExists() => UiThread.Run(async () =>
+    {
+        TestInstall server = Server();
+        TestWindow window = await TestWindow.Open(server);
+        SettingsViewModel page = window.Shell.Settings;
+        await window.Show(page);
+        Check.That(page.Fields.Count == 2 && page.Fields.All(f => f is { IsSwitch: true, IsOn: false }));
+        await window.Press(page.Fields[1], nameof(SettingRow.ToggleCommand));
+        window.Says("Nur beobachten – an", Tone.Good);
+        Check.That(page.Fields[1].IsOn && page.Fields[1].Error == "", page.Fields[1].Error);
+        ServerPermissions permissions = new(server.Install, "dedicated-server");
+        Check.That(permissions.Limits() is { ObserveOnly: true, Enabled: false } && permissions.Players().Count == 0 && permissions.Validate().Count == 0);
     });
 
     [Test(6)]

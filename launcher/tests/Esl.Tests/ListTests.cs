@@ -136,7 +136,7 @@ public static class PermissionTests
     private static TestInstall Server()
     {
         TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
-        test.Add(Packages.FromExample("esl.mod.server.json"));
+        test.Add(Packages.ServerMod());
         return test;
     }
 
@@ -168,6 +168,44 @@ public static class PermissionTests
         Check.Equal(2, Output.Esl(test, "players", "enable", "0x123", "--confirmed-by-player").Code);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
         Check.Equal(2, Output.Esl(new TestInstall().WithLoader(), "players", "list").Code, "only on the server");
+    }
+
+    [Test(6)]
+    public static void SingleSettingsWorkBeforeTheFileExists()
+    {
+        foreach (string key in new[] { "enabled", "observe_only" })
+        {
+            TestInstall test = Server();
+            Check.Equal(0, Output.Esl(test, "mod", "settings", "loot_mod_server").Code);
+            Check.That(!File.Exists(test.PathOf(FilePath)), "reading creates nothing");
+            (int code, JsonObject json) = Output.Esl(test, "mod", "set", "loot_mod_server", key, "an");
+            Check.Equal(0, code, json.Text("error"));
+            JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+            Check.That(root.Flag(key) && !root.Flag(key == "enabled" ? "observe_only" : "enabled"), test.Read(FilePath));
+            Check.Equal(0, root.Object("players")!.Count, "nobody is switched on");
+            Check.Equal(1L, root.Number("revision"));
+            Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+
+            // From now on only the one value changes.
+            ServerPermissions permissions = new(test.Install, "dedicated-server");
+            permissions.Enable(Key, true, null);
+            Check.Equal(0, Output.Esl(test, "mod", "set", "loot_mod_server", key, "aus").Code);
+            root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+            Check.That(!root.Flag(key) && root.Number("revision") == 3 && permissions.Players().Single().IsActive, test.Read(FilePath));
+        }
+    }
+
+    /// <summary>The page must not replace the permissions of a damaged file with an empty list.</summary>
+    [Test(6)]
+    public static void SingleSettingLeavesADamagedFileAlone()
+    {
+        TestInstall test = Server();
+        foreach (string text in new[] { "{ damaged", new string(' ', Documents.MaxSharedBytes) + "{}" })
+        {
+            test.Write(FilePath, text);
+            Check.Fails(ExitCode.InternalError, () => Core.Settings.Set(test.Install, "dedicated-server", "loot_mod_server", "observe_only", "an"));
+            Check.Equal(text, test.Read(FilePath));
+        }
     }
 
     [Test(6)]

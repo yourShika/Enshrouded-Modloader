@@ -28,6 +28,8 @@ public sealed class ServerPermissions
     public const string ModId = "loot_mod_server";
     public const string OnlyHere = "Verwaltung nur auf dem Server möglich.";
 
+    internal const string FileName = SchemaName + ".json";
+
     private const string SchemaName = "loot_server_settings";
     private static readonly string[] AllCategories = { "ground_pickables", "mined_drops", "enemy_corpses", "world_chests" };
 
@@ -42,12 +44,12 @@ public sealed class ServerPermissions
         this.profile = Profiles.Require(install, profile).Id;
     }
 
-    private string FilePath => Path.Combine(install.ConfigOf(profile, ModId), SchemaName + ".json");
+    private string FilePath => Path.Combine(install.ConfigOf(profile, ModId), FileName);
 
     /// <summary>Problems in German; empty if the file is valid or does not exist (then everybody is off).</summary>
     public List<string> Validate()
     {
-        Document document = Documents.Read(FilePath, null);
+        Document document = Documents.Read(FilePath, null, Documents.MaxSharedBytes);
         return document.State switch
         {
             DocumentState.Missing => new List<string>(),
@@ -138,6 +140,9 @@ public sealed class ServerPermissions
             root.Child("limits")["max_radius_m"] = maxRadius;
     });
 
+    /// <summary>One value of the settings page. A missing file is created whole, with everybody off.</summary>
+    internal void SetValue(string key, JsonNode value) => Change(root => root[key] = value);
+
     public static string RequireKey(string key) => key.Length == 18 && key.StartsWith("0x", StringComparison.Ordinal)
         && ulong.TryParse(key.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong number) && number != 0
         ? key.ToLowerInvariant()
@@ -161,11 +166,11 @@ public sealed class ServerPermissions
 
     private JsonObject ReadOrDefault()
     {
-        Document document = Documents.Read(FilePath, SchemaName);
+        Document document = Documents.Read(FilePath, SchemaName, Documents.MaxSharedBytes);
         return document.State switch
         {
             DocumentState.Missing => NewFile(),
-            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ ist ungültig. {document.Problem}"),
+            DocumentState.Damaged => throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist ungültig. {document.Problem}"),
             _ => document.Root!,
         };
     }
@@ -198,15 +203,15 @@ public sealed class ServerPermissions
     {
         Profiles.EnsureSettings(install, profile, ModId);
         using FileLock fileLock = FileLock.ForFile(FilePath);
-        Document current = Documents.Read(FilePath, null);
+        Document current = Documents.Read(FilePath, null, Documents.MaxSharedBytes);
         if (current.State == DocumentState.Damaged)
         {
             Documents.KeepDamaged(FilePath);
-            throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ ist beschädigt und wird nicht geändert. {current.Problem}");
+            throw new EslException(ExitCode.InternalError, $"„{FileName}“ ist beschädigt und wird nicht geändert. {current.Problem}");
         }
         JsonObject root = current.Root ?? NewFile();
         if (root.Number("schema") > 1)
-            throw new EslException(ExitCode.InternalError, $"„{SchemaName}.json“ stammt von einer neueren Version und wird nicht geändert.");
+            throw new EslException(ExitCode.InternalError, $"„{FileName}“ stammt von einer neueren Version und wird nicht geändert.");
         change(root);
         Documents.WriteRevision(FilePath, SchemaName, root);
     }

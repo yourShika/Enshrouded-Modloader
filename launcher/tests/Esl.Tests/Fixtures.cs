@@ -67,6 +67,23 @@ internal static class Packages
         return files;
     }
 
+    /// <summary>The same package with another settings page.</summary>
+    public static List<ZipItem> WithSettings(List<ZipItem> package, byte[] settings)
+    {
+        JsonObject manifest = Documents.ParseObject(package.First(f => f.Name == Manifest.FileName).Data);
+        manifest["files"]!["esl.settings.json"] = Core.Files.Sha256(settings);
+        return package.Where(f => f.Name != "esl.settings.json" && f.Name != Manifest.FileName)
+            .Append(new ZipItem("esl.settings.json", settings)).Append(new ZipItem(Manifest.FileName, Documents.ToBytes(manifest))).ToList();
+    }
+
+    /// <summary>The server part with its own settings page.</summary>
+    public static List<ZipItem> ServerMod() => WithSettings(FromExample("esl.mod.server.json"), Text("""
+        {"schema": 1, "fields": [
+          {"file": "loot_server_settings.json", "key": "enabled", "type": "bool", "label": {"de": "Automatisches Sammeln auf diesem Server"},
+           "help": {"de": "Gilt nur für Spieler, die du unter „Freigaben“ auf ihren Wunsch freigegeben hast."}, "default": false, "live": true},
+          {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur beobachten"}, "default": false, "live": true}]}
+        """));
+
     public static List<ZipItem> Loader(ushort patch = 0, string product = Proxy.ProductName)
     {
         List<ZipItem> files = new()

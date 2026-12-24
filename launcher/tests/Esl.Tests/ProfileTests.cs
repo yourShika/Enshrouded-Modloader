@@ -109,6 +109,26 @@ public static class ProfileTests
         Check.Equal("F10", Documents.Require(test.PathOf("esl/config/beide/loot_mod/loot_menu.json"), "loot_menu").Text("menu_key"));
     }
 
+    /// <summary>Every field of a settings page can be the first one that is set. The file is whole then.</summary>
+    [Test(4)]
+    public static void FirstSettingCreatesAWholeFile()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.WithSettings(Packages.FromExample("esl.mod.json"), Packages.Text("""
+            {"schema": 1, "fields": [
+              {"file": "loot_menu.json", "key": "menu_key", "type": "key", "label": {"de": "Taste"}, "default": "F9", "live": true},
+              {"file": "loot_menu.json", "key": "position", "type": "enum", "label": {"de": "Platz"}, "default": "left-center", "values": ["left-center", "center"], "live": true}]}
+            """)));
+        foreach ((string key, string value) in new[] { ("position", "center"), ("menu_key", "F8") })
+        {
+            string path = test.PathOf("esl/config/beide/loot_mod/loot_menu.json");
+            Core.Settings.Set(test.Install, "beide", "loot_mod", key, value);
+            JsonObject menu = Documents.Require(path, "loot_menu");
+            Check.Equal(key == "menu_key" ? "F8 left-center" : "F9 center", $"{menu.Text("menu_key")} {menu.Text("position")}");
+            File.Delete(path);
+        }
+    }
+
     [Test(4)]
     public static void StartWritesModeAndNamesWhatIsStillActive()
     {
