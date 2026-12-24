@@ -21,6 +21,9 @@ public sealed class ModsViewModel : PageViewModel
     {
         List<Notice> found = FindNotices(state);
         HashSet<string> locked = state.Mods.Where(m => Quarantine.Read(state.Install).Contains((m.Id, m.EntrySha256))).Select(m => m.Id).ToHashSet();
+        // With a locked mod its own button releases the set, too.
+        if (locked.Count == 0 && state.Active is Profile active && Quarantine.IsSetLocked(state.Install, active.EnabledMods) && !ModeSwitch.IsReleaseWaiting(state.Install))
+            found.Add(new Notice("Diese Auswahl von Mods ist nach mehreren Abbrüchen gesperrt. Mit ihr laufen beim Start nur die zuletzt guten Mods oder keine.", Tone.Attention, "Sperre aufheben", new Command(() => Release(state))));
         return () =>
         {
             if (!Notices.Select(n => n.Text).SequenceEqual(found.Select(n => n.Text)))
@@ -31,6 +34,12 @@ public sealed class ModsViewModel : PageViewModel
                 (row, mod) => row.Update(mod, state.Mods.First(m => m.Id == mod.Id).Manifest, state.Active, locked.Contains(mod.Id)));
         };
     }
+
+    private Task Release(TargetState state) => Shell.RunAsync("Wird freigegeben …", () =>
+    {
+        ModeSwitch.ReleaseQuarantine(state.Install, state.Mods[0].Id, ShellViewModel.ChangedBy);
+        return () => Shell.ShowForNextStart("Die Sperre ist aufgehoben. Beim nächsten Start werden alle eingeschalteten Mods wieder versucht.");
+    });
 
     private List<Notice> FindNotices(TargetState state)
     {
@@ -44,7 +53,7 @@ public sealed class ModsViewModel : PageViewModel
         if (state.Proxy == ProxyState.Foreign)
             found.Add(new Notice("Im Spielordner liegt eine „dinput8.dll“ von einem anderen Programm. Der Modloader kann deshalb nicht starten.", Tone.Problem, "Andere Loader ansehen", ShowOthers()));
         if (state.Proxy is ProxyState.Ours or ProxyState.Off && !state.Mode.On && state.Mods.Count > 0)
-            found.Add(new Notice($"Eigene Mods sind aus. „{(state.Install.Side == Side.Server ? "Server starten" : "Mit Profil starten")}“ schaltet sie wieder ein.", Tone.Neutral));
+            found.Add(new Notice($"Eigene Mods sind aus. „{(state.Install.Side == Side.Server ? "Server starten" : "Mit Profil starten")}“ oder ein anderes Profil schaltet sie wieder ein.", Tone.Neutral));
         if (state.Status.Running && state.Status.Mode is "safe" or "fallback")
             found.Add(new Notice($"Abgesicherter Start. {state.Status.FallbackReason}", Tone.Attention));
         if (state.Foreign.ShroudtopiaMods.Count > 0)

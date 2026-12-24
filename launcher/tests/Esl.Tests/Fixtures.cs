@@ -67,6 +67,23 @@ internal static class Packages
         return files;
     }
 
+    /// <summary>The same package with another settings page.</summary>
+    public static List<ZipItem> WithSettings(List<ZipItem> package, byte[] settings)
+    {
+        JsonObject manifest = Documents.ParseObject(package.First(f => f.Name == Manifest.FileName).Data);
+        manifest["files"]!["esl.settings.json"] = Core.Files.Sha256(settings);
+        return package.Where(f => f.Name != "esl.settings.json" && f.Name != Manifest.FileName)
+            .Append(new ZipItem("esl.settings.json", settings)).Append(new ZipItem(Manifest.FileName, Documents.ToBytes(manifest))).ToList();
+    }
+
+    /// <summary>The server part with its own settings page.</summary>
+    public static List<ZipItem> ServerMod() => WithSettings(FromExample("esl.mod.server.json"), Text("""
+        {"schema": 1, "fields": [
+          {"file": "loot_server_settings.json", "key": "enabled", "type": "bool", "label": {"de": "Automatisches Sammeln auf diesem Server"},
+           "help": {"de": "Gilt nur für Spieler, die du unter „Freigaben“ auf ihren Wunsch freigegeben hast."}, "default": false, "live": true},
+          {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur beobachten"}, "default": false, "live": true}]}
+        """));
+
     public static List<ZipItem> Loader(ushort patch = 0, string product = Proxy.ProductName)
     {
         List<ZipItem> files = new()
@@ -129,6 +146,18 @@ internal sealed class TestInstall
     }
 
     public OperationReport Add(IEnumerable<ZipItem> package) => Installer.Install(Install, Packages.Zip(package));
+
+    /// <summary>Writes the entry that the core makes after exactly these mods broke twice. The name of the set is contracts 4.3.</summary>
+    public void LockSet(params string[] mods)
+    {
+        string lines = string.Concat(mods.Order(StringComparer.Ordinal).Select(mod =>
+        {
+            JsonObject manifest = Documents.ParseObject(File.ReadAllBytes(PathOf($"esl/mods/{mod}/{Manifest.FileName}")));
+            return $"{mod} {manifest.Text("version")} {manifest.Object("files")!.Text(manifest.Object("entry")!.Text("file"))}\n";
+        }));
+        string snapshot = Core.Files.Sha256(Packages.Text(lines))[..16];
+        Write("esl/state/quarantine.json", $$"""{"schema": 1, "mods": [], "snapshots": [{"snapshot": "{{snapshot}}", "failures": 2, "since": "2026-12-24T12:00:00Z"}]}""");
+    }
 
     /// <summary>State of everything that counts: without locks, empty folders and the staging area.</summary>
     public string Snapshot() => TestFolder.Snapshot(Folder, f => !f.StartsWith("esl/staging/", StringComparison.Ordinal));

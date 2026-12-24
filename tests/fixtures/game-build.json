@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Below a library of Steam",
+    "side": "client",
+    "install": "steamapps/common/Enshrouded",
+    "files": {
+      "steamapps/appmanifest_1203620.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Enshrouded\"\n\t\"buildid\"\t\t\"28000001\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000001"
+  },
+  {
+    "name": "Below a library, the name in other letters",
+    "side": "server",
+    "install": "steamapps/common/enshroudedserver",
+    "files": {
+      "steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000002\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000002"
+  },
+  {
+    "name": "A copy next to the real folder",
+    "side": "client",
+    "install": "steamapps/common/Enshrouded - copy",
+    "files": {
+      "steamapps/appmanifest_1203620.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Enshrouded\"\n\t\"buildid\"\t\t\"28000001\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "unknown"
+  },
+  {
+    "name": "A folder that only looks like a library",
+    "side": "client",
+    "install": "steamapps/backup/Enshrouded",
+    "files": {
+      "steamapps/appmanifest_1203620.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Enshrouded\"\n\t\"buildid\"\t\t\"28000001\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "unknown"
+  },
+  {
+    "name": "steamcmd with a folder of its own",
+    "side": "server",
+    "install": "server",
+    "files": {
+      "server/steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000003\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000003"
+  },
+  {
+    "name": "steamcmd below a library that means another folder",
+    "side": "server",
+    "install": "steamapps/common/second",
+    "files": {
+      "steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000002\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n",
+      "steamapps/common/second/steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000003\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000003"
+  },
+  {
+    "name": "The library comes first",
+    "side": "server",
+    "install": "steamapps/common/EnshroudedServer",
+    "files": {
+      "steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000002\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n",
+      "steamapps/common/EnshroudedServer/steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000003\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000002"
+  },
+  {
+    "name": "The manifest of the other side",
+    "side": "server",
+    "install": "server",
+    "files": {
+      "server/steamapps/appmanifest_1203620.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000003\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "unknown"
+  },
+  {
+    "name": "No number in the library, but in the own folder",
+    "side": "server",
+    "install": "steamapps/common/EnshroudedServer",
+    "files": {
+      "steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"x1\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n",
+      "steamapps/common/EnshroudedServer/steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"buildid\"\t\t\"28000003\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "28000003"
+  },
+  {
+    "name": "No build id at all",
+    "side": "server",
+    "install": "server",
+    "files": {
+      "server/steamapps/appmanifest_2278520.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"2278520\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"EnshroudedServer\"\n\t\"other\"\t\t\"1\"\n\t\"TargetBuildID\"\t\t\"5\"\n}\n"
+    },
+    "build": "unknown"
+  },
+  {
+    "name": "No manifest",
+    "side": "client",
+    "install": "game",
+    "files": {},
+    "build": "unknown"
+  }
+]

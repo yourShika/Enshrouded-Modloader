@@ -52,10 +52,11 @@ public static class StatusReader
         if (status == null || process == null || process.CreatedText != status.Text("processCreated"))
             return new InstallStatus(false, "", profile?.Id ?? "", "", store.Select(Planned).ToList());
 
+        bool isSetLocked = Quarantine.IsSetLocked(install, profile?.EnabledMods ?? new HashSet<string>(), store);
         bool isChanged = IsChangedSince(install, status, mode, process.CreatedUtc);
         Dictionary<string, JsonObject> reported = status.Objects("mods").GroupBy(m => m.Text("id")).ToDictionary(g => g.Key, g => g.First());
         List<ModStatus> mods = store.Select(c => isChanged ? Waiting(c)
-            : reported.TryGetValue(c.Folder, out JsonObject? mod) ? Running(c, mod) : Planned(c)).ToList();
+            : reported.TryGetValue(c.Folder, out JsonObject? mod) ? Running(c, mod, isSetLocked) : Planned(c)).ToList();
         return new InstallStatus(true, status.Text("mode"), status.Text("profile"), status.Text("fallbackReason"), mods);
 
         // Nothing of ours runs: only what is planned can be said.
@@ -87,7 +88,7 @@ public static class StatusReader
     private static ModStatus Waiting(ModCandidate mod) => new(mod.Id, NameOf(mod), VersionOf(mod), ModStatusKind.WaitingForRestart,
         "Das Profil wurde nach dem Start geändert.", "Die Änderung gilt nach einem Neustart.", false, false);
 
-    private static ModStatus Running(ModCandidate mod, JsonObject reported)
+    private static ModStatus Running(ModCandidate mod, JsonObject reported, bool isSetLocked)
     {
         const int serverOnly = 3, limited = 4, conflict = 5, unsupported = 6, failed = 7;
         string state = reported.Text("state");
@@ -102,6 +103,8 @@ public static class StatusReader
         }
         if (state == "disabled")
             return Result(ModStatusKind.Off, "", "");
+        if (state == "fallback_off" && isSetLocked)
+            return Result(ModStatusKind.Error, reason, "Diese Auswahl von Mods ist nach mehreren Abbrüchen gesperrt. Das bleibt so, bis du sie änderst oder die Sperre aufhebst.");
         if (state is not ("loaded" or "active"))
             return Result(ModStatusKind.Error, reason, RemedyFor(state));
         if (status is unsupported or failed)

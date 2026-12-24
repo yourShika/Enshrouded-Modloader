@@ -45,7 +45,7 @@
                                 <local:CommandToggle DockPanel.Dock="Left" Style="{StaticResource Switch}" Margin="0,0,14,0" IsChecked="{Binding IsObserveOnly, Mode=OneWay}" Command="{Binding ObserveCommand}" AutomationProperties.Name="Nur beobachten" />
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource Body}" Text="Nur beobachten" />
-                                    <TextBlock Style="{StaticResource Muted}" Text="Der Server schreibt ins Protokoll, was er sammeln würde, und bewegt nichts." />
+                                    <TextBlock Style="{StaticResource Muted}" Text="Der Mod prüft nur, ob er zu dieser Version des Servers passt. Er ändert und sammelt nichts." />
                                 </StackPanel>
                             </DockPanel>
                             <Grid>

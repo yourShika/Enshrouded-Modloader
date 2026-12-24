@@ -345,10 +345,12 @@ public sealed class ShellViewModel : ObservableObject
     internal Task UseProfile(string id, string name)
     {
         Installation install = state!.Install;
+        // The user may have started without mods before and not think of it any more.
+        string switchedOn = state.Mode.On ? "" : " Eigene Mods sind damit wieder eingeschaltet.";
         return RunAsync("Profil wird gewählt …", () =>
         {
             ModeSwitch.UseProfile(install, id, ChangedBy);
-            return () => ShowForNextStart($"Das Profil „{name}“ gilt ab dem nächsten Start.");
+            return () => ShowForNextStart($"Das Profil „{name}“ gilt ab dem nächsten Start.{switchedOn}");
         });
     }
 

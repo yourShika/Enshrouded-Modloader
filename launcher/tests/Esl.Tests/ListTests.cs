@@ -87,6 +87,35 @@ public static class ExclusionTests
         Check.Fails(ExitCode.InternalError, list.Reset);
     }
 
+    /// <summary>The mod takes a list above 1 MB for damaged, so the launcher neither writes nor believes one.</summary>
+    [Test(6)]
+    public static void NoListThatTheModWouldNotRead()
+    {
+        const string path = Config + "loot_exclusions.json";
+        TestInstall test = new TestInstall().WithLoader();
+        Exclusions list = new(test.Install, "beide");
+        list.Add(new[] { new Exclusion("0x00000001", "x") });
+        string before = test.Read(path), copy = test.Read(path + ".bak");
+        int room = Documents.MaxSharedBytes - Packages.Text(before).Length;
+        EslException e = Check.Fails(ExitCode.Usage, () => list.Add(new[] { new Exclusion("0x00000002", new string('n', room)) }));
+        Check.That(e.Message.Contains("loot_exclusions.json") && e.Message.Contains("größer als 1 MB"), e.Message);
+        Check.Equal(before, test.Read(path));
+        Check.Equal(copy, test.Read(path + ".bak"));
+
+        // The entry itself needs less than 200 characters around its name.
+        list.Add(new[] { new Exclusion("0x00000002", new string('n', room - 200)) });
+        Check.That(new FileInfo(test.PathOf(path)).Length is > Documents.MaxSharedBytes - 200 and <= Documents.MaxSharedBytes);
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 2 });
+
+        test.Write(path, before.TrimEnd() + new string(' ', Documents.MaxSharedBytes));
+        test.Write(path + ".bak", copy);
+        Check.That(list.Read() is { State: ExclusionState.FromBackup, Items.Count: 1 });
+        test.Write(path + ".bak", before.TrimEnd() + new string(' ', Documents.MaxSharedBytes));
+        Check.Equal(ExclusionState.Paused, list.Read().State);
+        list.Reset();
+        Check.That(list.Read() is { State: ExclusionState.Valid, Items.Count: 0 });
+    }
+
     [Test(6)]
     public static void LockedFileGivesExit13()
     {
@@ -107,7 +136,7 @@ public static class PermissionTests
     private static TestInstall Server()
     {
         TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
-        test.Add(Packages.FromExample("esl.mod.server.json"));
+        test.Add(Packages.ServerMod());
         return test;
     }
 
@@ -139,6 +168,64 @@ public static class PermissionTests
         Check.Equal(2, Output.Esl(test, "players", "enable", "0x123", "--confirmed-by-player").Code);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
         Check.Equal(2, Output.Esl(new TestInstall().WithLoader(), "players", "list").Code, "only on the server");
+    }
+
+    [Test(6)]
+    public static void SingleSettingsWorkBeforeTheFileExists()
+    {
+        foreach (string key in new[] { "enabled", "observe_only" })
+        {
+            TestInstall test = Server();
+            Check.Equal(0, Output.Esl(test, "mod", "settings", "loot_mod_server").Code);
+            Check.That(!File.Exists(test.PathOf(FilePath)), "reading creates nothing");
+            (int code, JsonObject json) = Output.Esl(test, "mod", "set", "loot_mod_server", key, "an");
+            Check.Equal(0, code, json.Text("error"));
+            JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+            Check.That(root.Flag(key) && !root.Flag(key == "enabled" ? "observe_only" : "enabled"), test.Read(FilePath));
+            Check.Equal(0, root.Object("players")!.Count, "nobody is switched on");
+            Check.Equal(1L, root.Number("revision"));
+            Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+
+            // From now on only the one value changes.
+            ServerPermissions permissions = new(test.Install, "dedicated-server");
+            permissions.Enable(Key, true, null);
+            Check.Equal(0, Output.Esl(test, "mod", "set", "loot_mod_server", key, "aus").Code);
+            root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+            Check.That(!root.Flag(key) && root.Number("revision") == 3 && permissions.Players().Single().IsActive, test.Read(FilePath));
+        }
+    }
+
+    /// <summary>The first release is meant to work, also if another setting has created the file before.</summary>
+    [Test(6)]
+    public static void FirstReleaseSwitchesTheServerPartOn()
+    {
+        TestInstall test = Server();
+        Check.Equal(0, Output.Esl(test, "players", "limits", "--max-radius", "6").Code);
+        (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key, "--confirmed-by-player");
+        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        Check.That(code == 0 && permissions.Limits() is { Enabled: true, MaxRadius: 6.0 }, test.Read(FilePath));
+        Check.That(json.Texts("messages").Single().Contains("innerhalb von 2 Sekunden"), json.Texts("messages").Single());
+
+        // Later the switch belongs to the administrator, and the answer says what is in the way.
+        permissions.SetLimits(false, null, null, null);
+        (_, json) = Output.Esl(test, "players", "enable", "0x00000000000000aa", "--confirmed-by-player");
+        Check.That(!permissions.Limits().Enabled && json.Texts("messages").Single().Contains("Server-Teil ist aus"), json.Texts("messages").Single());
+        permissions.SetLimits(true, true, null, null);
+        (_, json) = Output.Esl(test, "players", "enable", "0x00000000000000ab", "--confirmed-by-player");
+        Check.That(json.Texts("messages").Single().Contains("„Nur beobachten“ ist an"), json.Texts("messages").Single());
+    }
+
+    /// <summary>The page must not replace the permissions of a damaged file with an empty list.</summary>
+    [Test(6)]
+    public static void SingleSettingLeavesADamagedFileAlone()
+    {
+        TestInstall test = Server();
+        foreach (string text in new[] { "{ damaged", new string(' ', Documents.MaxSharedBytes) + "{}" })
+        {
+            test.Write(FilePath, text);
+            Check.Fails(ExitCode.InternalError, () => Core.Settings.Set(test.Install, "dedicated-server", "loot_mod_server", "observe_only", "an"));
+            Check.Equal(text, test.Read(FilePath));
+        }
     }
 
     [Test(6)]

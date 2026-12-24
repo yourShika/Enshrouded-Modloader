@@ -27,6 +27,12 @@ public sealed record Document(DocumentState State, JsonObject? Root, string Prob
 /// </summary>
 public static class Documents
 {
+    /// <summary>
+    /// The loader and the mods read files up to this size (kMaxTextFile, kMaxConfigBytes). They take a larger
+    /// one for damaged, so it is never written.
+    /// </summary>
+    public const int MaxSharedBytes = 1024 * 1024;
+
     /// <summary>Readable for people: indented, umlauts as they are.</summary>
     public static readonly JsonSerializerOptions Format = new()
     {
@@ -55,16 +61,19 @@ public static class Documents
         }
     }
 
-    /// <summary>Reads a file. Without a schema name only the JSON form is checked.</summary>
-    public static Document Read(string path, string? schemaName)
+    /// <summary>Reads a file. Without a schema name only the JSON form is checked. A file above maxBytes counts as damaged.</summary>
+    public static Document Read(string path, string? schemaName, int maxBytes = Files.MaxReadBytes)
     {
         for (int attempt = 0; ; ++attempt)
         {
             try
             {
-                return File.Exists(path)
-                    ? Classify(ParseObject(Files.ReadAll(path)), schemaName)
-                    : new Document(DocumentState.Missing, null, "Die Datei fehlt.");
+                FileInfo file = new(path);
+                if (!file.Exists)
+                    return new Document(DocumentState.Missing, null, "Die Datei fehlt.");
+                return file.Length > maxBytes
+                    ? new Document(DocumentState.Damaged, null, $"Die Datei ist größer als {maxBytes / 1024 / 1024} MB.")
+                    : Classify(ParseObject(Files.ReadAll(path, maxBytes)), schemaName);
             }
             catch (JsonException)
             {
@@ -138,7 +147,15 @@ public static class Documents
     {
         if (root["revision"] != null)
             root["revision"] = root.Number("revision") + 1;
+        CheckSize(path, root);
         Write(path, schemaName, root);
+    }
+
+    /// <summary>Refuses content that the loader or the mod would not read any more.</summary>
+    internal static void CheckSize(string path, JsonObject root)
+    {
+        if (ToBytes(root).Length > MaxSharedBytes)
+            throw new EslException(ExitCode.Usage, $"Nicht gespeichert: „{Path.GetFileName(path)}“ wäre dann größer als {MaxSharedBytes / 1024 / 1024} MB, und so große Dateien lesen Modloader und Mods nicht. Bitte zuerst Einträge entfernen.");
     }
 
     /// <summary>Keeps a damaged file once under "&lt;file&gt;.bad".</summary>

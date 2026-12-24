@@ -1,0 +1,87 @@
+[
+  {
+    "name": "as the launcher writes it",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\", \"changedAt\": \"2026-12-24T12:00:00Z\", \"changedBy\": \"launcher\", \"logLevel\": \"info\"}",
+    "on": true
+  },
+  {
+    "name": "only what is needed",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\"}",
+    "on": true
+  },
+  {
+    "name": "unknown log level",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\", \"logLevel\": \"trace\"}",
+    "on": true
+  },
+  {
+    "name": "log level that is no text",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\", \"logLevel\": 3}",
+    "on": true
+  },
+  {
+    "name": "other time and author",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\", \"changedAt\": \"heute\", \"changedBy\": \"ich\"}",
+    "on": true
+  },
+  {
+    "name": "wrong list of releases",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\", \"clearQuarantine\": \"alpha\"}",
+    "on": true
+  },
+  {
+    "name": "byte order mark",
+    "text": "﻿{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"test\"}",
+    "on": true
+  },
+  {
+    "name": "off",
+    "text": "{\"schema\": 1, \"mode\": \"off\", \"profile\": \"test\"}",
+    "on": false
+  },
+  {
+    "name": "no profile",
+    "text": "{\"schema\": 1, \"mode\": \"profile\"}",
+    "on": false
+  },
+  {
+    "name": "profile that is no id",
+    "text": "{\"schema\": 1, \"mode\": \"profile\", \"profile\": \"Mein Profil\"}",
+    "on": false
+  },
+  {
+    "name": "unknown mode",
+    "text": "{\"schema\": 1, \"mode\": \"on\", \"profile\": \"test\"}",
+    "on": false
+  },
+  {
+    "name": "no mode",
+    "text": "{\"schema\": 1, \"profile\": \"test\"}",
+    "on": false
+  },
+  {
+    "name": "no schema",
+    "text": "{\"mode\": \"profile\", \"profile\": \"test\"}",
+    "on": false
+  },
+  {
+    "name": "newer schema",
+    "text": "{\"schema\": 2, \"mode\": \"profile\", \"profile\": \"test\"}",
+    "on": false
+  },
+  {
+    "name": "no JSON",
+    "text": "{\"schema\": 1, \"mode\": ",
+    "on": false
+  },
+  {
+    "name": "a list",
+    "text": "[]",
+    "on": false
+  },
+  {
+    "name": "empty",
+    "text": "",
+    "on": false
+  }
+]

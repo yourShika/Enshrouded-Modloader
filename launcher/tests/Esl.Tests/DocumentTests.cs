@@ -111,6 +111,45 @@ public static class DocumentTests
         }
     }
 
+    /// <summary>The loader reads the same cases (test_mode_file in tests/fakegame_test.py).</summary>
+    [Test(1)]
+    public static void ModeFileMeansTheSameAsForTheLoader()
+    {
+        JsonArray cases = (JsonArray)JsonNode.Parse(File.ReadAllBytes(Path.Combine(Sources.Repository, "tests", "fixtures", "mode.json")))!;
+        TestInstall test = new TestInstall().WithLoader();
+        List<string> wrong = new();
+        foreach (JsonObject item in cases.OfType<JsonObject>())
+        {
+            string text = item.Text("text"), name = item.Text("name");
+            test.Write("esl/state/mode.json", text);
+            LoadMode before = ModeSwitch.Read(test.Install);
+            if (before.On != item.Flag("on") || (before.On && before.Profile != "test"))
+                wrong.Add($"{name}: {before}");
+            // A release never changes the mode. What it cannot keep, it leaves alone.
+            bool isReleased = true;
+            try
+            {
+                ModeSwitch.ReleaseQuarantine(test.Install, "loot_mod", "cli");
+            }
+            catch (EslException)
+            {
+                isReleased = false;
+            }
+            if (ModeSwitch.Read(test.Install) != before || ModeSwitch.IsReleaseWaiting(test.Install) != isReleased
+                || (item.Flag("on") && !isReleased) || (!isReleased && test.Read("esl/state/mode.json") != text.TrimStart('\uFEFF')))
+                wrong.Add($"{name}: after the release {test.Read("esl/state/mode.json")}");
+        }
+        Check.Equal("", string.Join("\n", wrong));
+
+        test.Write("esl/state/mode.json", "{ damaged");
+        (int code, JsonObject json) = Output.Esl(test, "quarantine", "release", "loot_mod");
+        Check.Equal(2, code, "nothing is locked");
+        test.Write("esl/state/quarantine.json", $$"""{"schema": 1, "mods": [{"id": "loot_mod", "sha256": "{{new string('a', 64)}}", "reason": "crash_in_start", "since": "2026-12-24T12:00:09Z"}]}""");
+        (code, json) = Output.Esl(test, "quarantine", "release", "loot_mod");
+        Check.That(code == 1 && json.Text("error").Contains("zuerst ein Profil wählen"), json.Text("error"));
+        Check.Equal("{ damaged", test.Read("esl/state/mode.json"));
+    }
+
     [Test(1)]
     public static void ReaderAcceptsBomAndRefusesOtherEncodings()
     {

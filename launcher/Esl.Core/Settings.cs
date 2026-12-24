@@ -13,6 +13,8 @@ public sealed record SettingField(string File, string Key, string Type, string L
 /// <summary>Reads and changes the settings of a mod in a profile, so that nobody has to edit JSON.</summary>
 public static class Settings
 {
+    private const string MenuFile = "loot_menu.json";
+
     // The names that the mods understand (ParseKeyName) without those they refuse for a menu key.
     private static readonly string[] Keys = Enumerable.Range(2, 23).Where(n => n != 12).Select(n => $"F{n}")
         .Concat(new[] { "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Backspace" }).ToArray();
@@ -33,7 +35,11 @@ public static class Settings
         {
             string file = field.Text("file");
             if (!files.TryGetValue(file, out JsonObject? values))
-                files[file] = values = Documents.Read(ReadPath(install, profile, mod, file), null).Root;
+            {
+                Document document = Documents.Read(ReadPath(install, profile, mod, file), null, Documents.MaxSharedBytes);
+                files[file] = values = document.State == DocumentState.Missing && file == MenuFile && LegacyMenuKey(install) is string key
+                    ? new JsonObject { ["menu_key"] = key } : document.Root;
+            }
             fields.Add(new SettingField(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
                 field["default"], values?[field.Text("key")], NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),
                 field.Flag("live"), field.Flag("advanced")));
@@ -48,10 +54,15 @@ public static class Settings
         SettingField field = Read(install, profile, mod).FirstOrDefault(f => f.Key == key)
             ?? throw new EslException(ExitCode.Usage, $"Die Einstellung „{key}“ gibt es bei „{mod}“ nicht.");
         JsonNode value = Parse(field, text);
+        if (mod == ServerPermissions.ModId && field.File == ServerPermissions.FileName)
+        {
+            new ServerPermissions(install, profile).SetValue(key, value.DeepClone());
+            return field with { Value = value };
+        }
         Profiles.EnsureSettings(install, profile, mod);
         string path = SafeNames.Resolve(install.ConfigOf(profile, mod), field.File);
         using FileLock fileLock = FileLock.ForFile(path);
-        Document current = Documents.Read(path, null);
+        Document current = Documents.Read(path, null, Documents.MaxSharedBytes);
         if (current.State == DocumentState.Damaged)
             Documents.KeepDamaged(path);
         if (current.Root?.Number("schema") > 1)
@@ -61,20 +72,40 @@ public static class Settings
         // These files are shared with the running mod: it counts changes by the revision, if there is one.
         if (root["revision"] != null)
             root["revision"] = root.Number("revision") + 1;
-        CheckKnownFile(field.File, root);
-        Files.WriteAtomic(path, Documents.ToBytes(root));
+        Documents.CheckSize(path, root);
+        Documents.Write(path, field.File == MenuFile ? "loot_menu" : null, root);
         return field with { Value = value.DeepClone() };
     }
 
-    // loot_menu.json has a schema with needed keys, so a new one gets all defaults.
+    /// <summary>
+    /// The key of the loot menu in Minimap Plus 1.0.0, or null for the default. Loot Magnet takes it over when
+    /// it creates the file (LegacyKey in its menu_config.cpp), so a file from here must have it as well.
+    /// </summary>
+    private static string? LegacyMenuKey(Installation install)
+    {
+        JsonObject? minimap = Documents.Read(Path.Combine(install.Root, ForeignScanner.ShroudtopiaConfig), null, Documents.MaxSharedBytes).Root?.Object("mods")?.Object("minimap_mod");
+        string? loot = KeyOf(minimap?.Text("loot_menu_key")), toggle = KeyOf(minimap?.Text("toggle_key"));
+        // F9 was the minimap's own key then.
+        return loot != null && loot != toggle ? loot : toggle == "F9" ? "F8" : null;
+    }
+
+    /// <summary>The name as we write it, for the spellings that the mods accept; null for any other key.</summary>
+    private static string? KeyOf(string? name)
+    {
+        string plain = string.Concat((name ?? "").Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
+        plain = plain switch { "ins" => "insert", "del" => "delete", "pgup" => "pageup", "pgdn" => "pagedown", _ => plain };
+        return Keys.FirstOrDefault(k => k.Equals(plain, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // This file has a schema with needed keys, so a new one gets the values that are shown.
     private static JsonObject NewFile(string file, List<SettingField> fields)
     {
         JsonObject root = new();
-        if (file != "loot_menu.json")
+        if (file != MenuFile)
             return root;
         root["schema"] = 1;
         foreach (SettingField field in fields.Where(f => f.File == file))
-            root[field.Key] = field.Default?.DeepClone();
+            root[field.Key] = (field.Value ?? field.Default)?.DeepClone();
         return root;
     }
 
@@ -82,17 +113,6 @@ public static class Settings
     {
         string own = install.ConfigOf(profile, mod);
         return SafeNames.Resolve(Directory.Exists(own) ? own : install.ConfigOf(Installation.TemplateFolder, mod), file);
-    }
-
-    // Some files have a schema of their own; a value that breaks it would switch the mod off.
-    private static void CheckKnownFile(string file, JsonObject root)
-    {
-        string name = Path.GetFileNameWithoutExtension(file);
-        if (name is not ("loot_menu" or "loot_server_settings"))
-            return;
-        List<string> problems = Schemas.Validate(name, root);
-        if (problems.Count > 0)
-            throw new EslException(ExitCode.Usage, $"Nicht gespeichert, die Angaben sind ungültig. {string.Join(" ", problems)}");
     }
 
     private static double? NumberOf(JsonObject field, string key) =>

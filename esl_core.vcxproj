@@ -31,6 +31,7 @@
     <ClCompile Include="core\core.cpp" />
     <ClCompile Include="core\files.cpp" />
     <ClCompile Include="core\foreign.cpp" />
+    <ClCompile Include="core\gamebuild.cpp" />
     <ClCompile Include="core\host.cpp" />
     <ClCompile Include="core\json.cpp" />
     <ClCompile Include="core\log.cpp" />

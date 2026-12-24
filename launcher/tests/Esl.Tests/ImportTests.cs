@@ -134,8 +134,13 @@ public static class ImportTests
         Check.Equal(0, Output.Esl(test, "foreign", "shroudtopia-off", "--allow-foreign-edit").Code);
         Check.Equal(text.Replace(":  true ,", ":  false ,"), test.Read("shroudtopia.json"));
         Check.That(!ForeignScanner.IsShroudtopiaActive(test.Folder));
+        string off = test.Snapshot();
+        (code, json) = Output.Esl(test, "foreign", "undo");
+        Check.That(code == 2 && json.Texts("messages").SingleOrDefault() == "Wird zurückgenommen: shroudtopia.json", string.Join(" ", json.Texts("messages")));
+        Check.Equal(off, test.Snapshot(), "only shown");
         Check.Equal(0, Output.Esl(test, "foreign", "undo", "--allow-foreign-edit").Code);
         Check.Equal(text, test.Read("shroudtopia.json"));
+        Check.Equal(2, Output.Esl(test, "foreign", "undo").Code, "nothing left");
 
         // Shroudtopia rewrites its file; then only the switch goes back.
         ForeignEdits.SwitchShroudtopiaOff(test.Install);

@@ -10,16 +10,20 @@ Voraussetzungen
 
 Einfacher Weg
   Mit dem Launcher (eigenes Paket "Enshrouded-Launcher"). Er kopiert die Dateien,
-  legt Profile an und schaltet Mods ein und aus:
-      esl install Enshrouded-Modloader-v@VERSION@-client.zip
+  legt Profile an, schaltet Mods ein und aus und übernimmt Einstellungen und
+  Karten von Shroudtopia. Diese Zip dafür nicht entpacken. Alles Weitere steht in
+  der ANLEITUNG.txt des Launchers.
 
 Von Hand
   1. Enshrouded beenden.
   2. Gibt es im Spielordner (dort liegt enshrouded.exe) schon eine dinput8.dll?
      Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Spielordner kopieren.
-  4. Jeden Mod nach esl\mods\<Name des Mods>\ entpacken. Die Datei esl.mod.json
-     liegt dann direkt in diesem Ordner.
+  4. Die Zip jedes Mods in einen Ordner mit seiner Kennung entpacken. Es muss die
+     mit "-esl.zip" am Ende sein, nicht die mit "shroudtopia" im Namen:
+       Enshrouded-Minimap-Plus-v2.0.0-esl.zip   nach esl\mods\minimap_mod\
+       Enshrouded-Loot-Magnet-v2.0.0-esl.zip    nach esl\mods\loot_mod\
+     Die Datei esl.mod.json liegt dann direkt in diesem Ordner.
   5. Zwei Textdateien anlegen (UTF-8). Im Beispiel sind beide Mods eingeschaltet:
 
      esl\profiles\beide.json
@@ -31,18 +35,23 @@ Von Hand
        { "schema": 1, "mode": "profile", "profile": "beide",
          "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
-  6. Das Spiel über Steam starten, nicht direkt über enshrouded.exe.
+  6. Lädt Shroudtopia dieselben Mods schon, startet der Modloader sie nicht noch
+     einmal. Dann ganz oben in shroudtopia.json "active": true durch
+     "active": false ersetzen.
+  7. Das Spiel über Steam starten, nicht direkt über enshrouded.exe.
 
 Läuft es?
   esl\logs\esl-client.log zeigt jeden Schritt, esl\state\status.json den Zustand
   jedes Mods. "state": "active" heißt: Der Mod läuft.
 
 Ohne Mods spielen
-  In esl\state\mode.json "mode": "off" eintragen.
+  In esl\state\mode.json "mode": "profile" durch "mode": "off" ersetzen.
 
 Entfernen
   dinput8.dll und den Ordner esl löschen. In esl\config und esl\data liegen deine
   Einstellungen und Karten. Wenn du sie behalten willst, vorher kopieren.
+  Hast du in Schritt 6 shroudtopia.json geändert und willst Shroudtopia wieder
+  benutzen: ganz oben in der Datei "active": false durch "active": true ersetzen.
 
 Stürzt das Spiel beim Start ab?
   Einfach noch einmal starten. Der Modloader merkt sich, welcher Mod gerade
@@ -50,4 +59,4 @@ Stürzt das Spiel beim Start ab?
   esl\state\status.json.
   Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
   ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
-         "clearQuarantine": ["<Name des Mods>"]
+         "clearQuarantine": ["loot_mod"]

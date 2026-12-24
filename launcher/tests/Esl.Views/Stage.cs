@@ -20,12 +20,15 @@ internal sealed class Stage
     private readonly MainView view = new();
     private readonly string folder;
     private readonly bool isDark;
+    private readonly string shownFolder;
     private Size size = new(1164, 761);
 
-    public Stage(string folder, bool isDark)
+    /// <summary>shownFolder: printed in place of the game folder, which lies in a private folder here.</summary>
+    public Stage(string folder, bool isDark, string shownFolder = "")
     {
         this.folder = folder;
         this.isDark = isDark;
+        this.shownFolder = shownFolder;
         // The colours of the application only reach windows that exist, so the view gets its own.
         view.Resources.MergedDictionaries.Add(new ResourceDictionary());
     }
@@ -50,6 +53,8 @@ internal sealed class Stage
             Inspect(name, element);
         foreach (KeyBinding key in view.InputBindings)
             Remember(BindingOperations.GetBindingExpression(key, InputBinding.CommandProperty));
+        if (shownFolder.Length > 0)
+            HidePaths(name, shell.Folder);
 
         RenderTargetBitmap picture = new((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
         picture.Render(view);
@@ -57,6 +62,17 @@ internal sealed class Stage
         encoder.Frames.Add(BitmapFrame.Create(picture));
         using FileStream file = File.Create(Path.Combine(folder, $"{name}{(isDark ? "-dunkel" : "")}.png"));
         encoder.Save(file);
+    }
+
+    private void HidePaths(string page, string gameFolder)
+    {
+        Visible(view).OfType<TextBlock>().Single(t => t.Text == gameFolder).SetCurrentValue(TextBlock.TextProperty, shownFolder);
+        LayOut();
+        foreach (string text in Visible(view).Select(e => e is TextBox box ? box.Text : (e as TextBlock)?.Text ?? ""))
+        {
+            if ((text.Contains(":\\", StringComparison.Ordinal) && text != shownFolder) || text.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase))
+                Problems.Add($"{page}: „{text}“ does not belong into a published picture");
+        }
     }
 
     /// <summary>The visible control with this name for screen readers.</summary>

@@ -63,7 +63,13 @@ namespace FakeGame
             Overflow(0);
         if (wants("kill"))
             TerminateProcess(GetCurrentProcess(), 0xDEAD);
+        static const DWORD code = std::strtoul(Option(name, "code").c_str(), nullptr, 0);
         if (wants("exit"))
-            ExitProcess(0);
+            ExitProcess(code);
+        if (wants("thread"))        // another thread of the mod ends the process
+        {
+            CreateThread(nullptr, 0, [](void*) -> DWORD { ExitProcess(code); }, nullptr, 0, nullptr);
+            Sleep(INFINITE);
+        }
     }
 }

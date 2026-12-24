@@ -8,6 +8,9 @@ namespace Esl.Core;
 /// <summary>File helpers: atomic writes, hashes, copies that never follow links.</summary>
 public static class Files
 {
+    /// <summary>Nothing that this program reads as a whole is larger, apart from programs.</summary>
+    public const int MaxReadBytes = 64 * 1024 * 1024;
+
     public static string Sha256(string path)
     {
         using FileStream stream = OpenShared(path);
@@ -20,7 +23,7 @@ public static class Files
     public static FileStream OpenShared(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
-    public static byte[] ReadAll(string path, long limit = 64L * 1024 * 1024)
+    public static byte[] ReadAll(string path, long limit = MaxReadBytes)
     {
         using FileStream stream = OpenShared(path);
         if (stream.Length > limit)

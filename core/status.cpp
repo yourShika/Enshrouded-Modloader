@@ -1,10 +1,24 @@
 #include "status.h"
 
+#include <string_view>
+
 #include "files.h"
 #include "json.h"
 
 namespace Esl
 {
+    std::string ForServer(std::string text)
+    {
+        constexpr std::pair<std::string_view, std::string_view> kWords[] = {
+            { "Das Spiel ", "Der Server " }, { "das Spiel ", "den Server " },
+            { "des Spiels ", "des Servers " }, { "im Spiel.", "auf dem Server." },
+        };
+        for (const auto& [from, to] : kWords)
+            for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size())
+                text.replace(at, from.size(), to);
+        return text;
+    }
+
     std::string StatusJson(const Status& status)
     {
         Json json = Json::Object();
