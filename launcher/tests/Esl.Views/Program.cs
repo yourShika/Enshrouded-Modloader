@@ -19,6 +19,7 @@ namespace Esl.Views;
 /// Shows every page of the launcher to nobody: laid out in memory, drawn by the processor, saved as pictures.
 /// Fails if a binding is wrong, a button does nothing, a command has no button or a text is cut off.
 /// Arguments: folder for the pictures, optionally a real esl.settings.json for the page of the minimap.
+/// "--readme" before them draws only the pictures of the README, with example data and an example folder.
 /// </summary>
 internal static class Program
 {
@@ -29,11 +30,17 @@ internal static class Program
     {
         if (ConsoleSignal.RunAsHelper(args) is int signal)
             return signal;
+        bool isReadme = args[0] == "--readme";
+        if (isReadme)
+            args = args[1..];
         string folder = Path.GetFullPath(args[0]);
         settingsFile = args.Length > 1 ? args[1] : null;
         Directory.CreateDirectory(folder);
-        foreach (string old in Directory.GetFiles(folder, "*.png"))
-            File.Delete(old);
+        if (!isReadme)
+        {
+            foreach (string old in Directory.GetFiles(folder, "*.png"))
+                File.Delete(old);
+        }
         // The folder of the game is part of the pictures: keep the name of the user out of them.
         string work = Path.Combine(folder, "tmp");
         Directory.CreateDirectory(work);
@@ -47,13 +54,21 @@ internal static class Program
         {
             try
             {
-                await Client(new Stage(folder, isDark: false));
-                await Server(new Stage(folder, isDark: false));
-                await Client(new Stage(folder, isDark: true));
-                await Server(new Stage(folder, isDark: true));
-                await SwitchesFollowTheirCommand(new Stage(folder, isDark: false));
-                await WheelOverAListScrollsThePage(new Stage(folder, isDark: false));
-                WindowIsComplete();
+                if (isReadme)
+                {
+                    await Readme(folder);
+                }
+                else
+                {
+                    await Client(new Stage(folder, isDark: false));
+                    await Server(new Stage(folder, isDark: false));
+                    await Client(new Stage(folder, isDark: true));
+                    await Server(new Stage(folder, isDark: true));
+                    await SwitchesFollowTheirCommand(new Stage(folder, isDark: false));
+                    await WheelOverAListScrollsThePage(new Stage(folder, isDark: false));
+                    WindowIsComplete();
+                    CheckThatAllCommandsAreBound();
+                }
                 code = Report();
             }
             catch (Exception e)
@@ -68,15 +83,85 @@ internal static class Program
         return code;
     }
 
-    private static int Report()
+    private static void CheckThatAllCommandsAreBound()
     {
         List<string> commands = WindowTests.CommandNames();
         foreach (string command in commands.Except(Stage.Bound))
             Stage.Problems.Add($"{command} is not bound to any control");
+        Console.WriteLine($"{Stage.Bound.Count} of {commands.Count} commands are bound to a control");
+    }
+
+    private static int Report()
+    {
         foreach (string problem in Stage.Problems.Distinct())
             Console.WriteLine("FAIL  " + problem);
-        Console.WriteLine($"{Stage.Bound.Count} of {commands.Count} commands are bound to a control, {Stage.Problems.Distinct().Count()} problems");
+        Console.WriteLine($"{Stage.Problems.Distinct().Count()} problems");
         return Stage.Problems.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>The pages that README.md shows, as after an ordinary installation.</summary>
+    private static async Task Readme(string folder)
+    {
+        const string steam = @"C:\Program Files (x86)\Steam\steamapps\common\";
+        TestInstall client = new TestInstall().WithLoader();
+        client.Add(Minimap());
+        client.Add(Packages.FromExample("esl.mod.json"));
+        client.Write("esl/data/loot_mod/item_catalog.json", """
+            {"schema": 1, "source": {"build": "1", "files": []}, "items": [
+              {"id": "0x1A2B3C01", "de": "Fackel", "en": "Torch", "key": "Torch", "category": "Beispiel"},
+              {"id": "0x1A2B3C02", "de": "Stein", "en": "Stone", "key": "Stone", "category": "Beispiel"},
+              {"id": "0x1A2B3C03", "de": "Steinblock", "en": "Stone Block", "key": "Stone_Block", "category": "Beispiel"},
+              {"id": "0x1A2B3C04", "de": "Zweig", "en": "Twig", "key": "Twig", "category": "Beispiel"}]}
+            """);
+        ModeSwitch.UseProfile(client.Install, "beide", "launcher");
+        new Exclusions(client.Install, "beide").Add(new[] { new Exclusion("0x1A2B3C02", ""), new Exclusion("0x1A2B3C04", "") });
+        TestWindow window = await TestWindow.Open(client);
+        ShellViewModel shell = window.Shell;
+        Stage stage = new(folder, isDark: false, steam + "Enshrouded");
+        stage.Use(shell);
+        stage.Shoot("mods");
+        shell.Settings.Choose("minimap_mod");
+        await window.Show(shell.Settings);
+        stage.Shoot("einstellungen");
+        await window.Show(shell.Exclusions);
+        await window.Enter(() => shell.Exclusions.Picker.SearchText = "stein");
+        stage.Shoot("ausschluesse");
+
+        TestInstall server = WindowTests.Server().WithRealProgram(0, 0);
+        ServerPermissions permissions = new(server.Install, "dedicated-server");
+        string player = permissions.Seen()[0].Key;
+        permissions.Enable(player, true, null);
+        permissions.Set(player, null, new Dictionary<string, double?>(), "Beispiel");
+        window = await TestWindow.Open(server);
+        shell = window.Shell;
+        stage = new Stage(folder, isDark: false, steam + "EnshroudedServer");
+        stage.Use(shell);
+        await window.Show(shell.Permissions);
+        stage.Shoot("freigaben");
+        await window.Show(shell.Mods);
+        try
+        {
+            await StartServer(window);
+            stage.Shoot("server");
+            await window.Press(shell, nameof(shell.StopCommand));
+        }
+        finally
+        {
+            ServerTests.KillLeftOver(server);
+        }
+    }
+
+    private static async Task StartServer(TestWindow window)
+    {
+        await window.Press(window.Shell, nameof(ShellViewModel.StartCommand));
+        if (window.Shell.HasQuestion)
+            await window.Answer(yes: true);
+        for (int i = 0; i < 200 && !window.Shell.CanStop; ++i)
+        {
+            await Task.Delay(50);
+            await window.Shell.PollAsync();
+        }
+        Check.That(window.Shell.CanStop, "the server did not start");
     }
 
     private static async Task Client(Stage stage)
@@ -272,14 +357,17 @@ internal static class Program
         Console.WriteLine("ok    the window can be created");
     }
 
+    private static List<ZipItem> Minimap()
+    {
+        List<ZipItem> package = Packages.FromExample("esl.mod.minimap.json");
+        return settingsFile == null ? package : Packages.WithSettings(package, File.ReadAllBytes(settingsFile));
+    }
+
     /// <summary>A client with everything a page can show, among it Shroudtopia and a locked mod.</summary>
     private static TestInstall PreparedClient()
     {
         TestInstall client = new TestInstall().WithLoader();
-        List<ZipItem> minimap = Packages.FromExample("esl.mod.minimap.json");
-        if (settingsFile != null)
-            minimap = WithSettings(minimap, File.ReadAllBytes(settingsFile));
-        client.Add(minimap);
+        client.Add(Minimap());
         client.Add(Packages.FromExample("esl.mod.json"));
         client.Add(Packages.Mod("versuch", "0.3.0", m =>
         {
@@ -297,13 +385,5 @@ internal static class Program
         string hash = ModStore.Load(client.Install).First(m => m.Id == "loot_mod").EntrySha256;
         client.Write("esl/state/quarantine.json", $$"""{"schema": 1, "mods": [{"id": "loot_mod", "sha256": "{{hash}}", "reason": "crash_in_start", "since": "2026-12-24T12:00:00Z"}], "snapshots": []}""");
         return client;
-    }
-
-    private static List<ZipItem> WithSettings(List<ZipItem> package, byte[] settings)
-    {
-        JsonObject manifest = Documents.ParseObject(package.First(f => f.Name == Manifest.FileName).Data);
-        manifest["files"]!["esl.settings.json"] = Core.Files.Sha256(settings);
-        return package.Where(f => f.Name != "esl.settings.json" && f.Name != Manifest.FileName)
-            .Append(new ZipItem("esl.settings.json", settings)).Append(new ZipItem(Manifest.FileName, Documents.ToBytes(manifest))).ToList();
     }
 }
