@@ -52,7 +52,7 @@ public static class StatusReader
             return new InstallStatus(false, "", profile?.Id ?? "", "", store.Select(Planned).ToList());
 
         bool isSetLocked = Quarantine.IsSetLocked(install, profile?.EnabledMods ?? new HashSet<string>(), store);
-        bool isChanged = IsChangedSince(install, status, mode, profile, store);
+        bool isChanged = IsChangedSince(install, status, mode, store);
         Dictionary<string, JsonObject> reported = status.Objects("mods").GroupBy(m => m.Text("id")).ToDictionary(g => g.Key, g => g.First());
         List<ModStatus> mods = store.Select(c => isChanged ? Waiting(c)
             : reported.TryGetValue(c.Folder, out JsonObject? mod) ? Running(c, mod, isSetLocked) : Planned(c)).ToList();
@@ -82,7 +82,7 @@ public static class StatusReader
     }
 
     // Compares what runs with what is chosen, so a change that was taken back does not count.
-    private static bool IsChangedSince(Installation install, JsonObject status, LoadMode mode, Profile? profile, List<ModCandidate> store)
+    private static bool IsChangedSince(Installation install, JsonObject status, LoadMode mode, List<ModCandidate> store)
     {
         bool wasOn = status.Text("mode") != "off";
         if (wasOn != mode.On || (mode.On && mode.Profile != status.Text("profile")))
@@ -90,8 +90,9 @@ public static class StatusReader
         if (!mode.On)
             return false;
         // The core reports the folder of a mod, and "disabled" exactly for those that were off in the profile.
+        HashSet<string> enabled = Profiles.EnabledAtStart(install, mode.Profile);
         return ModeSwitch.IsReleaseWaiting(install) || status.Objects("mods").Any(m =>
-            store.FirstOrDefault(c => c.Folder == m.Text("id")) is ModCandidate mod && (m.Text("state") != "disabled") != (profile?.IsEnabled(mod.Id) == true));
+            store.FirstOrDefault(c => c.Folder == m.Text("id")) is ModCandidate mod && (m.Text("state") != "disabled") != enabled.Contains(mod.Id));
     }
 
     private static string NameOf(ModCandidate mod) => mod.Manifest?.Name ?? mod.Folder;

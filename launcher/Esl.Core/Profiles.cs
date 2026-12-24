@@ -204,6 +204,18 @@ public static class Profiles
 
     private static string PathOf(Installation install, string id) => Path.Combine(install.ProfilesDirectory, id + ".json");
 
+    /// <summary>
+    /// What the core switches on with this profile. The same rule as in the core (Core::ReadProfile): a file
+    /// that it cannot use switches on nothing.
+    /// </summary>
+    internal static HashSet<string> EnabledAtStart(Installation install, string id)
+    {
+        JsonObject? root = Documents.Read(PathOf(install, id), null, Documents.MaxSharedBytes).Root;
+        return root?.Number("schema") == 1 && root.Text("id") == id && root.Text("side") == install.Side.Id() && root.Object("mods") is JsonObject mods
+            ? mods.Where(m => (m.Value as JsonObject)?.Flag("enabled") == true).Select(m => m.Key).ToHashSet()
+            : new HashSet<string>();
+    }
+
     private static Profile? TryRead(Installation install, string id)
     {
         Document document = Documents.Read(PathOf(install, id), SchemaName);

@@ -94,6 +94,35 @@ public static class StatusTests
         Expect(ModStatusKind.Error, "Fehler", test);
     }
 
+    /// <summary>
+    /// The core cannot use the chosen profile and reports all mods as off. A restart changes nothing, and the
+    /// other profile that the launcher shows instead does not count.
+    /// </summary>
+    [Test(5)]
+    public static void ProfileThatTheCoreCannotUse()
+    {
+        const string path = "esl/profiles/nur-loot.json";
+        TestInstall test = Prepared("disabled", 0, s => s["mode"] = "safe");
+        string valid = test.Read(path);
+        foreach (string text in new[] { "{ damaged", valid.Replace("\"schema\": 1", "\"schema\": 2"), valid.Replace("\"client\"", "\"server\"") })
+        {
+            Check.That(text != valid);
+            test.Write(path, text);
+            Expect(ModStatusKind.Off, "aus", test);
+        }
+        File.Delete(test.PathOf(path));
+        Check.That(Profiles.Active(test.Install)!.IsEnabled("loot_mod"), "another profile stands in");
+        Expect(ModStatusKind.Off, "aus", test);
+        // Repaired: now a restart helps.
+        test.Write(path, valid);
+        Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
+
+        // Lost while the mod runs: the next start is without it.
+        test = Prepared("active", 1);
+        File.Delete(test.PathOf(path));
+        Expect(ModStatusKind.WaitingForRestart, "wartet auf Neustart", test);
+    }
+
     /// <summary>Without a whole loader nothing starts, whatever the profile says.</summary>
     [Test(5)]
     public static void NothingIsPlannedWithoutTheLoader()
