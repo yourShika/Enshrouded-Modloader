@@ -12,7 +12,7 @@ public static class InstallTests
     {
     }
 
-    private static void CutAt(string step, Action action)
+    internal static void CutAt(string step, Action action)
     {
         Journal.StepReached = reached =>
         {

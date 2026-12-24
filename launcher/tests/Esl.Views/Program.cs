@@ -162,6 +162,10 @@ internal static class Program
         await window.Press(shell.Diagnosis, nameof(DiagnosisViewModel.VerifyCommand));
         await window.Press(shell, nameof(shell.CloseMessageCommand));
         stage.Shoot("client-16-diagnose");
+        client.Write("esl/state/ledger.json", "{ damaged");
+        await window.Press(shell, nameof(shell.RefreshCommand));
+        await window.Show(shell.Mods);
+        stage.Shoot("client-17-liste-beschaedigt");
     }
 
     private static async Task Server(Stage stage)

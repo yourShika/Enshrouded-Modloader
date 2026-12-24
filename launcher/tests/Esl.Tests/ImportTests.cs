@@ -111,7 +111,9 @@ public static class ImportTests
         Check.Equal((byte)9, File.ReadAllBytes(test.PathOf(old + "local-1.bin"))[^1], "newer one there stays");
         Check.Equal(0, LegacyExport.Plan(test.Install).Count);
 
-        Check.Equal("mods/minimap_mod/cave_trails/online.bin", string.Join(",", ForeignEdits.Undo(test.Install)));
+        // Everything that the export did: the replaced file and the added one.
+        Check.Equal($"{old}local-0.bin,{old}online.bin", string.Join(",", ForeignEdits.Undo(test.Install)));
+        Check.Equal(before, TestFolder.Snapshot(test.PathOf("mods")));
         Check.Equal((byte)3, File.ReadAllBytes(test.PathOf(old + "online.bin"))[^1]);
     }
 
