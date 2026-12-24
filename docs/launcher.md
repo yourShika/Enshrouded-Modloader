@@ -78,7 +78,8 @@ Beim Installieren einer Mod werden vorhandene Einstellungen und Höhlenkarten ko
 Dateien bleiben unverändert. Gibt es im neuen Ordner schon Daten, bleiben diese.
 
 Pakete für Shroudtopia (Ordner `mods/<Name>/` mit `mod.json`) nimmt der Launcher auch an. Er zeigt
-dann „Herkunft nicht geprüft“ und behandelt sie als experimentell.
+dann „Herkunft nicht geprüft“ und behandelt sie als experimentell. Minimap Plus und Loot Magnet ab 2.0.0
+nimmt er nur als `-esl.zip`: Aus der Ausgabe für Shroudtopia fände er ihre Einstellungen und Listen nicht.
 
 Lädt Shroudtopia dieselbe Mod schon, startet der Modloader sie nicht noch einmal. „Shroudtopia
 ausschalten“ unter „Andere Loader“ oder `esl foreign shroudtopia-off` stellt dessen Hauptschalter aus. Vorher siehst du, was sich
@@ -203,8 +204,9 @@ Fehler aus der unabhängigen Prüfung gibt es einen Test in `RegressionTests.cs`
 |---|---|
 | Regeln und Kommandozeile | fertig, geprüft mit Testordnern und einem Ersatzserver |
 | Start des Spiels über Steam | am 24.12.2026 im echten Spiel geprüft, bis ins Hauptmenü, mit `esl` |
-| Start und Stopp des echten Dedicated Servers | am 24.12.2026 mit einer Kopie des Servers geprüft, ohne Mod, mit `esl` |
+| Start und Stopp des echten Dedicated Servers | am 24.12.2026 mit einer Kopie des Servers ohne Spieler geprüft, ohne Mod und mit Loot Magnet Server, mit `esl` |
 | Zustand aus dem laufenden Spiel | am 24.12.2026 im Fenster gesehen, Seite „Mods“ |
 | Fenster | Befehle geprüft und Seiten im Speicher gezeichnet; Bedienung mit Maus und Tastatur: Live-Test offen |
-| Spielen in einer Welt, Freigaben auf einem echten Server | nicht geprüft |
+| Freigaben im laufenden Betrieb | am 24.12.2026 auf einer Kopie des Servers ohne Spieler geprüft |
+| Spielen in einer Welt, Server mit echten Spielern | nicht geprüft |
 | Linux, Wine, Proton, AMP | nicht geprüft |

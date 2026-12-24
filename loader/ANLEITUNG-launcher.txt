@@ -9,6 +9,8 @@ Was du brauchst
   - die ".NET Desktop Runtime 8" (x64), kostenlos von Microsoft:
     https://dotnet.microsoft.com/download/dotnet/8.0
     Startet EslLauncher.exe nicht, fehlt meistens sie.
+  - für Minimap Plus und Loot Magnet: "Microsoft Visual C++ 2015-2022
+    Redistributable" (x64), meist schon vorhanden
   - diese Zip-Dateien (nicht entpacken):
       Enshrouded-Modloader-v@VERSION@-client.zip   für das Spiel
       Enshrouded-Modloader-v@VERSION@-server.zip   nur für einen eigenen Server
@@ -45,7 +47,9 @@ Spielen
   2. "Mit Profil starten". Das Spiel startet über Steam.
   3. Läuft das Spiel, steht unter "Mods" bei jeder Mod "tatsächlich geladen". Steht
      dort etwas anderes, steht der Grund daneben.
-  Das gewählte Profil gilt auch, wenn du das Spiel direkt in Steam startest.
+  Nach dem Einrichten sind die Mods noch aus: Starte das erste Mal mit "Mit Profil
+  starten". Danach gilt das gewählte Profil auch, wenn du das Spiel direkt in Steam
+  startest.
 
 Ohne Mods spielen
   "Ohne Mods starten". Das bleibt so, bis du wieder "Mit Profil starten" oder ein

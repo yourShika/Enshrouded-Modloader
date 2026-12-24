@@ -5,8 +5,9 @@ Er startet Mods, bevor das Spiel seine eigene Arbeit beginnt, passt auf sie auf 
 beim nächsten Start weg, wenn das Spiel mit ihm abgestürzt ist.
 
 **Stand:** Version 0.9.0, eine Vorabversion. Am 24.12.2026 lief sie im echten Spiel (Build 27410447) mit
-Minimap Plus und Loot Magnet bis ins Hauptmenü und auf einer Kopie des Dedicated Servers (Build 27410843)
-ohne Mod. **Noch nicht geprüft:** das Spielen in einer Welt, der Server-Teil von Loot Magnet, Linux und AMP.
+Minimap Plus und Loot Magnet bis ins Hauptmenü und auf einer Kopie des Dedicated Servers (Build 27410843),
+ohne Mod und mit Loot Magnet Server, aber ohne Spieler. **Noch nicht geprüft:** das Spielen in einer Welt, der
+Server-Teil von Loot Magnet mit echten Spielern, Linux und AMP.
 
 - [Launcher: das Fenster und seine Regeln](docs/launcher.md)
 - [Kommandozeile `esl.exe`](docs/launcher-cli.md)
@@ -19,7 +20,8 @@ ohne Mod. **Noch nicht geprüft:** das Spielen in einer Welt, der Server-Teil vo
 ![Seite „Mods“: beide Mods sind im Profil „Beide“ eingeschaltet](docs/images/mods.png)
 
 1. `Enshrouded-Launcher-v0.9.0.zip` in einen eigenen Ordner entpacken und `EslLauncher.exe` starten. Nötig
-   ist die .NET Desktop Runtime 8 (x64) von Microsoft.
+   ist die .NET Desktop Runtime 8 (x64) von Microsoft, für Minimap Plus und Loot Magnet außerdem die
+   Microsoft Visual C++ 2015-2022 Redistributable (x64).
 2. Unter „Pakete“ zuerst die Zip des Modloaders installieren, dann die Zip jeder Mod. Es muss die mit
    `-esl.zip` am Ende sein, zum Beispiel `Enshrouded-Minimap-Plus-v2.0.0-esl.zip` und
    `Enshrouded-Loot-Magnet-v2.0.0-esl.zip`, nicht die mit „shroudtopia“ im Namen.

@@ -6,7 +6,8 @@ nichts am Spiel.
 
 Voraussetzungen
   - Windows 10 oder 11 (x64), Enshrouded über Steam
-  - nur für Mods im alten Shroudtopia-Format: Microsoft Visual C++ Runtime (x64)
+  - Microsoft Visual C++ 2015-2022 Redistributable (x64), meist schon vorhanden.
+    Minimap Plus, Loot Magnet und Mods im alten Shroudtopia-Format brauchen sie.
 
 Einfacher Weg
   Mit dem Launcher (eigenes Paket "Enshrouded-Launcher"). Er kopiert die Dateien,

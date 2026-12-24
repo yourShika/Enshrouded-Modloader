@@ -66,7 +66,7 @@ Liegt neben `name.zip` eine Datei `name.sha256.txt` mit der Prüfsumme der Zip-D
 | `mod list` | was mit dem aktiven Profil startet, sonst der Grund |
 | `mod enable\|disable <Mod> [--profile <id>]` | ein- und ausschalten; ein Konflikt wird abgelehnt (5) |
 | `mod settings <Mod>` | alle Einstellungen mit Wert |
-| `mod set <Mod> <Schlüssel> <Wert>` | ändert einen Wert und prüft ihn vorher. Fehlt die Datei noch, entsteht sie vollständig; bei Loot Magnet Server ist darin niemand freigegeben |
+| `mod set <Mod> <Schlüssel> <Wert>` | ändert einen Wert und prüft ihn vorher. Fehlt die Datei noch, entsteht sie; was nicht darin steht, hat die Vorgabe. Bei Loot Magnet Server ist darin niemand freigegeben. Eine Taste, die derselbe Mod schon benutzt, wird abgelehnt (2); benutzt sie ein anderer eingeschalteter Mod, steht das in der Ausgabe |
 
 ## Starten und stoppen
 

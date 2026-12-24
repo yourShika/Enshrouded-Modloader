@@ -123,8 +123,8 @@ sie nach `esl\state\adapter\shroudtopia.json`.
 ## Grenzen
 
 - Geprüft mit einem nachgebauten Spielprogramm, dazu am 24.12.2026 im echten Spiel (Build 27410447, mit Minimap
-  Plus und Loot Magnet) bis ins Hauptmenü und auf einer Kopie des Dedicated Servers (Build 27410843, ohne Mod).
-  **Offen: das Spielen in einer Welt und der Server mit Loot Magnet Server.**
+  Plus und Loot Magnet) bis ins Hauptmenü und auf einer Kopie des Dedicated Servers (Build 27410843), ohne Mod
+  und mit Loot Magnet Server, aber ohne Spieler. **Offen: das Spielen in einer Welt und der Server mit echten Spielern.**
 - Dateien über 1 MB (Profile, Einstellungen, Listen) liest der Loader nicht. Sie gelten als beschädigt.
 - Linux, Wine, Proton und AMP: **nicht getestet.**
 - Ein Mod ist fremder Code mit allen Rechten des Spiels. Prüfsummen zeigen, dass eine Datei unverändert ist,
