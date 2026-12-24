@@ -18,6 +18,12 @@ public static class ConsoleSignal
     private const int NoConsole = 102;
     private const int NotSent = 103;
 
+    /// <summary>The helper is done at once. If it hangs, the server must not stay locked behind it.</summary>
+    internal static TimeSpan HelperLimit { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>The program that is started as the helper instead of this one. For the tests.</summary>
+    internal static string? HelperProgram { get; set; }
+
     /// <summary>Returns the exit code if this process was started as the helper, else null.</summary>
     public static int? RunAsHelper(string[] args)
     {
@@ -35,10 +41,10 @@ public static class ConsoleSignal
         return Native.GenerateConsoleCtrlEvent(Native.CtrlBreakEvent, (uint)pid) ? 0 : NotSent;
     }
 
-    /// <summary>Sends the event once. False means that nothing was sent.</summary>
+    /// <summary>Sends the event once. False means that surely nothing was sent.</summary>
     internal static bool SendBreak(ProcessIdentity target)
     {
-        string self = Environment.ProcessPath ?? throw new InvalidOperationException("no process path");
+        string self = HelperProgram ?? Environment.ProcessPath ?? throw new InvalidOperationException("no process path");
         List<string> arguments = new();
         if (Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             arguments.Add(Environment.GetCommandLineArgs()[0]);
@@ -46,9 +52,16 @@ public static class ConsoleSignal
         ProcessStartInfo start = new(self) { CreateNoWindow = true, UseShellExecute = false };
         foreach (string argument in arguments)
             start.ArgumentList.Add(argument);
-        using Process helper = Process.Start(start)!;
-        helper.WaitForExit();
-        return helper.ExitCode is not (NotFound or NoConsole or NotSent);
+        try
+        {
+            using Process helper = Process.Start(start)!;
+            return !helper.WaitForExit(HelperLimit) || helper.ExitCode is not (NotFound or NoConsole or NotSent);
+        }
+        catch (Win32Exception)
+        {
+            // The helper did not start, for example because its file is gone or blocked.
+            return false;
+        }
     }
 
     /// <summary>
