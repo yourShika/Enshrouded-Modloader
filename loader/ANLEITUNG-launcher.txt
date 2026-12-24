@@ -2,27 +2,94 @@ Enshrouded Launcher v@VERSION@
 ==============================
 
 Installiert den Enshrouded Modloader und Mods, verwaltet Profile und startet
-Spiel oder Dedicated Server.
+das Spiel oder den Dedicated Server.
 
-Voraussetzungen
+Was du brauchst
   - Windows 10 oder 11 (x64)
-  - .NET-8-Laufzeit von Microsoft (Desktop Runtime, x64)
-  - keine Administratorrechte. Das Programm lädt nichts aus dem Internet.
+  - die ".NET Desktop Runtime 8" (x64), kostenlos von Microsoft:
+    https://dotnet.microsoft.com/download/dotnet/8.0
+    Startet EslLauncher.exe nicht, fehlt meistens sie.
+  - diese Zip-Dateien (nicht entpacken):
+      Enshrouded-Modloader-v@VERSION@-client.zip   für das Spiel
+      Enshrouded-Modloader-v@VERSION@-server.zip   nur für einen eigenen Server
+      die Zip jeder Mod, die du haben willst
+  Administratorrechte brauchst du nicht. Das Programm lädt nichts aus dem
+  Internet und verschickt nichts.
 
 Einrichten
-  1. Die Zip in einen eigenen Ordner entpacken, nicht in den Spielordner.
-  2. Dort eine Eingabeaufforderung öffnen:
-       esl detect                                     zeigt die gefundenen Installationen
-       esl install <Pfad zur Zip des Modloaders>
-       esl install <Pfad zur Zip eines Mods>
-       esl profile list
-       esl profile use beide                          schaltet die Mods dieses Profils ein
-       esl start
-  3. Für den Dedicated Server "--side server" oder "--install <Serverordner>"
-     anhängen.
+  1. Enshrouded beenden.
+  2. Die Zip des Launchers in einen eigenen Ordner entpacken, nicht in den
+     Spielordner.
+  3. EslLauncher.exe doppelt anklicken, nicht "Als Administrator ausführen".
+     Warnt Windows vor einem unbekannten Programm: "Weitere Informationen", dann
+     "Trotzdem ausführen". Das Programm hat keine Signatur. Mach das nur, wenn du
+     die Zip von der Seite des Projekts hast.
+  4. Oben "Spielclient" wählen. Darunter steht der gefundene Spielordner. Fehlt er
+     oder ist es der falsche: "Ordner wählen …" und den Ordner nehmen, in dem
+     enshrouded.exe liegt.
+  5. Links auf "Pakete", dann "Paket installieren …". Zuerst die Zip des Modloaders
+     wählen. Es erscheint eine Vorschau, geändert ist noch nichts. "Installieren"
+     führt sie aus.
+  6. Schritt 5 mit der Zip jeder Mod wiederholen.
+  7. Nur wenn du Mods bisher mit Shroudtopia benutzt: links auf "Andere Loader",
+     dann "Shroudtopia ausschalten …" und "Ausschalten". Sonst laufen dort weiter
+     die alten Mods. Deine alten Einstellungen und Höhlenkarten hat Schritt 6 schon
+     übernommen.
 
-esl ohne Befehl zeigt alle Befehle. Die Zip-Dateien der Mods nicht vorher entpacken.
+Spielen
+  1. Oben unter "Aktives Profil" wählen: "Beide", "Nur Minimap", "Nur Loot" oder
+     "Vanilla" (keine Mod). Einzelne Mods schaltest du links unter "Mods".
+  2. "Mit Profil starten". Das Spiel startet über Steam.
+  3. Läuft das Spiel, steht unter "Mods" bei jeder Mod "tatsächlich geladen". Steht
+     dort etwas anderes, steht der Grund daneben.
+  Das gewählte Profil gilt auch, wenn du das Spiel direkt in Steam startest.
 
-Entfernen
-  esl uninstall loader, danach den Ordner des Launchers löschen. Sicherungen liegen
-  unter %LOCALAPPDATA%\EnshroudedModloader.
+Ohne Mods spielen
+  "Ohne Mods starten". Das bleibt so, bis du wieder "Mit Profil starten" wählst.
+  Einstellungen und Karten bleiben erhalten.
+
+Das Spiel stürzt ab?
+  Noch einmal starten. Der Modloader lässt die Mod weg, die gerade geladen oder
+  gestartet wurde. "Mods" nennt den Grund, "Sperre aufheben" versucht es wieder.
+  Hilft das nicht: "Ohne Mods starten".
+  Für eine Fehlermeldung: "Diagnose", dann "Bericht speichern …".
+
+Rückgängig machen
+  - Letzte Installation oder Entfernung: "Pakete", "Rückgängig …", "Rückgängig
+    machen". Noch einmal gedrückt, nimmt es das Zurücknehmen selbst zurück.
+  - Shroudtopia wieder einschalten: "Andere Loader", "Änderung zurücknehmen …",
+    "Zurücknehmen".
+
+Alles entfernen
+  1. Enshrouded beenden.
+  2. Hast du Shroudtopia hier ausgeschaltet und willst es wieder benutzen: erst
+     "Änderung zurücknehmen …" wie oben.
+  3. "Pakete": bei jeder Mod "Entfernen …", dann "Entfernen". Zum Schluss dasselbe
+     beim "Enshrouded Modloader".
+  4. Den Launcher schließen. Im Spielordner den Ordner esl löschen. Darin liegen nur
+     noch deine Profile, Einstellungen, Karten und Protokolle.
+  5. Den Ordner des Launchers löschen und, wenn du die Sicherungen nicht mehr
+     brauchst, auch %LOCALAPPDATA%\EnshroudedModloader. Diesen Namen kannst du so in
+     die Adresszeile des Explorers eingeben.
+
+Dedicated Server
+  Oben "Dedicated Server" wählen. Alles geht wie beim Spiel, mit diesen
+  Unterschieden: Der Ordner ist der mit enshrouded_server.exe, der Modloader kommt
+  aus der Zip mit "server" im Namen, und statt "Mit Profil starten" heißt es "Server
+  starten". Mit "Geordnet stoppen" speichert der Server und beendet sich. Der
+  Server-Teil von Loot Magnet sammelt erst, wenn du unter "Freigaben" Spieler
+  freigibst.
+
+Kommandozeile
+  esl.exe kann dasselbe ohne Fenster. Eine Eingabeaufforderung im Ordner des
+  Launchers öffnen:
+       esl --help                          zeigt alle Befehle
+       esl detect                          zeigt die gefundenen Ordner
+       esl install <Zip>                   erst der Modloader, dann die Mods
+       esl profile list                    zeigt die Profile
+       esl profile use beide               wählt ein Profil
+       esl start                           startet, "esl start --no-mods" ohne Mods
+       esl uninstall loot_mod              entfernt eine Mod
+       esl uninstall loader                entfernt den Modloader
+  Für den Dedicated Server "--side server" oder "--install <Serverordner>"
+  anhängen.

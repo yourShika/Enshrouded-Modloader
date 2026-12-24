@@ -14,7 +14,7 @@ Von Hand (ohne .NET, ohne Launcher)
   2. Gibt es im Serverordner (dort liegt enshrouded_server.exe) schon eine
      dinput8.dll? Dann NICHT überschreiben. Sie gehört zu einem anderen Mod.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Serverordner kopieren.
-  4. Den Server-Mod nach esl\mods\<Name des Mods>\ entpacken, zum Beispiel
+  4. Den Server-Mod in einen Ordner mit seiner Kennung legen:
      esl\mods\loot_mod_server\. Die Datei esl.mod.json liegt dann direkt darin.
   5. Zwei Textdateien anlegen (UTF-8):
 
@@ -29,7 +29,9 @@ Von Hand (ohne .NET, ohne Launcher)
 
   6. Den Server wie immer starten.
 
-Mit dem Launcher (braucht die .NET-8-Laufzeit)
+Mit dem Launcher (eigenes Paket "Enshrouded-Launcher", braucht .NET 8)
+  Diese Zip dafür nicht entpacken. Im Fenster "Dedicated Server" wählen, dann
+  "Pakete" und "Paket installieren …", oder in der Eingabeaufforderung:
       esl install Enshrouded-Modloader-v@VERSION@-server.zip --install <Serverordner>
 
 Läuft es?
@@ -37,7 +39,7 @@ Läuft es?
   jedes Mods. "state": "active" heißt: Der Mod läuft.
 
 Ohne Mods starten
-  In esl\state\mode.json "mode": "off" eintragen.
+  In esl\state\mode.json "mode": "profile" durch "mode": "off" ersetzen.
 
 Entfernen
   dinput8.dll und den Ordner esl löschen. In esl\config und esl\data liegen die
@@ -48,4 +50,4 @@ Stürzt der Server beim Start ab?
   wurde. Der Grund steht in esl\state\status.json.
   Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
   ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
-         "clearQuarantine": ["<Name des Mods>"]
+         "clearQuarantine": ["loot_mod_server"]
