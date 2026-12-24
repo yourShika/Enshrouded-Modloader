@@ -94,8 +94,11 @@ int main(int count, char** arguments)
     static void* volatile keep = reinterpret_cast<void*>(&DirectInput8Create);
     (void)keep;
     const ULONGLONG start = GetTickCount64();
-    for (ULONGLONG now = 0; now < static_cast<ULONGLONG>(run); now = GetTickCount64() - start)
+    // A busy PC may stop the process until after the end. What was due before still happens.
+    for (bool isOver = false; !isOver;)
     {
+        const ULONGLONG now = GetTickCount64() - start;
+        isOver = now >= static_cast<ULONGLONG>(run);
         if (winmm >= 0 && now >= static_cast<ULONGLONG>(winmm))
         {
             winmm = -1;
