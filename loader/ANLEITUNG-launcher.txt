@@ -1,119 +1,106 @@
-Enshrouded Launcher v@VERSION@
-==============================
+ESL Loader v@VERSION@
+=================
 
-Installiert den Enshrouded Modloader und Mods, verwaltet Profile und startet
-das Spiel oder den Dedicated Server.
+Installiert Mods für Enshrouded, schaltet sie ein und aus und startet das Spiel
+oder deinen eigenen Dedicated Server.
 
 Was du brauchst
-  - Windows 10 oder 11 (x64)
-  - die ".NET Desktop Runtime 8" (x64), kostenlos von Microsoft:
-    https://dotnet.microsoft.com/download/dotnet/8.0
-    Startet EslLauncher.exe nicht, fehlt meistens sie.
+  - Windows 10 (ab Version 1607) oder Windows 11, x64
   - für Minimap Plus und Loot Magnet: "Microsoft Visual C++ 2015-2022
     Redistributable" (x64), aktuelle Version
-  - diese Zip-Dateien (nicht entpacken):
-      Enshrouded-Modloader-v@VERSION@-client.zip   für das Spiel
-      Enshrouded-Modloader-v@VERSION@-server.zip   nur für einen eigenen Server
-      die Zip jeder Mod, die du haben willst, und zwar die mit "-esl.zip" am Ende:
-        Enshrouded-Minimap-Plus-v2.0.0-esl.zip
-        Enshrouded-Loot-Magnet-v2.0.0-esl.zip
-        Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip   nur für einen eigenen Server
-      Nicht die mit "shroudtopia" im Namen: Sie ist für den alten Loader.
-  Administratorrechte brauchst du nicht. Das Programm lädt nichts aus dem
-  Internet und verschickt nichts.
+  - die Zip jeder Mod, die du haben willst, und zwar die mit "-esl.zip" am Ende. Nicht
+    entpacken:
+      Enshrouded-Minimap-Plus-v2.0.0-esl.zip
+      Enshrouded-Loot-Magnet-v2.0.0-esl.zip
+      Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip   nur für einen eigenen Server
+    Nicht die mit "shroudtopia" im Namen: Sie ist für den alten Loader.
+  .NET und Administratorrechte brauchst du nicht. Das Programm lädt von sich aus
+  nichts aus dem Internet und verschickt nichts.
+
+Installieren
+  Mit der Datei ESL-Loader-v@VERSION@-x64.msi: doppelt anklicken, "Installieren". Das
+  Programm steht danach im Startmenü. Ist es noch offen, bietet die Installation an,
+  es zu schließen.
+  Ohne Installation: ESL-Loader-v@VERSION@-portable.zip in einen eigenen Ordner
+  entpacken, nicht in den Spielordner, und EslLoader.exe starten.
+  Warnt Windows vor einem unbekannten Programm: "Weitere Informationen", dann
+  "Trotzdem ausführen". Das Programm hat keine Signatur. Mach das nur, wenn du die
+  Datei von der Seite des Projekts hast.
 
 Einrichten
-  1. Enshrouded beenden.
-  2. Die Zip des Launchers in einen eigenen Ordner entpacken, nicht in den
-     Spielordner.
-  3. EslLauncher.exe doppelt anklicken, nicht "Als Administrator ausführen".
-     Warnt Windows vor einem unbekannten Programm: "Weitere Informationen", dann
-     "Trotzdem ausführen". Das Programm hat keine Signatur. Mach das nur, wenn du
-     die Zip von der Seite des Projekts hast.
-  4. Oben "Spielclient" wählen. Darunter steht der gefundene Spielordner. Fehlt er
-     oder ist es der falsche: "Ordner wählen …" und den Ordner nehmen, in dem
-     enshrouded.exe liegt.
-  5. Links auf "Pakete", dann "Paket installieren …". Zuerst die Zip des Modloaders
-     wählen. Es erscheint eine Vorschau, geändert ist noch nichts. "Installieren"
-     führt sie aus. Meldet das Programm eine fremde dinput8.dll, hilft der
-     Abschnitt "Fremde dinput8.dll" weiter unten.
-  6. Schritt 5 mit der "-esl.zip" jeder Mod wiederholen.
-  7. Nur wenn du Mods bisher mit Shroudtopia benutzt: links auf "Andere Loader",
-     dann "Shroudtopia ausschalten …" und "Ausschalten". Sonst laufen dort weiter
-     die alten Mods. Deine alten Einstellungen und Höhlenkarten hat Schritt 6 schon
-     übernommen, wenn du die "-esl.zip" genommen hast.
+  1. Enshrouded beenden und ESL Loader starten.
+  2. Links unter "Spiel" auf "Mods", dann "ESL Loader einrichten". Findet das
+     Programm den Spielordner nicht: "Hilfe", "Installation", "Ordner wählen …" und den
+     Ordner nehmen, in dem enshrouded.exe liegt.
+  3. Die "-esl.zip" jeder Mod in das Fenster ziehen, oder "Mod hinzufügen". Es
+     erscheint, was sich ändert. "Installieren" führt es aus. Die Mod ist dann an.
+  4. Nur wenn du Mods bisher mit Shroudtopia benutzt: links auf "Andere Loader" und
+     die Mod dort oder ganz Shroudtopia ausschalten. Sonst laufen weiter die alten.
+     Deine Einstellungen und Höhlenkarten hat Schritt 3 schon übernommen.
 
 Spielen
-  1. Oben unter "Aktives Profil" wählen: "Beide", "Nur Minimap", "Nur Loot" oder
-     "Vanilla" (keine Mod). Einzelne Mods schaltest du links unter "Mods".
-     Hattest du den Modloader vorher von Hand eingerichtet, fehlen einige davon:
-     links unter "Profile" mit der passenden Vorlage anlegen.
-  2. "Mit Profil starten". Das Spiel startet über Steam.
-  3. Läuft das Spiel, steht unter "Mods" bei jeder Mod "tatsächlich geladen". Steht
-     dort etwas anderes, steht der Grund daneben.
-  Nach dem Einrichten sind die Mods noch aus: Starte das erste Mal mit "Mit Profil
-  starten". Danach gilt das gewählte Profil auch, wenn du das Spiel direkt in Steam
-  startest.
+  Unten auf "Spielen". Das Spiel startet über Steam. Startest du es selbst in Steam,
+  laufen die Mods genauso. Ob eine Mod läuft, steht neben ihr.
+  "Ohne Mods spielen" lässt alle Mods aus, bis du sie wieder einschaltest.
+  Einstellungen und Karten bleiben erhalten.
 
-Ohne Mods spielen
-  "Ohne Mods starten". Das bleibt so, bis du wieder "Mit Profil starten" oder ein
-  anderes Profil wählst. Einstellungen und Karten bleiben erhalten.
+Profile
+  Ein Profil merkt sich, welche Mods an sind, und ihre Einstellungen. Am Anfang gibt
+  es nur "Standard". "Neues Profil" legt ein weiteres an.
 
 Das Spiel stürzt ab?
-  Noch einmal starten. Der Modloader lässt die Mod weg, die gerade geladen oder
-  gestartet wurde. "Mods" nennt den Grund, "Sperre aufheben" versucht es wieder.
-  Hilft das nicht: "Ohne Mods starten".
-  Für eine Fehlermeldung: "Diagnose", dann "Bericht speichern …".
+  Noch einmal starten. ESL Loader lässt die Mod weg, die gerade geladen oder
+  gestartet wurde, und nennt bei ihr den Grund. Hilft das nicht: "Ohne Mods spielen".
+  Für eine Fehlermeldung: "Hilfe", dann "Bericht".
 
 Fremde dinput8.dll
-  Sie gehört zu einem anderen Mod und wird nie überschrieben. Willst du beide
+  Sie gehört zu einer anderen Mod und wird nie überschrieben. Willst du beide
   benutzen, benenne sie um, zum Beispiel in andere.dll, und lege daneben die
   Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
        [Chain]
        andere.dll
-  Installiere dann den Modloader noch einmal. Ob der andere Mod das verträgt, ist
-  nicht geprüft.
+  Richte ESL Loader dann noch einmal ein. Ob die andere Mod das verträgt, ist nicht
+  geprüft.
 
-Rückgängig machen
-  - Letzte Installation oder Entfernung: "Pakete", "Rückgängig …", "Rückgängig
-    machen". Noch einmal gedrückt, nimmt es das Zurücknehmen selbst zurück.
-  - Shroudtopia wieder einschalten: "Andere Loader", "Änderung zurücknehmen …",
-    "Zurücknehmen".
+Eigener Server
+  Links unter "Server". Fehlt der Dedicated Server noch, führt "Über Steam
+  installieren" dorthin. Danach geht alles wie beim Spiel. Auf den Server gehört nur
+  Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip, Minimap Plus hat keinen Server-Teil.
+  Loot Magnet sammelt auf dem Server erst, wenn du in seinen Einstellungen unter
+  "Für wen?" Spieler einschaltest.
+  Läuft dein Server woanders, zum Beispiel in AMP, nimm
+  ESL-Loader-v@VERSION@-server-loot-magnet.zip. Darin steht eine eigene Anleitung.
+
+Von Version 0.9.0
+  Die neue Version übernimmt alles. Den Ordner des alten Enshrouded Launchers kannst
+  du danach löschen.
 
 Alles entfernen
   1. Enshrouded beenden.
-  2. Hast du Shroudtopia hier ausgeschaltet und willst es wieder benutzen: erst
-     "Änderung zurücknehmen …" wie oben.
-  3. "Pakete": bei jeder Mod "Entfernen …", dann "Entfernen". Zum Schluss dasselbe
-     beim "Enshrouded Modloader".
-  4. Den Launcher schließen. Im Spielordner den Ordner esl löschen. Darin liegen nur
-     noch deine Profile, Einstellungen, Karten und Protokolle.
-  5. Den Ordner des Launchers löschen und, wenn du die Sicherungen nicht mehr
-     brauchst, auch %LOCALAPPDATA%\EnshroudedModloader. Diesen Namen kannst du so in
-     die Adresszeile des Explorers eingeben.
-
-Dedicated Server
-  Oben "Dedicated Server" wählen. Alles geht wie beim Spiel, mit diesen
-  Unterschieden:
-  - Der Ordner ist der mit enshrouded_server.exe.
-  - Der Modloader kommt aus der Zip mit "server" im Namen.
-  - Von den Mods gehört nur Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip auf den
-    Server. Minimap Plus hat keinen Server-Teil.
-  - Statt "Mit Profil starten" heißt es "Server starten". Mit "Geordnet stoppen"
-    speichert der Server und beendet sich.
-  Der Server-Teil von Loot Magnet sammelt erst, wenn du unter "Freigaben" Spieler
-  freigibst.
+  2. Hast du Shroudtopia hier ausgeschaltet und willst es wieder benutzen: unter
+     "Andere Loader" wieder einschalten.
+  3. Bei jeder Mod im Menü "…" auf "Entfernen …". Dann "Hilfe", "Installation" und
+     beim ESL Loader "Entfernen …".
+  4. Im Spielordner den Ordner esl löschen. Darin liegen nur noch deine Profile,
+     Einstellungen, Karten und Protokolle. ACHTUNG beim Server: Dort liegen in
+     esl\backups auch die Sicherungen eurer Welt. Kopiere den Ordner vorher an einen
+     anderen Ort.
+  5. In den Windows-Einstellungen unter "Apps" ESL Loader deinstallieren, oder den
+     entpackten Ordner löschen. Brauchst du die Sicherungen nicht mehr, lösche auch
+     %LOCALAPPDATA%\EnshroudedModloader. Diesen Namen kannst du so in die Adresszeile
+     des Explorers eingeben.
+  Deinstallierst du nur das Programm, laufen die Mods im Spiel weiter.
 
 Kommandozeile
-  esl.exe kann dasselbe ohne Fenster. Eine Eingabeaufforderung im Ordner des
-  Launchers öffnen:
+  esl.exe kann dasselbe ohne Fenster. Eine Eingabeaufforderung im Programmordner
+  öffnen (nach der MSI: %LOCALAPPDATA%\Programs\ESL Loader):
        esl --help                          zeigt alle Befehle
        esl detect                          zeigt die gefundenen Ordner
-       esl install <Zip>                   erst der Modloader, dann die Mods
+       esl install <Zip>                   installiert eine Mod
        esl profile list                    zeigt die Profile
-       esl profile use beide               wählt ein Profil
        esl start                           startet, "esl start --no-mods" ohne Mods
        esl uninstall loot_mod              entfernt eine Mod
-       esl uninstall loader                entfernt den Modloader
+       esl uninstall loader                entfernt den Loader aus dem Spielordner
   Für den Dedicated Server "--side server" oder "--install <Serverordner>"
-  anhängen.
+  anhängen. Den Loader selbst installiert "esl install" mit der passenden Zip aus
+  dem Ordner "pakete".

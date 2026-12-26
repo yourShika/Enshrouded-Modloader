@@ -15,6 +15,7 @@
 #include "host.h"
 #include "json.h"
 #include "log.h"
+#include "menu_note.h"
 #include "resolve.h"
 #include "safestart.h"
 #include "status.h"
@@ -58,6 +59,7 @@ namespace Esl
             void SetMode(const Verdict& verdict);
             void LogStart(double milliseconds);
             void Publish(std::vector<Package*> order);
+            bool WantsMenuNote(const Verdict& verdict) const;
 
             std::wstring StateFile(const wchar_t* name) const { return m_paths.state + L"\\" + name; }
 
@@ -66,6 +68,7 @@ namespace Esl
             std::vector<Package> m_packages;
             Marker m_marker;
             std::unique_ptr<Quarantine> m_quarantine;
+            std::unique_ptr<MenuNoteState> m_menuNote;
             std::optional<LastGood> m_lastGood;
             EslChain::List m_chain{};
             Host m_host;
@@ -163,7 +166,7 @@ namespace Esl
             const std::string wanted = TextOr(json, "mode", "");
             if (version == nullptr || !version->ToUnsigned(schema) || schema != 1 || (wanted != "profile" && wanted != "off"))
             {
-                mode.problem = "mode.json ist beschädigt. Bitte im Launcher ein Profil wählen.";
+                mode.problem = "mode.json ist beschädigt. Bitte im ESL Loader ein Profil wählen.";
                 return mode;
             }
             const std::string level = TextOr(json, "logLevel", "info");
@@ -172,7 +175,7 @@ namespace Esl
             mode.profile = TextOr(json, "profile", "");
             mode.on = wanted == "profile" && IsId(mode.profile);
             if (wanted == "profile" && !mode.on)
-                mode.problem = "In mode.json fehlt das Profil. Bitte im Launcher ein Profil wählen.";
+                mode.problem = "In mode.json fehlt das Profil. Bitte im ESL Loader ein Profil wählen.";
             if (const Json* list = json.Find("clearQuarantine"))
                 for (const Json& item : list->items)
                     mode.release.push_back(item.text);
@@ -226,6 +229,8 @@ namespace Esl
                 for (int i = 0; i < m_chain.count; ++i)
                     verdict.reason += (i == 0 ? " " : ", ") + Utf8(m_chain.names[i]);
             }
+            if (file == MarkerFile::Valid && verdict.ownMarker)
+                m_menuNote->NoteLastStart(last.menuNote, verdict.menuNoteSuspect, last.stage == "ready", last.clean);
             session.failedOnce = last.failedOnce;
             if (!verdict.quarantine)
                 session.earlyEnd = last.earlyEnd;
@@ -275,7 +280,10 @@ namespace Esl
         {
             for (const std::string& id : enabled)
                 if (std::none_of(m_packages.begin(), m_packages.end(), [&](const Package& package) { return package.Id() == id; }))
+                {
+                    ++m_status.missingMods;
                     LogWarn("the profile \"" + m_status.profile + "\" switches on \"" + id + "\", but this mod is not installed in esl\\mods");
+                }
         }
 
         std::vector<Package*> Core::Choose(Verdict& verdict, const Session& session)
@@ -304,7 +312,7 @@ namespace Esl
                 if (!m_quarantine->HasSnapshot(snapshot))
                     return order;
                 verdict = JudgeBrokenSet(snapshot, m_lastGood);
-                verdict.reason += " Das gilt, bis sich die Auswahl der Mods ändert oder im Launcher freigegeben wird.";
+                verdict.reason += " Das gilt, bis sich die Auswahl der Mods ändert oder du die Sperre im ESL Loader aufhebst.";
             }
             if (verdict.kind == StartKind::Fallback)
             {
@@ -352,12 +360,12 @@ namespace Esl
 
         void Core::LogStart(double milliseconds)
         {
-            LogInfo("Enshrouded Modloader " ESL_VERSION_TEXT ", " + m_status.exe + " (" + (m_status.server ? "server" : "client") +
+            LogInfo("ESL Loader " ESL_VERSION_TEXT ", " + m_status.exe + " (" + (m_status.server ? "server" : "client") +
                     "), size " + std::to_string(m_status.exeSize) + ", time stamp " + std::to_string(ExeStamp()) + ", build " + m_status.gameBuild);
             LogInfo("mode " + m_status.mode + ", profile \"" + m_status.profile + "\"" +
                     (m_status.fallbackReason.empty() ? "" : ", " + m_status.fallbackReason));
             for (const Foreign& entry : m_status.foreign)
-                LogInfo("found " + entry.name + " " + entry.version + " (" + entry.file + ")");
+                LogInfo("found " + entry.name + (entry.version.empty() ? "" : " " + entry.version) + " (" + entry.file + ")");
             for (const ModStatus& mod : m_status.mods)
                 LogInfo(mod.id + " " + mod.version + " " + mod.sha256.substr(0, 12) + " " +
                         (mod.state.empty() ? "chosen" : mod.state) + (mod.reason.empty() ? "" : ", " + mod.reason) +
@@ -382,6 +390,31 @@ namespace Esl
             m_host.Prepare(m_paths, m_status, std::move(order), &m_marker);
         }
 
+        bool Core::WantsMenuNote(const Verdict& verdict) const
+        {
+            if (m_status.server || !m_menuNote->Wanted())
+                return false;
+            // After a start that broke nothing should be in the way that is not needed.
+            if (verdict.kind != StartKind::Normal)
+                return false;
+            if (m_menuNote->Trial())
+            {
+                LogWarn("the game broke in its first minute with the line in the main menu, so this start tries the same mods without it");
+                return false;
+            }
+            if (!m_menuNote->Allowed())
+            {
+                LogWarn("the game broke twice with the line in the main menu and lasted without it, so this version of the loader leaves it out");
+                return false;
+            }
+            if (!StartedBySteam(m_paths.install))
+            {
+                LogInfo("not started by Steam, no line in the main menu");
+                return false;
+            }
+            return true;
+        }
+
         void Core::Start()
         {
             LARGE_INTEGER frequency, begin, end;
@@ -396,6 +429,7 @@ namespace Esl
             MakeFolders(m_paths.state);
             OpenLog(m_paths.esl + L"\\logs", m_status.server);
             EslChain::Read(m_paths.install.c_str(), m_chain);
+            RemoveOurLayers(m_paths.esl);
 
             std::string text;
             Json table;
@@ -420,6 +454,7 @@ namespace Esl
             if (m_quarantine->IsDamaged())
                 LogWarn("quarantine.json is damaged, mods and sets that were locked are loaded again");
             m_lastGood = ReadLastGood(StateFile(L"last_good.json"));
+            m_menuNote = std::make_unique<MenuNoteState>(StateFile(L"menu_note.json"), ESL_VERSION_TEXT);
             Session session;
             session.pid = m_status.pid;
             session.processCreated = m_status.processCreated;
@@ -472,7 +507,10 @@ namespace Esl
             Publish(order);
             LogStart(elapsed());
             LoadChain(true);
+            m_marker.SetMenuNote(WantsMenuNote(verdict) && StartMenuNote(m_paths.install, m_paths.esl + L"\\loader", m_host));
             m_host.LoadAll();
+            if (!m_status.server && !StartedBySteam(m_paths.install))
+                RemoveOurLayers(m_paths.esl);
             m_host.PublishStatus();
             if (const HANDLE thread = CreateThread(nullptr, 0, &HostThread, &m_host, 0, nullptr))
                 CloseHandle(thread);

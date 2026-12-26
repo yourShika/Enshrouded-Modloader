@@ -203,7 +203,7 @@ namespace EslAdapter
         {
             m_failed = true;
             Log(ESL_LOG_ERROR, "C++ exception in Update, mod stopped");
-            m_host->set_status(m_host->ctx, ESL_STATUS_FAILED, "Interner Fehler, der Mod wurde angehalten.");
+            m_host->set_status(m_host->ctx, ESL_STATUS_FAILED, "Interner Fehler, die Mod wurde angehalten.");
         }
     }
 

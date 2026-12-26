@@ -115,7 +115,8 @@
       }
     ],
     "foreignFiles": {
-      "plugins/AutolootCoop.dll": "MZ"
+      "plugins/AutolootCoop.dll": "MZ",
+      "powrprof.dll": "MZ ... PluginLoader.log ..."
     },
     "quarantine": {
       "schema": 1,

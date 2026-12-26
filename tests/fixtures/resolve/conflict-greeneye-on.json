@@ -67,6 +67,7 @@
       }
     ],
     "foreignFiles": {
+      "dbgcore.dll": "MZ ... Greeneye Loader ...",
       "greeneye/auto-loot/mod.json": "{\"id\": \"auto-loot\", \"enabled\": true}"
     },
     "quarantine": {

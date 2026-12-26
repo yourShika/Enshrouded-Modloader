@@ -1,0 +1,101 @@
+<!-- Every building block of the window once, as an example for the authors of pages (launcher/DESIGN.md) and to look at. -->
+<UserControl x:Class="Esl.Views.Gallery"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:c="urn:esl-loader"
+             FontFamily="{StaticResource TextFont}" FontSize="{DynamicResource FontBody}" Foreground="{DynamicResource Text}" Background="{DynamicResource Window}"
+             UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <StackPanel Margin="24">
+        <TextBlock Style="{StaticResource PageTitle}" Text="Bausteine" />
+
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Schaltflächen" />
+        <WrapPanel>
+            <Button Style="{StaticResource Primary}" Margin="0,0,8,8" Content="Installieren" />
+            <Button Margin="0,0,8,8" Content="Abbrechen" />
+            <Button Margin="0,0,8,8" c:Ui.Glyph="&#xE710;" Content="Mod hinzufügen" />
+            <Button Style="{StaticResource Danger}" Margin="0,0,8,8" Content="Entfernen" />
+            <Button Style="{StaticResource Quiet}" Margin="0,0,8,8" Content="Vorgabe" />
+            <Button Style="{StaticResource IconButton}" Margin="0,0,8,8" Content="&#xE74D;" />
+            <c:MenuButton Margin="0,0,8,8" />
+            <Button Margin="0,0,8,8" Content="Nicht möglich" IsEnabled="False" />
+            <Button Style="{StaticResource Primary}" Margin="0,0,8,8" Content="Nicht möglich" IsEnabled="False" />
+        </WrapPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Eingaben, Beschriftung darüber" />
+                <Border Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <c:Field Header="Name" Help="So heißt der Server in der Liste.">
+                            <TextBox Text="Mein Server" />
+                        </c:Field>
+                        <c:Field Header="Port" Margin="0,16,0,0" Error="Bitte eine Zahl von 1024 bis 65535 eingeben.">
+                            <TextBox Text="abc" />
+                        </c:Field>
+                        <c:Field Header="Passwort" Margin="0,16,0,0">
+                            <c:SecretBox Text="beispiel123" CopyCommand="{x:Static ApplicationCommands.Copy}" />
+                        </c:Field>
+                        <c:Field Header="Passwort, sichtbar" Margin="0,16,0,0">
+                            <c:SecretBox Text="beispiel123" IsRevealed="True" />
+                        </c:Field>
+                        <c:Field Header="Schwierigkeit" Margin="0,16,0,0">
+                            <ComboBox SelectedIndex="0">
+                                <sys:String>Normal</sys:String>
+                                <sys:String>Schwer</sys:String>
+                            </ComboBox>
+                        </c:Field>
+                        <CheckBox Margin="0,12,0,0" Content="Loot Magnet" IsChecked="True" />
+                        <CheckBox Content="Minimap Plus" />
+                        <CheckBox Content="Nicht möglich" IsEnabled="False" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Eingaben als Liste" />
+                <Border Style="{StaticResource ListPanel}">
+                    <StackPanel>
+                        <c:Field Style="{StaticResource FieldRow}" Margin="0,12" Header="Gegner plündern" Help="Auch Tiere.">
+                            <c:CommandToggle Style="{StaticResource Switch}" IsChecked="True" />
+                        </c:Field>
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1">
+                            <c:Field Style="{StaticResource FieldRow}" Margin="0,12" Header="Kisten öffnen">
+                                <c:CommandToggle Style="{StaticResource Switch}" />
+                            </c:Field>
+                        </Border>
+                        <c:Field Style="{StaticResource FieldRow}" Margin="0,12" Header="Leben der Gegner">
+                            <c:ValueSlider Width="230" Minimum="25" Maximum="400" Committed="125" />
+                        </c:Field>
+                    </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Nur lesen" />
+                <Border Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <HeaderedContentControl Style="{StaticResource Fact}" Header="Spieler">
+                            <TextBlock Text="2 von 16" />
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource Fact}" Margin="0,8,0,0" Header="Port">
+                            <TextBlock Text="15637" />
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Menü" />
+                <Border Style="{StaticResource Flyout}" HorizontalAlignment="Left" MinWidth="190">
+                    <ItemsControl>
+                        <MenuItem c:Ui.Glyph="&#xE838;" Header="Ordner öffnen" />
+                        <MenuItem c:Ui.Glyph="&#xE74D;" Header="Entfernen …" />
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Hinweise und Zustände" />
+        <ItemsControl x:Name="Notices" />
+        <Button Style="{StaticResource DropArea}" Content="Zip-Datei einer Mod hierher ziehen" />
+    </StackPanel>
+</UserControl>

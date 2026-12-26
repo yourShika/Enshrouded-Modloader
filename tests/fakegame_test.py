@@ -6,6 +6,7 @@ Needs the files of build-release.ps1 in build/bin and build/tests. No window, no
 ESL_TEST_SHROUDTOPIA_MODS: optional folder with published 1.0.0 mods (<id>/<id>.dll) for the adapter
 probe. They are copied. Without it that test is reported as skipped.
 """
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -24,7 +25,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, 'build', 'bin')
 TESTS = os.path.join(ROOT, 'build', 'tests')
 RUN = os.path.join(TESTS, 'run')
+SERVER_SET = os.path.join(ROOT, 'installer', 'server-loot-magnet')
 SCHEMAS = os.path.join(ROOT, 'tests', 'fixtures', 'contracts', 'schemas')
+with open(os.path.join(ROOT, 'version.txt'), encoding='ascii') as version_file:
+    VERSION = version_file.read().strip()
 WINDOWS = os.environ['SystemRoot']
 NO_WINDOW = 0x08000000
 KILLED = 0xDEAD
@@ -477,7 +481,7 @@ def test_order_and_threads():
         assert host != main and {event[1] for event in calls} == {host}, 'one host thread for all calls'
         assert not any(event[2] for event in calls), 'never under the loader lock'
         opened = result.first('zeta open')[3]
-        assert 'side=%d build=unknown loader=0.9.0 id=zeta folders=3 legacy=0' % (2 if side == 'server' else 1) in opened, opened
+        assert 'side=%d build=unknown loader=%s id=zeta folders=3 legacy=0' % (2 if side == 'server' else 1, VERSION) in opened, opened
 
         states = [{mod['id']: mod['state'] for mod in status['mods']} for status in result.statuses]
         assert states[0] == {'alpha': 'loaded', 'zeta': 'loaded'} and states[-1] == {'alpha': 'active', 'zeta': 'active'}, states
@@ -604,7 +608,8 @@ def kill_step(name, how, stage, code):
     game.run(*SHORT, code=code, alpha=how)
     session = game.json('esl/state/session.json')
     assert (session['stage'], session['currentMod'], session['ended']) == (stage, 'alpha', ''), session
-    result = game.run(*SHORT)
+    # Longer than SHORT: the first tick comes after 500 ms, and on a busy PC the start alone takes a while.
+    result = game.run('--winmm', 20, '--run', 1500)
     assert result.status['mode'] == 'profile' and result.states() == {'alpha': 'quarantined', 'beta': 'active'}, result.status
     assert len(result.find('beta tick')) >= 1 and not result.find('alpha'), result.names()
     entry = game.json('esl/state/quarantine.json')
@@ -1100,6 +1105,29 @@ def test_examples_in_the_guides():
         assert game.run(*SHORT).states() == {mod: 'active' for mod in mods}
 
 
+def test_server_set():
+    """The files that the package server-loot-magnet brings: the mod starts, and nobody is on. The guide shows how to change that."""
+    game = Game('server-set', side='server')
+    settings = 'esl/config/standard/loot_mod_server/loot_server_settings.json'
+    for path, kind in (('esl/profiles/standard.json', 'profile'), ('esl/state/mode.json', 'mode'), (settings, 'loot_server_settings')):
+        with open(os.path.join(SERVER_SET, path), encoding='utf-8') as file:
+            content = file.read()
+        errors = validate(schema(kind), json.loads(content))
+        assert not errors, errors
+        game.write(path, content)
+    assert sum(len(files) for _, _, files in os.walk(SERVER_SET)) == 3
+    assert game.json(settings)['players'] == {} and not game.json(settings)['enabled']
+    game.add_mod('loot_mod_server')
+    assert game.run(*SHORT).states() == {'loot_mod_server': 'active'}
+
+    with open(os.path.join(ROOT, 'loader', 'ANLEITUNG-server-loot-magnet.txt'), encoding='utf-8') as file:
+        guide = file.read()
+    example = json.loads(re.search(r'^\{\n.*?^\}\n', guide, re.S | re.M).group())
+    errors = validate(schema('loot_server_settings'), example)
+    assert not errors, errors
+    assert settings in guide and example['enabled'] and all(player['enabled'] for player in example['players'].values())
+
+
 # --- The real 60 seconds, next to the other tests ---
 
 class Ready(threading.Thread):
@@ -1139,6 +1167,86 @@ def test_ready_after_60_seconds():
     ready = next(line for line in game.log().splitlines() if line.endswith('[loader] ready'))
     print('      ' + ready)
     assert READY.bad.json('esl/state/status.json')['ready'] is False
+
+
+MENU = '[I 00:00:09,927] [GameUi] Entered PreGame\n'
+OVERLAY = ('--load', 'esl\\loader\\overlay\\esl_overlay.dll', 50)    # in the real game the Vulkan loader does it
+
+
+@contextlib.contextmanager
+def environment(**values):
+    """Variables that the game inherits, as from Steam."""
+    before = dict(os.environ)
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+
+
+def with_overlay(game):
+    os.makedirs(game.path('esl/loader/overlay'))
+    shutil.copy(os.path.join(BIN, 'esl_overlay.dll'), game.path('esl/loader/overlay'))
+    shutil.copy(os.path.join(ROOT, 'overlay', 'esl_overlay.json'), game.path('esl/loader/overlay'))
+    return game
+
+
+def menu_note(game):
+    """Was the overlay handed to Vulkan in the last start?"""
+    with open(game.path('esl/state/session.json'), encoding='utf-8') as file:
+        return json.load(file)['menuNote']
+
+
+def test_line_in_the_main_menu():
+    """The core follows the log of the game and tells esl_overlay.dll what to show. Drawing is tests/overlay_gpu.cpp."""
+    game = with_overlay(Game('menu_line').add_mod('alpha').add_mod('beta').profile('alpha', 'beta', 'missing'))
+    game.write('enshrouded.log', MENU)              # of an earlier game
+    time.sleep(0.1)
+    with environment(SteamAppId='1203620'):
+        process = game.start('--winmm', 20, '--run', 6500, *OVERLAY)
+    threading.Thread(target=lambda: (time.sleep(2.5), game.write('enshrouded.log', MENU), time.sleep(2),
+                                     game.write('enshrouded.log', MENU + '[I 00:00:17,943] [play] start creation step Init\n')), daemon=True).start()
+    result = game.watch(process)
+    assert result.code == CODE and set(result.states().values()) == {'active'}, result.status
+    lines = [line.split('] ', 2)[-1] for line in game.log().splitlines() if 'main menu' in line]
+    assert lines == ['main menu: "ESL Loader: 2 Mods geladen, 1 läuft nicht"', 'main menu closed'], lines
+
+
+def test_when_there_is_no_line():
+    with environment(SteamAppId='1203620'):
+        game = Game('menu_none').add_mod('alpha').profile('alpha')
+        assert game.run(*SHORT).states() == {'alpha': 'active'}
+        assert 'esl\\loader\\overlay is missing' in game.log() and not menu_note(game)
+        server = with_overlay(Game('menu_server', side='server').add_mod('alpha').profile('alpha'))
+        server.run(*SHORT)
+        assert 'main menu' not in server.log() and not menu_note(server), server.log()
+        safe = with_overlay(Game('menu_safe').add_mod('alpha').profile('alpha'))
+        safe.write('esl/state/journal.json', '{}')
+        assert safe.run(*SHORT).status['mode'] == 'safe' and not menu_note(safe), safe.log()
+        off = with_overlay(Game('menu_off').add_mod('alpha').profile('alpha'))
+        off.run(*SHORT)
+        assert menu_note(off), off.log()
+        off.write('esl/state/menu_note.json', '{ "show": false }')
+        assert off.run(*SHORT).states() == {'alpha': 'active'} and not menu_note(off), off.log()
+    direct = with_overlay(Game('menu_direct').add_mod('alpha').profile('alpha'))
+    assert direct.run(*SHORT).states() == {'alpha': 'active'}
+    assert not menu_note(direct) and 'not started by Steam' in direct.log(), direct.log()
+
+
+def test_the_game_breaks_with_the_overlay():
+    """First the same mods without the overlay. Only if that breaks too, the mods are left out."""
+    game = with_overlay(Game('menu_broken').add_mod('alpha').profile('alpha'))
+    with environment(SteamAppId='1203620'):
+        seen = []
+        for code in 42, 42, CODE, CODE:
+            status = game.run('--winmm', 20, '--run', 700, '--exit', code, code=code).status
+            seen.append((menu_note(game), status['mode'], status['mods'][0]['state']))
+        assert seen == [(True, 'profile', 'active'), (False, 'profile', 'active'), (False, 'safe', 'fallback_off'), (True, 'profile', 'active')], seen
+        # Two proven cases, as this version of the loader notes them.
+        game.write('esl/state/menu_note.json', {'schema': 1, 'loaderVersion': VERSION, 'failures': 2})
+        assert game.run(*SHORT).states() == {'alpha': 'active'} and not menu_note(game)
+        assert 'broke twice' in game.log(), game.log()
 
 
 def test_ready_with_a_failed_mod():

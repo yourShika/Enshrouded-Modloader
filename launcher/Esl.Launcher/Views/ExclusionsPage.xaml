@@ -1,55 +1,23 @@
 <UserControl x:Class="Esl.Launcher.Views.ExclusionsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls"
              xmlns:views="clr-namespace:Esl.Launcher.Views">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <Grid Margin="0,0,20,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition MaxWidth="880" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Visibility="{Binding IsReady, Converter={StaticResource Visible}}">
-                <Border Style="{StaticResource Panel}" Visibility="{Binding CanChange, Converter={StaticResource Visible}}">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="Gegenstand ausschließen" />
-                        <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,12" Text="Loot Magnet lässt ausgeschlossene Gegenstände liegen." />
-                        <views:ItemPicker DataContext="{Binding Picker}" />
-                    </StackPanel>
-                </Border>
-                <Border Background="{DynamicResource AttentionSoft}" CornerRadius="8" Padding="18,14">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Problem}" Value="">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding Problem}" />
-                        <Button Style="{StaticResource Danger}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Liste leeren …" Command="{Binding ResetCommand}" Visibility="{Binding CanReset, Converter={StaticResource Visible}}" />
-                    </StackPanel>
-                </Border>
-                <TextBlock Style="{StaticResource Body}" Margin="0,18,0,8" Text="{Binding Summary}" />
-                <Border Style="{StaticResource Panel}" Padding="18,4">
-                    <Border.Visibility>
-                        <Binding Path="Rows.Count" Converter="{StaticResource VisibleIfAny}" />
-                    </Border.Visibility>
-                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource Row}" Padding="0,7">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Entfernen" Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding Name, StringFormat={}{0} entfernen}" />
-                                        <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center" Margin="12,0" Text="{Binding Id}" />
-                                        <TextBlock Style="{StaticResource Body}" VerticalAlignment="Center" Text="{Binding Name}" />
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+    <c:PageFrame>
+        <StackPanel>
+            <ItemsControl ItemsSource="{Binding Notices}" />
+            <TextBlock Style="{StaticResource Body}" Text="Was hier steht, lässt Loot Magnet liegen. Mit der Taste E kannst du es trotzdem aufheben." />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding ProfileText}" />
+            <Border Style="{StaticResource Panel}" Margin="0,16,0,0" Visibility="{Binding CanChange, Converter={StaticResource Visible}}">
+                <views:ItemPicker DataContext="{Binding Picker}" />
+            </Border>
+            <TextBlock Style="{StaticResource Muted}" Margin="0,16,0,0" Text="Noch steht nichts auf der Liste." Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" />
+            <StackPanel Visibility="{Binding Rows.Count, Converter={StaticResource VisibleIfAny}}">
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,24,0,8" Text="{Binding Rows.Count, StringFormat=Bleibt liegen ({0})}" />
+                <Border Style="{StaticResource ListPanel}" IsEnabled="{Binding CanChange}">
+                    <views:ItemList DataContext="{Binding Rows}" />
                 </Border>
             </StackPanel>
-        </Grid>
-    </ScrollViewer>
+        </StackPanel>
+    </c:PageFrame>
 </UserControl>

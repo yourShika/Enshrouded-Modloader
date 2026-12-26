@@ -104,6 +104,7 @@
       }
     ],
     "foreignFiles": {
+      "dbgcore.dll": "MZ ... Greeneye Loader ...",
       "greeneye/unlock-map-markers/mod.json": "{\"enabled\": true}"
     },
     "quarantine": {

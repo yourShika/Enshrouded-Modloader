@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Esl.ViewModels;
@@ -21,20 +22,17 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         shell = new ShellViewModel(new Desktop(this));
-        View.DataContext = shell;
+        DataContext = shell;
         Application.Current.DispatcherUnhandledException += (_, e) =>
         {
             shell.Report(e.Exception);
             e.Handled = true;
         };
-        shell.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(ShellViewModel.IsServer) or "")
-                ApplyLook();
-        };
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         clock.Tick += async (_, _) =>
         {
+            if (!View.IsMessageRead)
+                shell.CloseOldMessage();
             // A refresh would replace what is being typed.
             if (!View.HasOpenEdit)
                 await shell.PollAsync();
@@ -43,9 +41,16 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             await shell.StartAsync();
-            ApplyLook();
             clock.Start();
         };
+    }
+
+    /// <summary>Both keys read the page again, and that would replace what is being typed.</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Key == Key.F5 || e.SystemKey == Key.Left)
+            View.CommitEdit();
     }
 
     /// <summary>Closing ends neither the game nor the server. It only waits for files that are being written.</summary>
@@ -67,14 +72,14 @@ public partial class MainWindow : Window
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General)
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Accessibility or UserPreferenceCategory.Window)
             Dispatcher.BeginInvoke(ApplyLook);
     }
 
     private void ApplyLook()
     {
         bool isDark = Appearance.IsWindowsDark;
-        Appearance.Apply(Application.Current.Resources, isDark, shell.IsServer);
+        Appearance.Apply(Application.Current.Resources, isDark, Appearance.WindowsTextScale);
         int value = isDark ? 1 : 0;
         // Windows 10 before 2004 does not know it and keeps the light title bar.
         _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, UseDarkTitleBar, ref value, sizeof(int));

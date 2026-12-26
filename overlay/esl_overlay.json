@@ -1,0 +1,14 @@
+{
+    "file_format_version": "1.1.2",
+    "layer": {
+        "name": "VK_LAYER_YOURSHIKA_esl_overlay",
+        "type": "GLOBAL",
+        "library_path": ".\\esl_overlay.dll",
+        "api_version": "1.4.351",
+        "implementation_version": "1",
+        "description": "ESL Loader note in the main menu of Enshrouded (pass-through in other programs)",
+        "disable_environment": {
+            "DISABLE_YOURSHIKA_ESL_OVERLAY_LAYER": "1"
+        }
+    }
+}

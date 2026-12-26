@@ -12,7 +12,7 @@ namespace Esl.Tests;
 /// <summary>One test or more for every defect that the independent review of the launcher found.</summary>
 public static class RegressionTests
 {
-    private const string Imported = "esl/config/beide/a_mod/settings.json";
+    private const string Imported = "esl/config/standard/a_mod/settings.json";
 
     /// <summary>A mod that takes over one block of the old settings.</summary>
     private static List<ZipItem> WithImport(string version) => Packages.Mod("a_mod", version, m => m["imports"] = new JsonArray(new JsonObject
@@ -25,7 +25,7 @@ public static class RegressionTests
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Write("shroudtopia.json", """{"mods": {"a_mod": {"x": 1}}}""");
-        test.Write("esl/config/beide/a_mod/other.txt", "x");
+        test.Write("esl/config/standard/a_mod/other.txt", "x");
         return test;
     }
 
@@ -42,26 +42,26 @@ public static class RegressionTests
         Check.That(SafeNames.IsLink(at), "junction made");
     }
 
-    // --- "Vanilla" ---
+    // --- "Ohne Mods" ---
 
     [Test(5)]
-    public static void ChainedDllIsNamedAndNotVanilla()
+    public static void ChainedDllIsNamed()
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Write("dinput8-chain.ini", "[Chain]\r\ncreative.dll\r\n");
         string text = StartWithoutMods(test);
         Check.Equal(ProxyState.Ours, Proxy.StateOf(test.Install));
-        Check.That(!text.Contains("Vanilla") && text.Contains("Fremde Loader sind noch aktiv: creative.dll"), text);
+        Check.That(!text.Contains("Ohne Mods") && text.Contains("Andere Loader starten trotzdem: creative.dll"), text);
     }
 
     [Test(5)]
-    public static void SwitchedOffForeignModIsNamedAndNotVanilla()
+    public static void SwitchedOffForeignModIsNamed()
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Write("greeneye/auto-loot/mod.json", """{"enabled": false}""");
         Check.That(ForeignScanner.Scan(test.Install).Hits.Single() is { Active: false });
         string text = StartWithoutMods(test);
-        Check.That(!text.Contains("Vanilla") && !text.Contains("noch aktiv") && text.Contains("ausgeschaltet"), text);
+        Check.That(!text.Contains("Ohne Mods") && !text.Contains("noch aktiv") && text.Contains("ausgeschaltet"), text);
     }
 
     // --- taking back a cut-off installation ---
@@ -169,7 +169,7 @@ public static class RegressionTests
         try
         {
             TestWindow window = await TestWindow.Open(test);
-            Check.That(window.Shell.Mods.NotReady.Contains("nicht abgeschlossen") && window.Shell.Mods.NotReady.Contains("läuft noch"), window.Shell.Mods.NotReady);
+            Check.That(window.Shell.Mods is { NeedsLoader: false, IsEmpty: false } && window.Shell.Mods.Notices[0].Text.Contains("nicht abgeschlossen") && window.Shell.Mods.Notices[0].Text.Contains("läuft noch"), window.Shell.Mods.Notices[0].Text);
             ServerTests.KillLeftOver(test);
             await window.Shell.PollAsync();
             await window.Shell.Settled();
@@ -187,7 +187,7 @@ public static class RegressionTests
     /// <summary>Another administrator saves between the click and the moment the file is free.</summary>
     private static async Task ClickWhileAnotherOneSaves(TestInstall server, TestWindow window, CategoryRow row, Action<JsonObject> other)
     {
-        string path = server.PathOf("esl/config/dedicated-server/loot_mod_server/loot_server_settings.json");
+        string path = server.PathOf("esl/config/standard/loot_mod_server/loot_server_settings.json");
         for (int attempt = 0; attempt < 10; ++attempt)
         {
             using (FileLock.ForFile(path))
@@ -210,15 +210,16 @@ public static class RegressionTests
     {
         const string player = "0x0123456789abcdef";
         TestInstall server = WindowTests.Server();
-        ServerPermissions permissions = new(server.Install, "dedicated-server");
+        ServerPermissions permissions = new(server.Install, "standard");
         permissions.Enable(player, true, new[] { "ground_pickables" });
         TestWindow window = await TestWindow.Open(server);
-        PermissionsViewModel page = window.Shell.Permissions;
-        await window.Show(page);
-        await ClickWhileAnotherOneSaves(server, window, page.Categories.First(c => c.Id == "world_chests"),
+        ModDetailViewModel page = window.Shell.ModDetail;
+        await window.ShowMod("loot_mod_server", page.Settings);
+        await ClickWhileAnotherOneSaves(server, window, page.Settings.Limits!.Categories.First(c => c.Id == "world_chests"),
             root => root.Object("limits")!["categories"] = new JsonArray("ground_pickables", "mined_drops", "enemy_corpses", "world_chests"));
         Check.Equal("ground_pickables,mined_drops,enemy_corpses", string.Join(",", permissions.Limits().Categories));
-        await ClickWhileAnotherOneSaves(server, window, page.SelectedPlayer!.Categories.First(c => c.Id == "world_chests"),
+        await window.ShowMod("loot_mod_server");
+        await ClickWhileAnotherOneSaves(server, window, page.Players.Players.First(p => p.Key == player).Categories.First(c => c.Id == "world_chests"),
             root => root.Object("players")!.Object(player)!["categories"] = new JsonArray("ground_pickables", "enemy_corpses"));
         Check.Equal("ground_pickables,enemy_corpses,world_chests", string.Join(",", permissions.Players().Single().Categories));
     });
@@ -230,17 +231,14 @@ public static class RegressionTests
     {
         TestInstall test = new TestInstall().WithLoader();
         TestWindow window = await TestWindow.Open(test);
-        PackagesViewModel packages = window.Shell.Packages;
         string zip = Packages.Zip(Packages.Mod("a_mod", "1.0.0"));
-        window.Desktop.Package = zip;
-        await window.Show(packages);
-        await window.Press(packages, nameof(packages.OpenCommand));
+        window.Desktop.Packages = new[] { zip };
+        await window.Press(window.Shell, nameof(ShellViewModel.AddModCommand));
         File.Copy(Packages.Zip(Packages.Mod("other_mod", "9.9.9")), zip, overwrite: true);
-        await window.Press(packages.Plan!, nameof(PlanViewModel.ExecuteCommand));
+        await window.Accept();
         Check.Equal(0, ModStore.Load(test.Install).Count);
-        window.Says("seit der Vorschau geändert", Tone.Problem);
-        Check.That(packages.Plan is { IsPreview: true, Title: "Test other_mod 9.9.9" }, "the preview of the new content");
-        await window.Press(packages.Plan!, nameof(PlanViewModel.ExecuteCommand));
+        Check.That(window.Shell.Dialog is InstallViewModel { Title: "Test other_mod installieren?" } dialog && dialog.Problem.Contains("inzwischen geändert"), "the preview of the new content");
+        await window.Accept();
         Check.Equal("other_mod", ModStore.Load(test.Install).Single().Id);
     });
 
@@ -250,17 +248,17 @@ public static class RegressionTests
         TestInstall test = new TestInstall().WithLoader();
         test.Add(Packages.Mod("a_mod", "1.0.0"));
         TestWindow window = await TestWindow.Open(test);
-        PackagesViewModel packages = window.Shell.Packages;
-        window.Desktop.Package = Packages.Zip(Packages.Mod("a_mod", "2.0.0"));
-        await window.Show(packages);
-        await window.Press(packages, nameof(packages.OpenCommand));
-        Command install = packages.Plan!.ExecuteCommand;
+        InstallationViewModel page = window.Shell.Help.Installation;
+        window.Desktop.Packages = new[] { Packages.Zip(Packages.Mod("a_mod", "2.0.0")) };
+        await window.Press(window.Shell, nameof(ShellViewModel.AddModCommand));
+        Command install = window.Shell.Dialog!.AcceptCommand;
         Click(install);
         Check.That(!install.CanExecute(null), "the button is off while it works");
         Click(install);
         await window.Shell.Settled();
         Check.Equal(3, Backups.List(test.Install).Count);
-        await window.Press(packages, nameof(packages.UndoCommand));
+        await window.Show(page);
+        await window.Press(page, nameof(page.UndoCommand));
         Command yes = window.Shell.Question!.YesCommand;
         Click(yes);
         Click(yes);
@@ -275,7 +273,7 @@ public static class RegressionTests
         TestInstall test = WindowTests.Client();
         TestWindow window = await TestWindow.Open(test);
         ShellViewModel shell = window.Shell;
-        foreach (Command command in new[] { shell.StartCommand, shell.StartWithoutModsCommand })
+        foreach (Command command in new[] { shell.StartWithModsCommand, shell.StartCommand, shell.StartWithoutModsCommand })
         {
             window.Desktop.Opened.Clear();
             Click(command);
@@ -283,17 +281,14 @@ public static class RegressionTests
             await shell.Settled();
             Check.Equal(1, window.Desktop.Opened.Count);
         }
-        await window.Show(shell.ProfileList);
-        int before = shell.ProfileList.Rows.Count;
-        shell.ProfileList.NewName = "Neu";
-        Click(shell.ProfileList.CreateCommand);
-        Click(shell.ProfileList.CreateCommand);
+        Click(shell.Mods.NewProfileCommand);
+        Click(shell.Mods.NewProfileCommand);
         await shell.Settled();
-        Command copy = shell.ProfileList.Rows[0].CopyCommand;
-        Click(copy);
-        Click(copy);
+        Command create = shell.Dialog!.AcceptCommand;
+        Click(create);
+        Click(create);
         await shell.Settled();
-        Check.Equal(before + 2, shell.ProfileList.Rows.Count);
+        Check.That(shell is { HasDialog: false, Profiles.Count: 2 });
     });
 
     // --- damaged ledger ---
@@ -307,10 +302,10 @@ public static class RegressionTests
         test.Write("esl/state/ledger.json", "{\"schema\": 1, \"fil");
         (int code, JsonObject json) = Output.Esl(test, "status");
         Check.Equal(0, code);
-        Check.That(json.Texts("messages").Any(m => m.Contains("ledger.json")), json.ToJsonString());
+        Check.That(json.Texts("messages").Any(m => m.Contains("Liste der installierten Dateien ist beschädigt")), json.ToJsonString());
         Check.That(Output.Esl(test, "verify").Json.ToJsonString().Contains("esl/state/ledger.json"));
         Check.Equal(0, Output.Esl(test, "diag", Path.Combine(TestFolder.New("diag"), "bericht.zip")).Code);
-        Check.That(StartWithoutMods(test).StartsWith("Vanilla", StringComparison.Ordinal));
+        Check.That(StartWithoutMods(test).StartsWith("Ohne Mods.", StringComparison.Ordinal));
         Check.Equal(ProxyState.Off, Proxy.StateOf(test.Install));
         Check.That(test.Read("esl/state/ledger.json") != good, "looking and starting do not write it");
 
@@ -331,8 +326,8 @@ public static class RegressionTests
         File.Delete(Path.Combine(test.Install.PrivateDirectory, "ledger.json"));
         (int code, JsonObject json) = Output.Esl(test, "status");
         Check.Equal(0, code);
-        Check.That(json.Texts("messages").Any(m => m.Contains("ledger.json") && m.Contains("noch einmal")), json.ToJsonString());
-        Check.That(StartWithoutMods(test).StartsWith("Vanilla", StringComparison.Ordinal));
+        Check.That(json.Texts("messages").Any(m => m.Contains("Liste der installierten Dateien ist beschädigt") && m.Contains("noch einmal")), json.ToJsonString());
+        Check.That(StartWithoutMods(test).StartsWith("Ohne Mods.", StringComparison.Ordinal));
         test.Add(Packages.Loader());
         test.Add(Packages.Mod("a_mod", "1.0.0"));
         Check.Equal(0, Verifier.Run(test.Install).Count);
@@ -349,7 +344,7 @@ public static class RegressionTests
         string before = test.Snapshot();
         Check.Equal(0, Output.Esl(test, "status").Code);
         EslException e = Check.Fails(ExitCode.InternalError, () => test.Add(Packages.Mod("a_mod", "1.0.0")));
-        Check.That(e.Message.Contains("neueren Version"), e.Message);
+        Check.That(e.Message.Contains("neueren ESL Loader"), e.Message);
         Check.Equal(before, test.Snapshot());
     }
 
@@ -361,9 +356,9 @@ public static class RegressionTests
         test.Write("esl/state/ledger.json", "");
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         Check.That(window.Shell is { HasMessage: false, CanStart: true }, window.Shell.Message?.Text);
-        Check.That(window.Shell.Mods.Notices.Any(n => n.Text.Contains("ledger.json")));
-        await window.Show(window.Shell.Packages);
-        Check.Equal(3, window.Shell.Packages.Installed.Count);
+        Check.That(window.Shell.Mods.Notices.Any(n => n.Text.Contains("Liste der installierten Dateien ist beschädigt")));
+        await window.Show(window.Shell.Help.Installation);
+        Check.Equal(2, window.Shell.Help.Installation.Installed.Count);
         await window.Press(window.Shell, nameof(ShellViewModel.StartWithoutModsCommand));
         Check.Equal(1, window.Desktop.Opened.Count);
     });
@@ -374,30 +369,19 @@ public static class RegressionTests
     public static void ResetWithAnOpenFileChangesNothing()
     {
         TestInstall test = WindowTests.Client();
-        const string open = "esl/config/beide/minimap_mod/settings.json";
-        test.Write("esl/config/beide/loot_mod/loot_settings.json", """{"a": 1}""");
+        const string open = "esl/config/standard/minimap_mod/settings.json";
+        test.Write("esl/config/standard/loot_mod/loot_settings.json", """{"a": 1}""");
         test.Write(open, """{"b": 1}""");
-        Profiles.SetEnabled(test.Install, "beide", "loot_mod", false);
+        Profiles.SetEnabled(test.Install, "standard", "loot_mod", false);
         string before = test.Snapshot();
         using (new FileStream(test.PathOf(open), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            EslException e = Check.Fails(ExitCode.RolledBack, () => Profiles.Reset(test.Install, "beide"));
+            EslException e = Check.Fails(ExitCode.RolledBack, () => Profiles.Reset(test.Install, "standard"));
             Check.That(e.Message.Contains("nicht zurückgesetzt"), e.Message);
         }
         Check.Equal(before, test.Snapshot());
-        Profiles.Reset(test.Install, "beide");
-        Check.That(!File.Exists(test.PathOf(open)) && Profiles.Require(test.Install, "beide").IsEnabled("loot_mod"));
-    }
-
-    [Test(4)]
-    public static void ResetWithALockedProfilePutsTheSettingsBack()
-    {
-        TestInstall test = WindowTests.Client();
-        test.Write("esl/config/beide/loot_mod/loot_settings.json", """{"a": 1}""");
-        string before = test.Snapshot();
-        using (FileLock.ForFile(test.PathOf("esl/profiles/beide.json")))
-            Check.Fails(ExitCode.RolledBack, () => Profiles.Reset(test.Install, "beide"));
-        Check.Equal(before, test.Snapshot());
+        Profiles.Reset(test.Install, "standard");
+        Check.That(!File.Exists(test.PathOf(open)) && !Profiles.Require(test.Install, "standard").IsEnabled("loot_mod"), "the switches stay");
     }
 
     // --- build of a copy outside Steam ---
@@ -441,8 +425,12 @@ public static class RegressionTests
         test.Write("esl/data/minimap_mod/cave_trails/w2.bin", "EMCAVE01\u0001\0\0\0");
         LegacyExport.Run(test.Install);
         test.Write("mods/minimap_mod/cave_trails/w2.bin", "the old mod went on writing");
+        // All or nothing: its new trail would be lost.
+        Check.Fails(ExitCode.ForeignFileInTheWay, () => ForeignEdits.Undo(test.Install));
+        Check.Equal("cave_trails/w1.bin,cave_trails/w2.bin,mod.json", string.Join(",", Core.Files.List(test.PathOf("mods/minimap_mod"))));
+        File.Delete(test.PathOf("mods/minimap_mod/cave_trails/w2.bin"));
         Check.Equal("mods/minimap_mod/cave_trails/w1.bin", string.Join(",", ForeignEdits.Undo(test.Install)));
-        Check.Equal("cave_trails/w2.bin,mod.json", string.Join(",", Core.Files.List(test.PathOf("mods/minimap_mod"))));
+        Check.Equal("mod.json", string.Join(",", Core.Files.List(test.PathOf("mods/minimap_mod"))));
     }
 
     // --- diagnosis ---
@@ -495,14 +483,12 @@ public static class RegressionTests
         foreach (string id in new[] { "a_mod", "b_mod" })
             test.Add(Packages.Mod(id, "1.0.0", m => m["settings"] = "esl.settings.json", new ZipItem("esl.settings.json", page)));
         TestWindow window = await TestWindow.Open(test);
-        SettingsViewModel settings = window.Shell.Settings;
-        await window.Show(settings);
-        SettingRow row = settings.Fields.Single();
-        string shown = settings.SelectedMod!.Id, other = settings.Mods.First(m => m.Id != shown).Id;
-        settings.SelectedMod = settings.Mods.First(m => m.Id == other);
+        await window.ShowMod("a_mod");
+        SettingRow row = window.Shell.ModDetail.Settings.Fields.Single();
+        _ = window.Shell.ModDetail.Show("b_mod");
         Click(row.ToggleCommand);
         await window.Shell.Settled();
-        Check.That(File.Exists(test.PathOf($"esl/config/beide/{shown}/settings.json")) && !File.Exists(test.PathOf($"esl/config/beide/{other}/settings.json")));
+        Check.That(File.Exists(test.PathOf("esl/config/standard/a_mod/settings.json")) && !File.Exists(test.PathOf("esl/config/standard/b_mod/settings.json")));
     });
 
     [Test(9)]

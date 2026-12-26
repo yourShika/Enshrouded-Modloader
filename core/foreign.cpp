@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 
+#include "../proxy/chain.h"
 #include "files.h"
 #include "sha256.h"
 
@@ -77,12 +79,110 @@ namespace Esl
         }
     }
 
+    namespace
+    {
+        constexpr char kOwnProxy[] = "Enshrouded Modloader";   // product name of our dinput8.dll
+        constexpr char kProxyFile[] = "dinput8.dll";
+
+        // Tells which loaders really start. A mod whose loader is switched off does no harm.
+        class StartCheck
+        {
+        public:
+            StartCheck(const Json& entries, const std::wstring& install) : m_entries(entries), m_install(install) {}
+
+            // Does what this entry stands for run? Its marker was found already.
+            bool Counts(const Json& entry)
+            {
+                const std::string* meaning = entry.FindString("meaning");
+                if (meaning != nullptr && *meaning == "loader" ? !Starts(entry) : !HasNeeds(entry))
+                    return false;
+                const Json* loaders = entry.Find("loadedBy");
+                return loaders == nullptr || std::any_of(loaders->items.begin(), loaders->items.end(),
+                                                         [&](const Json& loader) { return StartsById(loader.text); });
+            }
+
+        private:
+            // An id that the table does not know counts as running: better one mod too few than two that do the same.
+            bool StartsById(const std::string& id)
+            {
+                const auto entry = std::find_if(m_entries.items.begin(), m_entries.items.end(), [&](const Json& other) {
+                    const std::string* name = other.FindString("id");
+                    return name != nullptr && *name == id;
+                });
+                return entry == m_entries.items.end() || Starts(*entry);
+            }
+
+            // One of its start files is there, and nothing else that it needs is missing or switched off.
+            bool Starts(const Json& entry)
+            {
+                const Json* files = entry.Find("startFiles");
+                return HasNeeds(entry) && (files == nullptr || std::any_of(files->items.begin(), files->items.end(),
+                                                                           [&](const Json& file) { return IsStartFile(file); }));
+            }
+
+            bool HasNeeds(const Json& entry)
+            {
+                const Json* needs = entry.Find("needs");
+                return needs == nullptr || std::all_of(needs->items.begin(), needs->items.end(), [&](const Json& need) {
+                    const std::string* path = need.FindString("path");
+                    if (path == nullptr)
+                        return true;
+                    // A switch that is missing, or in a file that is missing or damaged, is on.
+                    const std::string* flag = need.FindString("notOff");
+                    if (flag == nullptr)
+                        return FileExists(Below(m_install, *path));
+                    Json json;
+                    const Json* value = ReadJsonFile(Below(m_install, *path), json) ? json.Find(*flag) : nullptr;
+                    return value == nullptr || !value->IsBool(false);
+                });
+            }
+
+            bool IsStartFile(const Json& probe)
+            {
+                const std::string* path = probe.FindString("path");
+                const std::string* text = probe.FindString("contains");
+                if (path == nullptr)
+                    return false;
+                const bool isProxy = *path == kProxyFile;
+                std::string data;
+                // A file that cannot be read now may belong to it.
+                const auto fits = [&](const std::wstring& file) {
+                    if (!FileExists(file))
+                        return false;
+                    if (text == nullptr && !isProxy)
+                        return true;
+                    return ReadFileBytes(file, data, kMaxBinaryFile) != ReadResult::Ok ||
+                           ((text == nullptr || ContainsText(data, *text)) && !(isProxy && ContainsText(data, kOwnProxy)));
+                };
+                if (fits(Below(m_install, *path)))
+                    return true;
+                if (!isProxy)
+                    return false;
+                // Our file starts others under a new name.
+                if (m_chain == nullptr)
+                {
+                    m_chain = std::make_unique<EslChain::List>();
+                    EslChain::Read(m_install.c_str(), *m_chain);
+                }
+                for (int i = 0; i < m_chain->count; ++i)
+                    if (fits(m_install + L"\\" + m_chain->names[i]))
+                        return true;
+                return false;
+            }
+
+            const Json& m_entries;
+            const std::wstring& m_install;
+            std::unique_ptr<EslChain::List> m_chain;
+        };
+    }
+
     std::vector<Foreign> FindForeign(const Json& table, const std::wstring& install)
     {
         std::vector<Foreign> found;
         const Json* entries = table.Find("entries");
         if (entries == nullptr)
             return found;
+        StartCheck start(*entries, install);
         for (const Json& entry : entries->items)
         {
             const std::string* id = entry.FindString("id");
@@ -101,6 +201,8 @@ namespace Esl
                 Foreign hit;
                 if (path == nullptr || !Matches(*probe, Below(install, *path), hit.version))
                     continue;
+                if (!start.Counts(entry))
+                    break;
                 hit.id = *id;
                 hit.file = *path;
                 if (const std::string* name = entry.FindString("name"))

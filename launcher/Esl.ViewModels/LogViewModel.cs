@@ -71,7 +71,7 @@ public sealed class LogViewModel : PageViewModel
         string[] content = shown.Length > 0 ? ReadEnd(Path.Combine(folder, shown)) : Array.Empty<string>();
         return () =>
         {
-            NotReady = found.Count == 0 ? "Noch kein Protokoll. Der Modloader schreibt es beim ersten Start mit Mods." : "";
+            NotReady = found.Count == 0 ? "Noch kein Protokoll. ESL Loader schreibt es beim ersten Start mit Mods." : "";
             if (!Files.SequenceEqual(found))
                 Files = found;
             selectedFile = shown;

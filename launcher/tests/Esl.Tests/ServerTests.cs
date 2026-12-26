@@ -1,7 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Text;
 using System.Text.Json.Nodes;
 using Esl.Core;
+using Esl.ViewModels;
 
 namespace Esl.Tests;
 
@@ -67,7 +73,7 @@ public static class ServerTests
             server.Start();
             WaitFor(server, ServerPhase.Running);
             ProcessIdentity target = Processes.FindByPath(test.Install.ExePath).Single();
-            ProcessStartInfo start = new(Path.Combine(Sources.Repository, "launcher", "Esl.Launcher", "bin", Output.Configuration, "net8.0-windows", "EslLauncher.exe"));
+            ProcessStartInfo start = new(Path.Combine(Sources.Repository, "launcher", "Esl.Launcher", "bin", Output.Configuration, "net10.0-windows", "EslLoader.exe"));
             foreach (string argument in new[] { "--send-ctrl-break", target.Pid.ToString(CultureInfo.InvariantCulture), target.CreatedText })
                 start.ArgumentList.Add(argument);
             using Process helper = Process.Start(start)!;
@@ -182,6 +188,132 @@ public static class ServerTests
         }
     }
 
+    /// <summary>A Windows service or a server of another account: it cannot be opened, but its files are in use all the same.</summary>
+    [Test(7)]
+    public static void ServerThatMayNotBeOpenedCountsAsRunning() => UiThread.Run(async () =>
+    {
+        TestInstall test = new TestInstall(Side.Server).WithRealProgram(0, 0).WithLoader(), other = new TestInstall(Side.Server).WithRealProgram(0, 0);
+        test.Write("savegame/3ad85aea", "world");
+        test.Write("savegame/3ad85aea-index", "{}");
+        ServerConfig.CreateDefault(test.Install, "Alt");
+        string world = WorldBackups.Create(test.Install, WorldBackupKind.Manual).Id;
+        string before = test.Read(ServerConfig.FileName);
+        ServerControl server = new(test.Install);
+        using ClosedProcess elsewhere = new(other);
+        Check.Equal(ServerPhase.Stopped, server.Phase(), "the same name in another folder");
+        using (ClosedProcess process = new(test))
+        {
+            Check.That(Processes.Find(process.Id) == null && Processes.FindByPath(test.Install.ExePath).Count == 0, "cannot be opened");
+            Check.Equal(ServerPhase.NotManaged, server.Phase());
+            Check.That(server.EndedByItself() == null);
+            foreach (Action change in new Action[]
+            {
+                () => ServerConfig.SetText(test.Install, "name", "Neu"), () => ServerConfig.AddRole(test.Install, RoleTemplate.Guest), () => ServerConfig.RemoveRole(test.Install, "Gast"),
+                () => ServerConfig.CreateDefault(test.Install, "Neu"), () => WorldBackups.Restore(test.Install, world), () => server.Start(),
+                () => new GameStart(test.Install, "cli").WithProfile("standard"), () => new GameStart(test.Install, "cli").WithoutMods(), () => Installer.Uninstall(test.Install, "loader"),
+            })
+            {
+                EslException e = Check.Fails(ExitCode.GameRunning, change);
+                Check.That(e.Message.EndsWith("läuft als Windows-Dienst oder unter einem anderen Konto. Beende es bitte dort, wo es gestartet wurde.", StringComparison.Ordinal), e.Message);
+            }
+            Check.Fails(ExitCode.NotTheManagedProcess, () => server.Stop(Limit));
+            Check.Fails(ExitCode.NotTheManagedProcess, server.Kill);
+            Check.Equal("notmanaged", Output.Esl(test, "server", "info").Json.Object("data")!.Text("server"));
+            Check.Equal(10, Output.Esl(test, "stop").Code);
+            Check.Equal(before, test.Read(ServerConfig.FileName));
+
+            TestWindow window = await TestWindow.Open(test);
+            await window.Show(window.Shell.ServerOverview);
+            Check.That(window.Shell is { StateTitle: "Server läuft, aber nicht von hier gestartet", ShowsStart: false, CanStart: false, CanStop: false, CanKill: false }, window.Shell.StateTitle);
+            Check.Equal("Er läuft als Windows-Dienst oder unter einem anderen Konto. Beende ihn bitte dort.", window.Shell.StateDetail);
+            Check.That(window.Shell.ServerOverview is { RunText: "Läuft", Trouble: null }, window.Shell.ServerOverview.RunText);
+            await window.Show(window.Shell.ServerRoles);
+            Check.That(!window.Shell.ServerRoles.CanChange && window.Shell.ServerRoles.Notices[0].Text.EndsWith("Zum Ändern beende ihn bitte zuerst dort.", StringComparison.Ordinal), window.Shell.ServerRoles.Notices[0].Text);
+            Check.That(!process.HasExited, "nobody has touched it");
+        }
+        Check.Equal(ServerPhase.Stopped, server.Phase());
+    });
+
+    /// <summary>The same for the game: only the one of this folder counts.</summary>
+    [Test(7)]
+    public static void GameThatMayNotBeOpened() => UiThread.Run(async () =>
+    {
+        TestInstall test = new TestInstall().WithRealProgram(0, 0).WithLoader(), other = new TestInstall().WithRealProgram(0, 0);
+        TestWindow window = await TestWindow.Open(test);
+        using (new ClosedProcess(other))
+        {
+            await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
+            Check.That(window.Shell.CanStart);
+            Operation.Begin(test.Install).Dispose();
+        }
+        using (new ClosedProcess(test))
+        {
+            await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
+            Check.That(window.Shell is { StateTitle: "Enshrouded läuft", StateDetail: "Es läuft unter einem anderen Windows-Konto. Beende es bitte dort.", CanStart: false }, window.Shell.StateDetail);
+            Check.Fails(ExitCode.GameRunning, () => Operation.Begin(test.Install).Dispose());
+        }
+    });
+
+    /// <summary>Some people start a service with short names, because they have no spaces. Windows then names the process so, too.</summary>
+    [Test(7)]
+    public static void StartedWithAShortName()
+    {
+        TestInstall test = new TestInstall(Side.Server).WithRealProgram(0, 0), other = new TestInstall(Side.Server).WithRealProgram(0, 0);
+        StringBuilder folder = new(32768);
+        if (GetShortPathNameW(test.Folder, folder, folder.Capacity) == 0 || !folder.ToString().Contains('~') || folder.ToString() == test.Folder)
+            throw new SkipException("this drive has no short names");
+        string program = Path.Combine(folder.ToString(), test.Install.ExeName);
+        try
+        {
+            ProcessIdentity process = ConsoleSignal.StartHidden(program, test.Folder);
+            Check.That(process.Path.Contains('~'), process.Path);
+            Check.That(Processes.IsRunning(test.Install.ExePath) && !Processes.IsRunning(other.Install.ExePath), "can be opened");
+        }
+        finally
+        {
+            KillLeftOver(test);
+        }
+        using (new ClosedProcess(test, program))
+            Check.That(Processes.IsRunning(test.Install.ExePath) && !Processes.IsRunning(other.Install.ExePath), "cannot be opened");
+        Check.That(!Processes.IsRunning(test.Install.ExePath));
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern int GetShortPathNameW(string path, StringBuilder result, int size);
+    }
+
+    /// <summary>The program of a folder as a process that only SYSTEM may open.</summary>
+    internal sealed class ClosedProcess : IDisposable
+    {
+        private readonly Process process;
+
+        public ClosedProcess(TestInstall test, string? program = null)
+        {
+            const int dacl = 4;
+            Identity = ConsoleSignal.StartHidden(program ?? test.Install.ExePath, test.Folder);
+            process = Process.GetProcessById(Identity.Pid);
+            // This handle stays usable, so the test can end it.
+            RawSecurityDescriptor onlySystem = new("D:(A;;GA;;;SY)");
+            byte[] descriptor = new byte[onlySystem.BinaryLength];
+            onlySystem.GetBinaryForm(descriptor, 0);
+            if (!SetKernelObjectSecurity(process.SafeHandle, dacl, descriptor))
+                throw new System.ComponentModel.Win32Exception();
+        }
+
+        public ProcessIdentity Identity { get; }
+        public int Id => process.Id;
+        public bool HasExited => process.HasExited;
+
+        public void Dispose()
+        {
+            process.Kill();
+            process.WaitForExit();
+            process.Dispose();
+        }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool SetKernelObjectSecurity(SafeHandle handle, int parts, byte[] descriptor);
+    }
+
     [Test(7)]
     public static void CliStartRestartStop()
     {
@@ -189,7 +321,7 @@ public static class ServerTests
         ServerControl server = new(test.Install);
         try
         {
-            Check.Equal(0, Output.Esl(test, "start", "--profile", "dedicated-server").Code);
+            Check.Equal(0, Output.Esl(test, "start", "--profile", "standard").Code);
             WaitFor(server, ServerPhase.Running);
             Check.Equal("running", Output.Esl(test, "status").Json.Object("data")!.Text("server"));
             Check.Equal(7, Output.Esl(test, "start").Code);
@@ -201,6 +333,91 @@ public static class ServerTests
         finally
         {
             KillLeftOver(test);
+        }
+    }
+
+    internal static int FreePort()
+    {
+        using UdpClient free = new(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)free.Client.LocalEndPoint!).Port;
+    }
+
+    /// <summary>Asks a stand-in that answers like the real server, with the challenge step.</summary>
+    [Test(7)]
+    public static void AsksTheRunningServerForItsPlayers()
+    {
+        int port = FreePort();
+        TestInstall test = new TestInstall(Side.Server).WithRealProgram(0, 0, port);
+        test.Write(ServerConfig.FileName, $$"""{"name": "Höhle", "ip": "0.0.0.0", "queryPort": {{port}}, "userGroups": [{"name": "Admin", "password": "geheim-Admin-1"}]}""");
+        ServerControl server = new(test.Install);
+        try
+        {
+            Check.That(ServerQuery.Ask(test.Install) == null, "does not run");
+            Check.That(server.StartedAt() == null && !server.IsOnline());
+            server.Start();
+            WaitFor(server, ServerPhase.Running);
+            ServerAnswer? answer = null;
+            for (int i = 0; answer == null && i < 5; ++i)
+                answer = ServerQuery.Ask(test.Install);
+            Check.Equal(new ServerAnswer("Höhle der Beispiele", 2, 16, "0.0.15.0"), answer);
+            Check.That(server.IsOnline());
+            Check.That((DateTime.UtcNow - server.StartedAt()!.Value).TotalSeconds is >= 0 and < 60);
+
+            // Settings and a restore would be overwritten by the running server.
+            string before = test.Read(ServerConfig.FileName);
+            EslException e = Check.Fails(ExitCode.GameRunning, () => ServerConfig.SetText(test.Install, "name", "Neu"));
+            Check.Equal("Bitte stoppe zuerst den Server. Er würde deine Änderung sonst überschreiben.", e.Message);
+            Check.Equal(before, test.Read(ServerConfig.FileName));
+
+            (int code, JsonObject json) = Output.Esl(test, "server", "info");
+            Check.Equal(0, code);
+            JsonObject data = json.Object("data")!;
+            Check.Equal(2L, data.Number("players"));
+            Check.That(data.Flag("online") && data.Text("startedAt").Length > 0 && data.Number("port") == port);
+            Check.That(!json.ToJsonString().Contains("geheim"), "no password in the output");
+            server.Stop(Limit);
+            Check.That(!server.IsOnline() && server.StartedAt() == null);
+        }
+        finally
+        {
+            KillLeftOver(test);
+        }
+    }
+
+    [Test(7)]
+    public static void QueryWaitsNoLongerThanItSays()
+    {
+        using UdpClient mute = new(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)mute.Client.LocalEndPoint!).Port;
+        Stopwatch watch = Stopwatch.StartNew();
+        Check.That(ServerQuery.Ask(IPAddress.Loopback, port, TimeSpan.FromMilliseconds(300)) == null);
+        Check.That(watch.ElapsedMilliseconds < 3000, $"{watch.ElapsedMilliseconds} ms");
+        // Another computer is never asked (this address is reserved for documentation).
+        watch.Restart();
+        Check.That(ServerQuery.Ask(IPAddress.Parse("192.0.2.1"), port, TimeSpan.FromSeconds(5)) == null);
+        Check.That(watch.ElapsedMilliseconds < 3000, $"{watch.ElapsedMilliseconds} ms");
+
+        // Garbage and cut answers are no answer and no crash.
+        foreach (byte[] garbage in new[] { new byte[] { 1 }, new byte[] { 255, 255, 255, 255, 0x49 }, new byte[] { 255, 255, 255, 255, 0x49, 17, 65, 0, 0, 0 }, new byte[] { 255, 255, 255, 255, 0x41, 1 } })
+        {
+            Task answer = Task.Run(() =>
+            {
+                IPEndPoint sender = new(IPAddress.Any, 0);
+                while (sender.Port == 0 || mute.Available > 0)
+                {
+                    try
+                    {
+                        mute.Receive(ref sender);
+                    }
+                    catch (SocketException)
+                    {
+                        // Windows says here that the one who got the last answer is gone.
+                    }
+                }
+                mute.Send(garbage, sender);
+            });
+            Check.That(ServerQuery.Ask(IPAddress.Loopback, port, TimeSpan.FromMilliseconds(300)) == null);
+            answer.Wait();
         }
     }
 }

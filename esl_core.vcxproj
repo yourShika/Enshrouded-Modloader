@@ -36,6 +36,7 @@
     <ClCompile Include="core\json.cpp" />
     <ClCompile Include="core\log.cpp" />
     <ClCompile Include="core\manifest.cpp" />
+    <ClCompile Include="core\menu_note.cpp" />
     <ClCompile Include="core\resolve.cpp" />
     <ClCompile Include="core\safestart.cpp" />
     <ClCompile Include="core\sha256.cpp" />

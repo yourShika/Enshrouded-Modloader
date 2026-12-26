@@ -18,7 +18,8 @@ namespace Esl
         std::vector<std::string> groups;
     };
 
-    // Active foreign loaders and mods. table = parsed foreign.json.
+    // Foreign loaders and mods that will run with this start. table = parsed foreign.json. Left out is what lies
+    // there without its loader, or with a loader that is switched off.
     std::vector<Foreign> FindForeign(const Json& table, const std::wstring& install);
 
     // Ids of the mods that Shroudtopia is going to load from mods\; empty if it is absent or off.

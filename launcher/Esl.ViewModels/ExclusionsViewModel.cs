@@ -6,58 +6,54 @@ namespace Esl.ViewModels;
 /// <summary>What Loot Magnet never collects by itself, per profile. Holding E still works for everything.</summary>
 public sealed class ExclusionsViewModel : PageViewModel
 {
-    private string summary = "";
-    private string problem = "";
+    private IReadOnlyList<Notice> notices = Array.Empty<Notice>();
+    private string profileText = "";
     private bool canChange;
-    private bool canReset;
 
-    internal ExclusionsViewModel(ShellViewModel shell) : base(shell, "Ausschlüsse")
-    {
+    internal ExclusionsViewModel(ShellViewModel shell) : base(shell, "Nie einsammeln") =>
         Picker = new ItemPickerViewModel(items => Change(list => list.Add(items)));
-        ResetCommand = new Command(AskReset);
-    }
 
     public ItemPickerViewModel Picker { get; }
 
     public ObservableCollection<ItemRow> Rows { get; } = new();
 
-    public string Summary { get => summary; private set => Set(ref summary, value); }
+    /// <summary>Readable, but there is nothing on it.</summary>
+    public bool IsEmpty => CanChange && Rows.Count == 0;
 
-    /// <summary>What is wrong with the file, in plain words.</summary>
-    public string Problem { get => problem; private set => Set(ref problem, value); }
+    public string ProfileText { get => profileText; private set => Set(ref profileText, value); }
+
+    /// <summary>What is wrong with the file.</summary>
+    public IReadOnlyList<Notice> Notices { get => notices; private set => Set(ref notices, value); }
 
     /// <summary>False for a damaged list and for one of a newer version.</summary>
     public bool CanChange { get => canChange; private set => Set(ref canChange, value); }
 
-    /// <summary>Only for a damaged list: starting again deletes nothing that is still readable.</summary>
-    public bool CanReset { get => canReset; private set => Set(ref canReset, value); }
-
-    public Command ResetCommand { get; }
-
-    public override bool IsFor(Side side) => side == Side.Client;
-
     internal override Action Read(TargetState state)
     {
         if (state.Active is not Profile profile || state.Mods.All(m => m.Id != "loot_mod"))
-            return () => NotReady = "Die Ausschlussliste gehört zu Loot Magnet. Die Mod ist hier nicht installiert.";
+            return () => NotReady = "Diese Liste gehört zu Loot Magnet. Die Mod ist hier nicht installiert.";
         ExclusionList list = new Exclusions(state.Install, profile.Id).Read();
         ItemCatalog catalog = ItemCatalog.Read(state.Install);
+        List<Notice> found = list.State switch
+        {
+            ExclusionState.Paused => new() { new Notice("Die Liste ist beschädigt. Damit Loot Magnet nichts Falsches nimmt, sammelt er gerade gar nichts ein.", Tone.Problem, "Neu anfangen …", new Command(AskReset)) },
+            ExclusionState.FromBackup => new() { new Notice("Die Liste war beschädigt oder fehlte. Du siehst die letzte gute Fassung. Sie gilt.", Tone.Attention) },
+            ExclusionState.ReadOnly => new() { new Notice("Die Liste stammt von einer neueren Version von Loot Magnet. Hier kannst du sie nur ansehen.", Tone.Attention) },
+            _ => new(),
+        };
         return () =>
         {
             NotReady = "";
-            Problem = list.State switch
-            {
-                ExclusionState.Paused => "Ausschlussliste beschädigt - Sammeln pausiert. Mit „Liste leeren“ beginnst du neu.",
-                ExclusionState.FromBackup => "Die Liste war beschädigt oder fehlte. Es gilt die letzte gute Fassung.",
-                ExclusionState.ReadOnly => "Die Liste stammt von einer neueren Version. Sie wird nur angezeigt.",
-                _ => "",
-            };
+            if (!Notices.Select(n => n.Text).SequenceEqual(found.Select(n => n.Text)))
+                Notices = found;
             CanChange = list.State is not (ExclusionState.Paused or ExclusionState.ReadOnly);
-            CanReset = list.State == ExclusionState.Paused;
-            Summary = CanReset ? "" : $"{list.Items.Count switch { 0 => "Nichts ist ausgeschlossen", 1 => "1 Gegenstand ausgeschlossen", _ => $"{list.Items.Count} Gegenstände ausgeschlossen" }} im Profil „{profile.Name}“.";
-            Rows.Sync(list.Items.Select(i => (i.Id, Name: ItemRow.NameOf(catalog, i.Id, i.Memo))).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-                (row, item) => row.Id == item.Id && row.Name == item.Name,
-                item => new ItemRow(item.Id, item.Name, new Command(() => Change(l => l.Remove(item.Id)))), (_, _) => { });
+            ProfileText = SettingsViewModel.ProfileHint(state, "Listen");
+            ItemRow.Sync(Rows, list.Items.Select(i => (i.Id, i.Memo)), catalog, ids => Change(l =>
+            {
+                foreach (string id in ids)
+                    l.Remove(id);
+            }));
+            Raise(nameof(IsEmpty));
             Picker.Show(catalog, list.Items.Select(i => i.Id).ToHashSet());
         };
     }
@@ -78,6 +74,6 @@ public sealed class ExclusionsViewModel : PageViewModel
         });
     }
 
-    private void AskReset() => Shell.Ask("Liste leeren?", "Danach sammelt Loot Magnet wieder alles, was eingeschaltet ist. Das gilt nur für dieses Profil.",
-        "Liste leeren", () => Change(list => list.Reset()), isDangerous: true);
+    private void AskReset() => Shell.Ask("Mit einer leeren Liste neu anfangen?", "Danach sammelt Loot Magnet wieder alles ein, was du eingeschaltet hast. Die beschädigte Datei bleibt als Kopie liegen.",
+        "Neu anfangen", () => Change(list => list.Reset()), isDangerous: true);
 }

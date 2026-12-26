@@ -1,40 +1,113 @@
 <UserControl x:Class="Esl.Launcher.Views.OthersPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <Grid Margin="0,0,20,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition MaxWidth="880" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Visibility="{Binding IsReady, Converter={StaticResource Visible}}">
-                <TextBlock Style="{StaticResource Body}" Margin="0,0,0,14" Text="{Binding Summary}" />
-                <Border Style="{StaticResource Panel}" Padding="18,4" Visibility="{Binding Rows.Count, Converter={StaticResource VisibleIfAny}}">
-                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls"
+             xmlns:local="clr-namespace:Esl.Launcher">
+    <c:PageFrame>
+        <c:PageFrame.Resources>
+            <!-- The same for a loader and for a mod: state and reason, and on the right what can be done -->
+            <DataTemplate x:Key="State">
+                <DockPanel Margin="0,8,0,0">
+                    <TextBlock Style="{StaticResource ToneIcon}" VerticalAlignment="Top" Margin="0,2,8,0" Text="{Binding StatusGlyph}" />
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource ToneText}" Text="{Binding StatusText}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Explanation}" Visibility="{Binding Explanation.Length, Converter={StaticResource VisibleIfAny}}" />
+                    </StackPanel>
+                </DockPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="Actions">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="24,0,0,0">
+                    <Button Content="Einstellungen" Command="{Binding SettingsCommand}" Visibility="{Binding HasSettings, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Name, StringFormat=Einstellungen von {0}}" />
+                    <local:CommandToggle Style="{StaticResource Switch}" Margin="16,0,0,0" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding IsFree}"
+                                         Visibility="{Binding CanSwitch, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding SwitchName}" />
+                </StackPanel>
+            </DataTemplate>
+        </c:PageFrame.Resources>
+        <StackPanel>
+            <ItemsControl ItemsSource="{Binding Notices}" />
+
+            <StackPanel Style="{StaticResource EmptyState}" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource EmptyIcon}" Text="&#xE73E;" />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Keine anderen Loader gefunden" />
+                <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0" Text="Wenn du auch Shroudtopia, Greeneye Loader oder ein ähnliches Programm benutzt, erscheint es hier mit seinen Mods. Dann kannst du sie hier ein- und ausschalten, ohne etwas zu löschen." />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding Loaders.Count, Converter={StaticResource VisibleIfAny}}">
+                <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,16" Text="Diese Programme laden ihre Mods selbst. Deine Profile ändern daran nichts. Was du hier umschaltest, gilt ab dem nächsten Start." />
+                <ItemsControl ItemsSource="{Binding Loaders}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource ListPanel}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Border Padding="0,16">
+                                        <DockPanel>
+                                            <ContentControl DockPanel.Dock="Right" Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource Actions}" />
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding Name}" />
+                                                <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding About}" Visibility="{Binding About.Length, Converter={StaticResource VisibleIfAny}}" />
+                                                <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource State}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Visibility="{Binding Mods.Count, Converter={StaticResource VisibleIfAny}}">
+                                        <ItemsControl ItemsSource="{Binding Mods}" AutomationProperties.Name="{Binding Name, StringFormat=Mods von {0}}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource Row}" Padding="16,12,0,12">
+                                                        <DockPanel>
+                                                            <ContentControl DockPanel.Dock="Right" Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource Actions}" />
+                                                            <StackPanel>
+                                                                <WrapPanel>
+                                                                    <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,8,0" Text="{Binding Name}" />
+                                                                    <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="{Binding Version}" />
+                                                                </WrapPanel>
+                                                                <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Description}" Visibility="{Binding Description.Length, Converter={StaticResource VisibleIfAny}}" />
+                                                                <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource State}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Margin="0,8,0,16" Visibility="{Binding Traces.Count, Converter={StaticResource VisibleIfAny}}">
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Außerdem gefunden" />
+                <Border Style="{StaticResource ListPanel}">
+                    <ItemsControl ItemsSource="{Binding Traces}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Style="{StaticResource Row}">
                                     <StackPanel>
-                                        <WrapPanel>
-                                            <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                                            <TextBlock Margin="10,0,0,0" Foreground="{DynamicResource TextMuted}" Text="{Binding File}" />
-                                        </WrapPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <Ellipse Style="{StaticResource ToneDot}" />
-                                            <TextBlock Style="{StaticResource ToneText}" Text="{Binding State}" />
-                                        </StackPanel>
-                                        <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Remedy}" />
+                                        <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" />
+                                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Text}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
-                <WrapPanel Margin="0,16,0,0">
-                    <Button Margin="0,0,10,8" Content="Shroudtopia ausschalten …" Command="{Binding SwitchOffCommand}" Visibility="{Binding CanSwitchOff, Converter={StaticResource Visible}}" />
-                    <Button Margin="0,0,10,8" Content="Änderung zurücknehmen …" Command="{Binding UndoCommand}" Visibility="{Binding CanUndo, Converter={StaticResource Visible}}" />
-                    <Button Margin="0,0,10,8" Content="Höhlenkarten an die alte Minimap geben …" Command="{Binding ExportCommand}" Visibility="{Binding CanExport, Converter={StaticResource Visible}}" />
-                </WrapPanel>
             </StackPanel>
-        </Grid>
-    </ScrollViewer>
+
+            <StackPanel Margin="0,8,0,0" Visibility="{Binding LastChange.Length, Converter={StaticResource VisibleIfAny}}">
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Letzte Änderung" />
+                <Border Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding LastChange}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding UndoProblem}" Visibility="{Binding UndoProblem.Length, Converter={StaticResource VisibleIfAny}}" />
+                        <WrapPanel>
+                            <Button Margin="0,12,8,0" Content="_Zurücknehmen" Command="{Binding UndoCommand}" IsEnabled="{Binding IsFree}" Visibility="{Binding CanUndo, Converter={StaticResource Visible}}" />
+                            <Button Margin="0,12,8,0" Content="_So lassen" Command="{Binding KeepCommand}" Visibility="{Binding CanUndo, Converter={StaticResource Hidden}}" ToolTip="Vergisst diese Änderung. Danach kannst du die davor zurücknehmen." />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </c:PageFrame>
 </UserControl>

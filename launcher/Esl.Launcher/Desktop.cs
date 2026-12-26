@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using Esl.ViewModels;
 using Microsoft.Win32;
@@ -18,10 +19,10 @@ internal sealed class Desktop : IDesktop
         return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
     }
 
-    public string? AskPackage()
+    public IReadOnlyList<string> AskPackages()
     {
-        OpenFileDialog dialog = new() { Title = "Paket wählen", Filter = "Pakete (*.zip)|*.zip" };
-        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+        OpenFileDialog dialog = new() { Title = "Zip-Datei der Mod wählen", Filter = "Zip-Dateien (*.zip)|*.zip", Multiselect = true };
+        return dialog.ShowDialog(owner) == true ? dialog.FileNames : Array.Empty<string>();
     }
 
     public string? AskReportFile(string suggestedName)
@@ -32,6 +33,18 @@ internal sealed class Desktop : IDesktop
 
     public void ShowFolder(string path) => Open(path);
     public void OpenUri(string uri) => Open(uri);
+
+    public void CopyText(string text, bool isSecret)
+    {
+        DataObject data = new(DataFormats.UnicodeText, text);
+        if (isSecret)
+        {
+            // The names that Windows gives to "neither history nor cloud nor clipboard programs".
+            foreach (string format in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "ExcludeClipboardContentFromMonitorProcessing" })
+                data.SetData(format, new MemoryStream(BitConverter.GetBytes(0)));
+        }
+        Clipboard.SetDataObject(data, copy: true);
+    }
 
     private static void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
 }

@@ -1,0 +1,4 @@
+#define ESL_FILE "esl_overlay.dll"
+#define ESL_NAME "EslOverlay"
+#define ESL_TEXT "ESL Loader: note in the main menu"
+#include "../loader/version.rc2"

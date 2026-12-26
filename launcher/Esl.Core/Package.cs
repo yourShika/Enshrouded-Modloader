@@ -87,6 +87,9 @@ public sealed class Package : IDisposable
         }
     }
 
+    /// <summary>One file of the content.</summary>
+    public byte[] Read(string file) => ReadEntry(content[file]);
+
     /// <summary>Writes the content into an empty folder and checks every hash again while writing.</summary>
     public void Extract(string directory)
     {
@@ -123,8 +126,10 @@ public sealed class Package : IDisposable
         HashSet<string> folders = new(StringComparer.OrdinalIgnoreCase);
         foreach (ZipArchiveEntry entry in zip.Entries)
         {
-            bool isFolder = entry.FullName.EndsWith('/');
-            string name = isFolder ? entry.FullName[..^1] : entry.FullName;
+            // Some programs write backslashes. Every check runs on the changed name, and only that one is used.
+            string path = entry.FullName.Replace('\\', '/');
+            bool isFolder = path.EndsWith('/');
+            string name = isFolder ? path[..^1] : path;
             if (SafeNames.PathProblem(name) is string problem)
                 throw Refuse($"Unzulässiger Name „{Printable(entry.FullName)}“ ({problem}).");
             if (((entry.ExternalAttributes >> 16) & 0xF000) == LinkMode || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
@@ -149,10 +154,30 @@ public sealed class Package : IDisposable
             ReadEslPackage(manifest);
         else if (entries.ContainsKey(Installation.ProxyName) && entries.Keys.Any(k => k.StartsWith(LoaderFolder, StringComparison.OrdinalIgnoreCase)))
             ReadLoaderPackage();
-        else if (entries.Keys.Any(k => k.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)))
-            ReadShroudtopiaPackage();
+        else if (OtherLoaderIn() is JsonObject other)
+            throw new OtherLoaderPackageException(other.Text("name").Replace(" Loader", "", StringComparison.Ordinal), changesGameFiles: other.Text("id") is "eml" or "shroudforge");
         else
-            throw Refuse($"Es enthält weder „{Manifest.FileName}“ noch genau eine Mod im Ordner „mods“.");
+            ReadShroudtopiaPackage();
+    }
+
+    // The same marks as in the game folder. First the files that surely belong to one loader: the packages for the
+    // Greeneye Loader also have a folder "kiln".
+    private JsonObject? OtherLoaderIn()
+    {
+        List<JsonObject> known = ForeignScanner.BuiltInRules().Objects("entries").Where(e => e["startFiles"] != null).ToList();
+        return known.FirstOrDefault(e => e.Objects("startFiles").Any(r => r["contains"] != null && Has(r)))
+            // Its mods can also come without it.
+            ?? (entries.Keys.Any(k => k.StartsWith("greeneye/", StringComparison.OrdinalIgnoreCase)) ? known.First(e => e.Text("id") == "greeneye") : null)
+            ?? known.FirstOrDefault(e => e.Objects("anyOf").Any(Has));
+
+        bool Has(JsonObject rule)
+        {
+            string path = rule.Text("path");
+            if (!entries.TryGetValue(path, out ZipArchiveEntry? entry))
+                return rule.Count == 1 && entries.Keys.Any(k => k.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase));
+            byte[] data = ReadEntry(entry);
+            return (rule["contains"] == null || ForeignScanner.Contains(data, rule.Text("contains"))) && (rule["sha256"] == null || Files.Sha256(data) == rule.Text("sha256"));
+        }
     }
 
     private void ReadEslPackage(ZipArchiveEntry entry)
@@ -184,23 +209,28 @@ public sealed class Package : IDisposable
         Notes.Add("Die Prüfsummen zeigen, dass das Paket vollständig ist. Sie beweisen nicht, von wem es stammt.");
     }
 
-    // The classic layout mods/<id>/ with mod.json. The manifest is written here (contracts 4.4).
+    // The classic layout: a folder with mod.json, with or without "mods/" in front. The manifest is written here (contracts 4.4).
     private void ReadShroudtopiaPackage()
     {
-        List<string> folders = entries.Keys.Where(k => k.Contains('/')).Select(k => k.Split('/')).Select(p => $"{p[0].ToLowerInvariant()}/{p[1]}")
+        List<string> folders = entries.Keys.Where(k => k.Contains('/'))
+            .Select(k => k.Split('/', 3)).Select(p => p[0].Equals("mods", StringComparison.OrdinalIgnoreCase) && p.Length > 2 ? $"{p[0]}/{p[1]}" : p[0])
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (folders.Count != 1 || !folders[0].StartsWith("mods/", StringComparison.Ordinal))
-            throw Refuse("Es muss genau ein Ordner „mods/<Name>“ enthalten sein.");
-        string prefix = folders[0] + "/";
+        List<string> mods = folders.Where(f => entries.ContainsKey(f + "/mod.json")).ToList();
+        if (mods.Count == 0)
+            throw Refuse("Es ist weder ein Paket für ESL Loader noch eine Mod für Shroudtopia.");
+        if (mods.Count > 1)
+            throw Refuse($"Darin sind mehrere Mods: {string.Join(", ", mods.Select(m => m[(m.IndexOf('/') + 1)..]))}. ESL Loader braucht für jede Mod eine eigene Zip-Datei.");
+        if (folders.Count > 1)
+            throw Refuse($"Neben der Mod liegt noch der Ordner „{folders.First(f => f != mods[0])}“. ESL Loader braucht eine Zip-Datei, in der nur die Mod liegt.");
+        string prefix = mods[0] + "/";
         Dictionary<string, ZipArchiveEntry> files = entries.Where(e => e.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .ToDictionary(e => e.Key[prefix.Length..], e => e.Value, StringComparer.OrdinalIgnoreCase);
-        if (!files.TryGetValue("mod.json", out ZipArchiveEntry? classic))
-            throw Refuse("„mod.json“ fehlt.");
-        JsonObject mod = Documents.ParseObject(ReadEntry(classic));
+        JsonObject mod = Documents.ParseObject(ReadEntry(files["mod.json"]));
         List<string> starters = files.Keys.Where(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             .Where(f => PortableExecutable.TryRead(ReadEntry(files[f]))?.Exports.Contains("CreateModInstance") == true).ToList();
         if (starters.Count != 1)
-            throw Refuse("Es muss genau eine DLL mit dem Einstieg „CreateModInstance“ enthalten sein.");
+            throw Refuse(starters.Count == 0 ? $"„{mod.Text("name", mod.Text("id"))}“ ist keine Mod für Shroudtopia. Vielleicht gehört sie zu EML oder ShroudForge, dann kommt ihr Ordner in den Ordner „mods“ beim Spiel."
+                : $"Es sind mehrere Startdateien enthalten: {string.Join(", ", starters)}.");
 
         JsonObject root = ShroudtopiaManifest.Create(mod, starters[0]);
         List<string> userFiles = root.Texts("userFiles");
@@ -216,7 +246,7 @@ public sealed class Package : IDisposable
         if (Manifest.Id == Installation.LoaderOwner)
             throw Refuse($"Die ID „{Manifest.Id}“ ist vergeben.");
         if (ShroudtopiaManifest.HasOwnPackage(Manifest.Id, Manifest.Version))
-            throw Refuse($"Diese Ausgabe von „{Manifest.Name}“ ist nur für Shroudtopia. Für den Enshrouded Modloader gibt es die Zip mit „-esl.zip“ am Ende. Bitte nimm die.");
+            throw Refuse($"Diese Ausgabe von „{Manifest.Name}“ ist nur für Shroudtopia. Für ESL Loader gibt es die Zip mit „-esl.zip“ am Ende. Bitte nimm die.");
         Notes.Add("Herkunft nicht geprüft. Die Mod ist für Shroudtopia gebaut und läuft über den Adapter.");
         NoteIgnored(entries.Keys.Where(k => !k.Contains('/')));
     }

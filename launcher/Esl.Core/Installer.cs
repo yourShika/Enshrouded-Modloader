@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
-
 namespace Esl.Core;
 
 /// <summary>One line of the preview. Action: neu, ersetzt, entfernt, unverändert or bleibt.</summary>
@@ -17,7 +14,7 @@ public sealed class OperationReport
     public required string Mod { get; init; }
     public string Name { get; init; } = "";
     public string OldVersion { get; init; } = "";
-    public string NewVersion { get; set; } = "";
+    public string NewVersion { get; init; } = "";
     public List<PlannedChange> Changes { get; } = new();
     public List<string> Warnings { get; } = new();
     public List<string> Notes { get; } = new();
@@ -26,6 +23,8 @@ public sealed class OperationReport
     public string PackageSha256 { get; set; } = "";
     /// <summary>Folder name of the backup; empty in a preview.</summary>
     public string Backup { get; set; } = "";
+    /// <summary>A package that is older than what is installed. It needs a clear yes.</summary>
+    public bool IsOlder => Operation == "install" && ModVersion.TryParse(OldVersion, out ModVersion old) && ModVersion.TryParse(NewVersion, out ModVersion next) && next.CompareTo(old) < 0;
 }
 
 /// <summary>
@@ -34,6 +33,9 @@ public sealed class OperationReport
 /// </summary>
 public static class Installer
 {
+    /// <summary>Warning in the preview of a mod. Does not hold if the loader is installed in the same go.</summary>
+    public const string LoaderIsMissing = "Der ESL Loader ist hier noch nicht eingerichtet. Ohne ihn startet die Mod nicht.";
+
     private const string LoaderFolder = "esl/loader";
 
     /// <summary>Checks the package and shows what would happen. Changes nothing.</summary>
@@ -45,22 +47,59 @@ public static class Installer
         return report;
     }
 
-    /// <summary>previewed: PackageSha256 of the preview that the user saw. Another content is refused.</summary>
-    public static OperationReport Install(Installation install, string zip, string? previewed = null)
+    /// <summary>
+    /// Installs a package. A new mod is switched on in the active profile, and the mods are switched on if
+    /// the user has not chosen yet. previewed: PackageSha256 of the preview that he saw. Another content is refused.
+    /// allowOlder: he knows that a newer version is installed.
+    /// </summary>
+    public static OperationReport Install(Installation install, string zip, string? previewed = null, string changedBy = "launcher", bool allowOlder = false)
     {
         using Operation operation = Operation.Begin(install);
         using Package package = Package.Open(zip);
         if (previewed != null && previewed != package.Sha256)
             throw new PackageChangedException(zip);
         Plan plan = package.IsLoader ? PlanLoader(install, package) : PlanMod(install, package.Manifest!, package);
-        OperationReport report = Execute(operation, plan, staging =>
-        {
-            package.Extract(Path.Combine(staging, "new"));
-            if (package.IsLoader)
-                plan.Report.NewVersion = plan.Version = LoaderVersionOf(Path.Combine(staging, "new", Installation.ProxyName));
-        });
-        Profiles.EnsureTemplates(install);
+        if (plan.Report.IsOlder && !allowOlder)
+            throw new EslException(ExitCode.Usage, $"Installiert ist „{plan.Report.Name}“ {plan.Report.OldVersion}, das Paket ist mit {plan.Report.NewVersion} älter. Es wurde nichts geändert.");
+        OperationReport report = Execute(operation, plan, staging => package.Extract(Path.Combine(staging, "new")));
+        SwitchOn(install, plan, changedBy);
         return report;
+    }
+
+    // The files are in place by now, so whatever goes wrong here is only a warning.
+    private static void SwitchOn(Installation install, Plan plan, string changedBy)
+    {
+        // An update leaves the switch as the user set it.
+        Manifest? added = plan.Previous == null && plan.Report.OldVersion.Length == 0 ? plan.Manifest : null;
+        try
+        {
+            Profiles.EnsureDefault(install, except: added?.Id);
+            if (added != null)
+                SwitchOnNew(install, added, plan.Report);
+            ModeSwitch.EnsureOn(install, changedBy);
+            if (plan.Manifest != null && !ModeSwitch.Read(install).On)
+                plan.Report.Notes.Add("Mods sind gerade insgesamt ausgeschaltet.");
+        }
+        catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
+        {
+            plan.Report.Warnings.Add($"Installiert, aber noch nicht eingeschaltet. {FileErrors.TextOf(e)}");
+        }
+    }
+
+    private static void SwitchOnNew(Installation install, Manifest mod, OperationReport report)
+    {
+        Profile profile = Profiles.Select(install, null);
+        try
+        {
+            Profiles.SetEnabled(install, profile.Id, mod.Id, true);
+            report.Notes.Add($"„{mod.Name}“ ist im Profil „{profile.Name}“ eingeschaltet.");
+        }
+        catch (EslException e) when (e.Code == ExitCode.DependencyOrConflict)
+        {
+            // It may still be on from an earlier installation.
+            Profiles.SetEnabled(install, profile.Id, mod.Id, false);
+            report.Warnings.Add(e.Message);
+        }
     }
 
     public static OperationReport PreviewUninstall(Installation install, string mod) => PlanUninstall(install, mod).Report;
@@ -109,7 +148,7 @@ public static class Installer
     private sealed class Plan
     {
         public required OperationReport Report { get; init; }
-        public string Version { get; set; } = "";
+        public string Version { get; init; } = "";
         public List<Part> Parts { get; } = new();
         /// <summary>New ledger entries of the owner; empty if it is removed.</summary>
         public List<(string Path, string Sha256)> LedgerFiles { get; } = new();
@@ -122,11 +161,14 @@ public static class Installer
     private static Plan PlanMod(Installation install, Manifest manifest, Package package)
     {
         if (!manifest.Sides.Contains(install.Side))
-            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ gehört nicht auf den {install.Side.Title()}."
+            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ ist nur für {install.Side.Other().Object()}."
                 + (install.Side == Side.Server && manifest.Id == "loot_mod" ? " Für den Server gibt es die Zip mit „Loot-Magnet-Server“ im Namen." : ""));
         if (manifest.BlocksUntestedBuilds && !manifest.TestedBuilds.Contains(install.Build))
-            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ ist für diese Spielversion ({install.BuildText}) nicht freigegeben.");
+            throw new EslException(ExitCode.DependencyOrConflict, $"„{manifest.Name}“ ist für diese Spielversion ({install.BuildText}) nicht gemacht.");
         Manifest? previous = ModStore.Find(install, manifest.Id);
+        if (previous != null && IsAnotherMod(previous, manifest))
+            throw new EslException(ExitCode.DependencyOrConflict, $"{Described(manifest)} und {Described(previous)} haben dieselbe Kennung „{manifest.Id}“, sind aber verschiedene Mods. "
+                + $"Installiert ist „{previous.Name}“. Nur eine von beiden geht. Für den Wechsel entferne zuerst „{previous.Name}“.");
         Plan plan = new()
         {
             Report = NewReport(install, "install", manifest.Id, manifest.Name, manifest.Version.ToString()),
@@ -141,7 +183,7 @@ public static class Installer
         AddFolder(install, plan, $"esl/mods/{manifest.Id}", "new", content, f => IsUserFile(f, manifest) || (previous != null && IsUserFile(f, previous)));
         plan.LedgerFiles.AddRange(content.Where(f => !manifest.IsUserFile(f.Key)).Select(f => ($"esl/mods/{manifest.Id}/{f.Key}", f.Value)));
         plan.Report.Notes.AddRange(package.Notes);
-        NoteIfInstalled(plan.Report);
+        NoteState(plan.Report);
         if (manifest.CounterpartRequired)
             plan.Report.Warnings.Add($"Diese Mod wird auch auf der Gegenseite gebraucht. {manifest.CounterpartNote}");
         AddWarnings(install, manifest, plan.Report.Warnings);
@@ -157,7 +199,7 @@ public static class Installer
             warnings.Add($"Mit dieser Spielversion ({install.BuildText}) nicht geprüft.");
         string? loader = Ledger.Read(install).VersionOf(Installation.LoaderOwner);
         if (loader == null)
-            warnings.Add("Der Modloader selbst ist hier noch nicht installiert.");
+            warnings.Add(LoaderIsMissing);
         List<ModCandidate> candidates = ModStore.Load(install).Where(c => c.Folder != manifest.Id).ToList();
         candidates.Add(new ModCandidate(manifest.Id, manifest, "", "", manifest.ModFiles[manifest.EntryFile]));
         HashSet<string> enabled = Profiles.Active(install)?.EnabledMods.ToHashSet() ?? new HashSet<string>();
@@ -171,8 +213,17 @@ public static class Installer
     {
         ProxyState state = Proxy.StateOf(install);
         if (state == ProxyState.Foreign)
-            throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt schon eine „dinput8.dll“ von einem anderen Programm. Sie wird nicht überschrieben. Wenn du sie weiter brauchst, benenne sie um und trage den neuen Namen in „dinput8-chain.ini“ unter „[Chain]“ ein.");
-        Plan plan = new() { Report = NewReport(install, "install", Installation.LoaderOwner, Proxy.ProductName, "") };
+        {
+            string known = ForeignScanner.Scan(install).Owners.GetValueOrDefault(Installation.ProxyName, "");
+            throw new EslException(ExitCode.ForeignFileInTheWay, $"Im {install.Side.FolderTitle()} liegt schon eine „dinput8.dll“ {(known.Length > 0 ? $"von {known}" : "von einem anderen Programm")}. Sie wird nicht überschrieben. "
+                // After that its file has another name, and this one is free.
+                + (known.Length > 0 ? $"Schalte {known} zuerst unter „Andere Loader“ aus, dann geht es."
+                    : "Wenn du sie weiter brauchst, benenne sie um und trage den neuen Namen in „dinput8-chain.ini“ unter „[Chain]“ ein."));
+        }
+        if (LoaderSideOf(package) is Side side && side != install.Side)
+            throw new EslException(ExitCode.DependencyOrConflict, $"Dieses Paket von ESL Loader ist für {side.Object()}. Nimm die Zip mit „-{(install.Side == Side.Server ? "server" : "client")}“ im Namen.");
+        string version = LoaderVersionOf(package);
+        Plan plan = new() { Report = NewReport(install, "install", Installation.LoaderOwner, Proxy.DisplayName, version), Version = version };
         Dictionary<string, string> folder = package.Content.Where(f => f.Key.StartsWith(LoaderFolder + "/", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(f => f.Key[(LoaderFolder.Length + 1)..], f => f.Value, StringComparer.OrdinalIgnoreCase);
         AddFolder(install, plan, LoaderFolder, "new/" + LoaderFolder, folder, _ => false);
@@ -185,12 +236,26 @@ public static class Installer
         plan.LedgerFiles.AddRange(folder.Select(f => ($"{LoaderFolder}/{f.Key}", f.Value)));
         plan.LedgerFiles.Add((Installation.ProxyName, proxyHash));
         plan.Report.Notes.AddRange(package.Notes);
-        NoteIfInstalled(plan.Report);
+        NoteState(plan.Report);
         return plan;
     }
 
-    private static void NoteIfInstalled(OperationReport report)
+    // An id is only a word that everybody can take: another mod must not slip in as an "update".
+    private static bool IsAnotherMod(Manifest installed, Manifest next)
     {
+        // The package itself says that it continues the mod for Shroudtopia, as our own ones do.
+        if (installed.EntryType == Manifest.TypeShroudtopia && next.EntryType == Manifest.TypeNative && next.Replaces.Contains(installed.Id))
+            return false;
+        return !installed.Name.Equals(next.Name, StringComparison.OrdinalIgnoreCase) || installed.EntryType != next.EntryType
+            || (installed.Authors.Count > 0 && next.Authors.Count > 0 && !installed.Authors.Intersect(next.Authors, StringComparer.OrdinalIgnoreCase).Any());
+    }
+
+    private static string Described(Manifest mod) => $"„{mod.Name}“ {mod.Version}{(mod.Authors.Count > 0 ? " von " + string.Join(", ", mod.Authors) : "")}";
+
+    private static void NoteState(OperationReport report)
+    {
+        if (report.IsOlder)
+            report.Warnings.Add($"Installiert ist die neuere Version {report.OldVersion}.");
         if (report.Changes.All(c => c.Action is "unverändert" or "bleibt"))
             report.Notes.Add("Diese Version ist schon installiert. Alle Dateien stimmen.");
     }
@@ -201,7 +266,7 @@ public static class Installer
         if (!ledger.Entries(mod).Any())
             throw new EslException(ExitCode.Usage, $"„{mod}“ wurde nicht mit diesem Programm installiert.");
         Manifest? manifest = mod == Installation.LoaderOwner ? null : ModStore.Find(install, mod);
-        Plan plan = new() { Report = NewReport(install, "uninstall", mod, manifest?.Name ?? (mod == Installation.LoaderOwner ? Proxy.ProductName : mod), "") };
+        Plan plan = new() { Report = NewReport(install, "uninstall", mod, ModStore.NameOf(install, mod), "") };
         if (mod == Installation.LoaderOwner)
         {
             AddFolder(install, plan, LoaderFolder, null, new Dictionary<string, string>(), _ => false);
@@ -231,7 +296,7 @@ public static class Installer
             throw new EslException(ExitCode.InternalError, $"Die Sicherung „{backup.Name}“ ist nicht lesbar.");
         List<(string Path, string Sha256)> files = backup.Files.OfType<System.Text.Json.Nodes.JsonObject>().Select(f => (f.Text("path"), f.Text("sha256"))).ToList();
         string version = backup.Files.OfType<System.Text.Json.Nodes.JsonObject>().FirstOrDefault()?.Text("version") ?? "";
-        Plan plan = new() { Report = NewReport(install, "rollback", backup.Mod, backup.Mod, version), Version = version };
+        Plan plan = new() { Report = NewReport(install, "rollback", backup.Mod, ModStore.NameOf(install, backup.Mod), version), Version = version };
         plan.LedgerFiles.AddRange(files);
         foreach ((string target, bool had) in backup.Targets)
         {
@@ -259,7 +324,7 @@ public static class Installer
     {
         ProxyState state = Proxy.StateOf(install);
         if (state == ProxyState.Foreign)
-            throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt inzwischen eine fremde „dinput8.dll“. Sie wird nicht verändert.");
+            throw new EslException(ExitCode.ForeignFileInTheWay, $"Im {install.Side.FolderTitle()} liegt inzwischen eine fremde „dinput8.dll“. Sie wird nicht verändert.");
         string present = state switch { ProxyState.Ours => Installation.ProxyName, ProxyState.Off => Installation.ProxyOffName, _ => target };
         if (!had && (state == ProxyState.Missing || Files.Sha256(Path.Combine(install.Root, present)) != Ledger.Read(install).HashOf(Installation.ProxyName)))
             return;
@@ -273,7 +338,7 @@ public static class Installer
     {
         List<string> chained = Proxy.ChainedDlls(install);
         if (chained.Count > 0)
-            plan.Report.Warnings.Add($"Über „dinput8-chain.ini“ startet der Modloader auch: {string.Join(", ", chained)}. Ohne ihn startet das nicht mehr.");
+            plan.Report.Warnings.Add($"Über „dinput8-chain.ini“ startet der ESL Loader auch: {string.Join(", ", chained)}. Ohne ihn startet das nicht mehr.");
     }
 
     private static string Restored(string target) => "restore/" + target.Replace('/', '+');
@@ -402,11 +467,37 @@ public static class Installer
         Operation = operation, Mod = mod, Name = name, OldVersion = Ledger.Read(install).VersionOf(mod) ?? "", NewVersion = newVersion,
     };
 
-    private static string LoaderVersionOf(string proxy)
+    // Windows reads the version only from a file, and the preview has none yet.
+    /// <summary>For which side a package of the loader is made. Null for the ones before 0.11.0: they differ only in their instructions.</summary>
+    public static Side? LoaderSideOf(Package package)
     {
-        FileVersionInfo info = Files.VersionOf(proxy);
-        if (info.ProductName != Proxy.ProductName)
-            throw new EslException(ExitCode.InvalidPackage, "Paket abgelehnt: „dinput8.dll“ gehört nicht zu diesem Modloader.");
-        return string.Create(CultureInfo.InvariantCulture, $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}");
+        // Only the game has the line in the main menu.
+        if (package.Content.Keys.Any(f => f.StartsWith(LoaderFolder + "/overlay/", StringComparison.OrdinalIgnoreCase)))
+            return Side.Client;
+        return ModVersion.Parse(LoaderVersionOf(package)).CompareTo(FirstWithOverlay) >= 0 ? Side.Server : null;
+    }
+
+    private static readonly ModVersion FirstWithOverlay = ModVersion.Parse("0.11.0");
+
+    private static string LoaderVersionOf(Package package)
+    {
+        string copy = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(copy, package.Read(Installation.ProxyName));
+            return Files.VersionOf(copy).ProductName == Proxy.ProductName ? Proxy.VersionOf(copy).ToString()
+                : throw new EslException(ExitCode.InvalidPackage, "Paket abgelehnt: „dinput8.dll“ gehört nicht zum ESL Loader.");
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(copy);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A virus scanner still holds it. Windows cleans its folder for temporary files itself.
+            }
+        }
     }
 }

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "standard",
+  "name": "Standard",
+  "side": "server",
+  "mods": {
+    "loot_mod_server": { "enabled": true }
+  }
+}

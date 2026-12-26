@@ -4,9 +4,12 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- The first one is exchanged by Appearance. -->
+                <!-- The first two are exchanged by Appearance. -->
                 <ResourceDictionary Source="Theme/Light.xaml" />
+                <ResourceDictionary Source="Theme/Sizes.xaml" />
+                <ResourceDictionary Source="Theme/Icon.xaml" />
                 <ResourceDictionary Source="Theme/Controls.xaml" />
+                <ResourceDictionary Source="Theme/Parts.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

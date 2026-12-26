@@ -1,0 +1,13 @@
+<!-- Sizes of all texts. Appearance multiplies them with the text size of Windows (Barrierefreiheit), so nothing else may set a FontSize. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <sys:Double x:Key="FontTitle">24</sys:Double>
+    <sys:Double x:Key="FontDialog">18</sys:Double>
+    <sys:Double x:Key="FontSection">15</sys:Double>
+    <sys:Double x:Key="FontBody">14</sys:Double>
+    <sys:Double x:Key="FontSmall">12.5</sys:Double>
+    <sys:Double x:Key="FontIcon">16</sys:Double>
+    <sys:Double x:Key="FontIconSmall">13</sys:Double>
+    <sys:Double x:Key="FontIconLarge">32</sys:Double>
+</ResourceDictionary>

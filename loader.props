@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Common settings of dinput8.vcxproj, esl_core.vcxproj and esl_shroudtopia.vcxproj: Release x64, v143, C++17.
+<!-- Common settings of all four DLLs: Release x64, v143, C++17.
      The version comes from version.txt only. /Brepro makes the same source give the same bytes in every
      folder. That is why there is no PDB: its signature depends on the folder and goes into the DLL. The map
      file next to the DLL has the address of every function for reading a crash address. -->

@@ -124,7 +124,7 @@ public static class DiagnosisTests
              "userGroups": [{"name": "Admin", "password": "Streng+Geheim"}, {"name": "Gast", "password": "x9!"}]}
             """);
         const string key = "0x1122334455667788";
-        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        ServerPermissions permissions = new(test.Install, "standard");
         permissions.Enable(key, true, null);
         permissions.Set(key, null, new Dictionary<string, double?>(), "Tante Erna");
         test.Write("esl/data/loot_mod_server/seen_players.json", """
@@ -175,9 +175,9 @@ public static class CliTests
         string before = test.Snapshot();
         foreach (string[] args in new[]
         {
-            new[] { "x" }, new[] { "profile" }, new[] { "profile", "x" }, new[] { "profile", "use" }, new[] { "profile", "use", "gone" }, new[] { "profile", "use", "beide", "more" },
-            new[] { "profile", "use", "beide", "--dry-run" }, new[] { "install" }, new[] { "install", "gone.zip" }, new[] { "uninstall", "gone" }, new[] { "mod", "enable", "gone" },
-            new[] { "start", "--no-mods", "--profile", "beide" }, new[] { "stop" }, new[] { "kill", "--confirm" }, new[] { "quarantine", "release", "loot_mod" }, new[] { "status", "--unknown", "1" }, new[] { "foreign", "undo" },
+            new[] { "x" }, new[] { "profile" }, new[] { "profile", "x" }, new[] { "profile", "use" }, new[] { "profile", "use", "gone" }, new[] { "profile", "use", "standard", "more" },
+            new[] { "profile", "use", "standard", "--dry-run" }, new[] { "install" }, new[] { "install", "gone.zip" }, new[] { "uninstall", "gone" }, new[] { "mod", "enable", "gone" },
+            new[] { "start", "--no-mods", "--profile", "standard" }, new[] { "stop" }, new[] { "kill", "--confirm" }, new[] { "quarantine", "release", "loot_mod" }, new[] { "status", "--unknown", "1" }, new[] { "foreign", "undo" },
         })
         {
             (int code, JsonObject json) = Output.Esl(test, args);
@@ -257,10 +257,12 @@ public static class CliTests
         TestInstall test = new TestInstall().WithLoader();
         test.Add(Packages.FromExample("esl.mod.json"));
         List<string> list = Output.Esl(test, "profile", "list").Json.Texts("messages");
-        Check.That(list.Contains("  nur-minimap: Nur Minimap (minimap_mod (nicht installiert))") && list.Contains("  nur-loot: Nur Loot (loot_mod)"), string.Join("|", list));
-        (int code, JsonObject json) = Output.Esl(test, "profile", "use", "nur-minimap");
-        Check.That(code == 0 && json.Texts("messages")[0] == "Nicht installiert: minimap_mod.", string.Join("|", json.Texts("messages")));
-        Check.Equal(1, Output.Esl(test, "profile", "use", "nur-loot").Json.Texts("messages").Count);
+        Check.Equal("* standard: Standard (loot_mod)", string.Join("|", list));
+        Check.Equal(1, Output.Esl(test, "profile", "use", "standard").Json.Texts("messages").Count);
+        Installer.Uninstall(test.Install, "loot_mod");
+        Check.Equal("* standard: Standard (loot_mod (nicht installiert))", string.Join("|", Output.Esl(test, "profile", "list").Json.Texts("messages")));
+        (int code, JsonObject json) = Output.Esl(test, "profile", "use", "standard");
+        Check.That(code == 0 && json.Texts("messages")[0] == "Nicht installiert: loot_mod.", string.Join("|", json.Texts("messages")));
     }
 
     [Test(8)]
@@ -270,16 +272,16 @@ public static class CliTests
         test.Write("shroudtopia.dll", "x");
         test.Write("winmm.dll", "shroudtopia.dll");
         test.Write("shroudtopia.json", """{"active": true}""");
-        Check.That(Line().Contains("ist aktiv"), Line());
+        Check.Equal("Shroudtopia (shroudtopia): an. Lädt Mods aus dem Ordner „mods“.", Line());
         Check.Equal(0, Output.Esl(test, "foreign", "shroudtopia-off", "--allow-foreign-edit").Code);
-        Check.Equal("Shroudtopia (winmm.dll), lädt keine Mods: Shroudtopia startet mit dem Spiel, lädt aber keine Mods.", Line());
-        Check.That(ForeignScanner.Scan(test.Install).StillActive().Contains("Shroudtopia"), "its DLLs still run");
+        Check.Equal("Shroudtopia (shroudtopia): aus. Lädt Mods aus dem Ordner „mods“.", Line());
+        Check.Equal(0, ForeignScanner.Scan(test.Install).StillActive().Count);
         string zip = Path.Combine(TestFolder.New("diag"), "bericht.zip");
         Diagnosis.Export(test.Install, zip, null);
         using ZipArchive report = ZipFile.OpenRead(zip);
         using StreamReader reader = new(report.GetEntry("uebersicht.txt")!.Open());
         string text = reader.ReadToEnd();
-        Check.That(text.Contains("Fremd: Shroudtopia (winmm.dll), lädt keine Mods"), text);
+        Check.That(text.Contains("Fremd: Shroudtopia (winmm.dll), inaktiv"), text);
 
         string Line() => Output.Esl(test, "foreign", "list").Json.Texts("messages")[0];
     }
@@ -289,7 +291,7 @@ public static class CliTests
     {
         TestInstall test = new(build: "x");
         (_, JsonObject json) = Output.Esl(test, "status");
-        Check.That(json.Texts("messages")[0] == "Spielclient, Build unbekannt" && json.Object("data")!.Text("build") == "unknown", json.Texts("messages")[0]);
+        Check.That(json.Texts("messages")[0] == "Spiel, Build unbekannt" && json.Object("data")!.Text("build") == "unknown", json.Texts("messages")[0]);
 
         string folder = TestFolder.New("errors"), gone = Path.Combine(folder, "it's gone", "x.txt");
         Check.Equal($"Kein Zugriff auf „{folder}“.", TextOf(folder));
@@ -333,7 +335,7 @@ public static class CliTests
         test.LockSet("loot_mod");
         (_, JsonObject json) = Output.Esl(test, "quarantine", "list");
         Check.That(json.Texts("messages").Single().StartsWith("Die jetzige Auswahl von Mods ist gesperrt.", StringComparison.Ordinal), json.Texts("messages").Single());
-        Profiles.SetEnabled(test.Install, "beide", "loot_mod", false);
+        Profiles.SetEnabled(test.Install, "standard", "loot_mod", false);
         (_, json) = Output.Esl(test, "quarantine", "list");
         Check.That(json.Texts("messages").Single().StartsWith("Eine andere Auswahl von Mods ist gesperrt.", StringComparison.Ordinal), json.Texts("messages").Single());
         Check.That(json.Object("data")!.Flag("setLocked") && !json.Object("data")!.Flag("activeSetLocked", true));

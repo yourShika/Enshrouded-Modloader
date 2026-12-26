@@ -79,6 +79,8 @@ public static class Steam
     public const string ClientAppId = "1203620";
     public const string ServerAppId = "2278520";
     public const string ClientStartUri = "steam://rungameid/" + ClientAppId;
+    /// <summary>Opens Steam's own window for installing the "Enshrouded Dedicated Server".</summary>
+    public const string ServerInstallUri = "steam://install/" + ServerAppId;
 
     public static string? InstalledPath =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;

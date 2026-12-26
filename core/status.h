@@ -38,6 +38,7 @@ namespace Esl
         bool ready = false;
         std::vector<Foreign> foreign;
         std::vector<ModStatus> mods;
+        int missingMods = 0;        // switched on, but not installed; only for the line in the main menu
 
         // A German text for the side that this is. For everything that goes into a reason.
         std::string Worded(std::string text) const { return server ? ForServer(std::move(text)) : text; }

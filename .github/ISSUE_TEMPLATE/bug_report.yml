@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the modloader, the launcher or esl.exe doesn't work as it should.
+description: Something in ESL Loader or esl.exe doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
@@ -13,9 +13,10 @@ body:
       label: What it's about
       multiple: true
       options:
-        - Launcher window
+        - The window (EslLoader.exe)
+        - Installation (MSI or portable zip)
         - Command line esl.exe
-        - Loader (the game or a mod does not start)
+        - The game or a mod does not start
         - Dedicated server
         - Another mod or loader next to it
         - Something else
@@ -24,9 +25,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of the modloader
-      description: At the bottom left of the launcher window, or in the name of the zip file.
-      placeholder: 0.9.0
+      label: Version of ESL Loader
+      description: In the window at the bottom of the page "Hilfe", or in the name of the file.
+      placeholder: 0.11.0
     validations:
       required: true
   - type: input
@@ -40,7 +41,7 @@ body:
     id: loaders
     attributes:
       label: Other loaders and their versions
-      description: The page "Andere Loader" of the launcher lists them. Write "none" if there are none.
+      description: The page "Andere Loader" lists them. Write "none" if there are none.
       placeholder: Shroudtopia 0.1.1
     validations:
       required: true
@@ -48,7 +49,7 @@ body:
     id: build
     attributes:
       label: Enshrouded build number
-      description: The launcher shows it at the top as "Spielversion (Build)".
+      description: In the window under "Hilfe", "Installation", as "Spielversion".
       placeholder: "27410447"
     validations:
       required: true

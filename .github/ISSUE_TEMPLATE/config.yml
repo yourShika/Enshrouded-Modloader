@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: Troubleshooting
     url: https://github.com/yourShika/Enshrouded-Modloader/blob/main/docs/troubleshooting.md
-    about: What to do when the launcher, the game or a mod does not start, and where the logs are.
+    about: What to do when ESL Loader, the game or a mod does not start, and where the logs are.

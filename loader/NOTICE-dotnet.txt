@@ -1,7 +1,9 @@
 .NET
 
-The launcher contains the .NET application host and libraries of the .NET runtime
-(https://github.com/dotnet/runtime). They are MIT licensed. The notice:
+The programs bring the .NET runtime and the Windows desktop runtime along
+(https://github.com/dotnet/runtime, https://github.com/dotnet/wpf). They are MIT
+licensed. Their own texts and the notices of the software in them lie in the folder
+"licenses". The notice:
 
 The MIT License (MIT)
 

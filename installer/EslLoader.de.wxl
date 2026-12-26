@@ -1,0 +1,40 @@
+<!-- The pages of WiX in our words. Everything that is not here comes from its German texts. -->
+<WixLocalization Culture="de-DE" Codepage="1252" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="CancelDlgText" Value="Möchtest du die Installation von [ProductName] wirklich abbrechen?" />
+  <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}Fertig" />
+  <String Id="ExitDialogDescription" Value="„Fertig stellen“ schließt dieses Fenster." />
+  <String Id="FatalErrorTitle" Value="{\WixUI_Font_Bigger}Das hat nicht geklappt" />
+  <String Id="FatalErrorDescription1" Value="Ein Fehler hat die Installation beendet. Am Computer hat sich nichts geändert." />
+  <String Id="FatalErrorDescription2" Value="Du kannst es jederzeit noch einmal versuchen." />
+  <String Id="UserExitTitle" Value="{\WixUI_Font_Bigger}Abgebrochen" />
+  <String Id="UserExitDescription1" Value="Am Computer hat sich nichts geändert." />
+  <String Id="UserExitDescription2" Value="Du kannst es jederzeit noch einmal versuchen." />
+  <String Id="FilesInUseText" Value="Diese Programme benutzen Dateien, die ersetzt werden. Bitte schließe sie und drücke dann „Wiederholen“." />
+  <String Id="MsiRMFilesInUseTitle" Value="{\WixUI_Font_Title}ESL Loader ist noch offen" />
+  <String Id="MsiRMFilesInUseDescription" Value="Dateien, die ersetzt werden, sind gerade in Benutzung." />
+  <String Id="MsiRMFilesInUseText" Value="Diese Programme benutzen die Dateien. Sie können jetzt für dich geschlossen werden. Das Spiel und ein laufender Server bleiben an." />
+  <String Id="MsiRMFilesInUseUseRM" Value="&amp;Programme schließen und weitermachen" />
+  <String Id="MsiRMFilesInUseDontUseRM" Value="&amp;Nicht schließen (dann muss der Computer später neu starten)" />
+  <String Id="PrepareDlgTitle" Value="{\WixUI_Font_Bigger}ESL Loader" />
+  <String Id="PrepareDlgDescription" Value="Die Installation wird vorbereitet." />
+  <String Id="ProgressDlgTextInstalling" Value="Einen Moment, die Dateien werden kopiert." />
+  <String Id="ProgressDlgTextChanging" Value="Einen Moment, die Dateien werden kopiert." />
+  <String Id="ProgressDlgTextRepairing" Value="Einen Moment, die Dateien werden neu kopiert." />
+  <String Id="ProgressDlgTextRemoving" Value="Einen Moment, die Dateien werden entfernt." />
+  <String Id="ProgressDlgTextUpdating" Value="Einen Moment, die Dateien werden kopiert." />
+  <String Id="ResumeDlgTitle" Value="{\WixUI_Font_Bigger}Weiter mit ESL Loader" />
+  <String Id="ResumeDlgDescription" Value="Die Installation wurde unterbrochen. „Installieren“ macht damit weiter." />
+  <String Id="MaintenanceWelcomeDlgTitle" Value="{\WixUI_Font_Bigger}ESL Loader ist schon installiert" />
+  <String Id="MaintenanceWelcomeDlgDescription" Value="Du kannst das Programm reparieren oder entfernen. Deine Mods, Einstellungen und Sicherungen bleiben dabei erhalten." />
+  <String Id="MaintenanceTypeDlgTitle" Value="{\WixUI_Font_Title}Reparieren oder entfernen" />
+  <String Id="MaintenanceTypeDlgDescription" Value="Was möchtest du tun?" />
+  <String Id="MaintenanceTypeDlgChangeDisabledText" Value="Hier gibt es nichts auszuwählen." />
+  <String Id="MaintenanceTypeDlgRepairText" Value="Kopiert alle Dateien des Programms neu, zum Beispiel wenn es nicht mehr startet." />
+  <String Id="MaintenanceTypeDlgRemoveText" Value="Entfernt das Programm. Mods im Spielordner laufen weiter." />
+  <String Id="VerifyReadyDlgRepairText" Value="„Reparieren“ kopiert alle Dateien des Programms neu." />
+  <String Id="VerifyReadyDlgRemoveText" Value="„Entfernen“ löscht das Programm und seine Verknüpfungen. Mods im Spielordner laufen weiter, Einstellungen und Sicherungen bleiben." />
+  <String Id="WaitForCostingDlgText" Value="Einen Moment, der freie Platz wird geprüft." />
+  <String Id="OutOfRbDiskDlgText" Value="Auf diesem Laufwerk ist zu wenig Platz. „Nein“ bricht ab, dann kannst du etwas frei machen." />
+  <String Id="OutOfRbDiskDlgText2" Value="„Ja“ macht ohne Sicherung weiter: Geht dabei etwas schief, bleibt das Programm unvollständig." />
+  <String Id="OutOfDiskDlgText" Value="Auf diesem Laufwerk ist zu wenig Platz. Bitte mach etwas frei und versuche es noch einmal." />
+</WixLocalization>

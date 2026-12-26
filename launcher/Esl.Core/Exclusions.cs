@@ -34,7 +34,7 @@ public sealed class Exclusions
     public Exclusions(Installation install, string profile)
     {
         if (install.Side != Side.Client)
-            throw new EslException(ExitCode.Usage, "Diese Liste gehört zum Spielclient. Auf dem Server hat jeder Spieler eine eigene: esl players exclude <Schlüssel> add|remove <Nummer>.");
+            throw new EslException(ExitCode.Usage, "Diese Liste gehört zum Spiel. Auf dem Server hat jeder Spieler eine eigene: esl players exclude <Schlüssel> add|remove <Nummer>.");
         this.install = install;
         this.profile = Profiles.Require(install, profile).Id;
     }

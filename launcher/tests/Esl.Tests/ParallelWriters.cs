@@ -27,18 +27,18 @@ public static class ParallelWriters
             worker.WaitForExit();
             Check.Equal(0, worker.ExitCode);
         }
-        ExclusionList list = new Exclusions(test.Install, "beide").Read();
+        ExclusionList list = new Exclusions(test.Install, "standard").Read();
         Check.Equal(ExclusionState.Valid, list.State);
         HashSet<string> ids = list.Items.Select(i => i.Id).ToHashSet();
         Check.Equal(2 * ChangesEach, list.Items.Count);
         Check.That(new[] { 1, 2 }.All(w => Enumerable.Range(0, ChangesEach).All(i => ids.Contains(IdOf(w, i)))));
-        Check.Equal(2L * ChangesEach, Documents.Require(test.PathOf("esl/config/beide/loot_mod/loot_exclusions.json"), "loot_exclusions").Number("revision"));
-        Check.Equal("loot_exclusions.json,loot_exclusions.json.bak", string.Join(",", Core.Files.List(test.PathOf("esl/config/beide/loot_mod")).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal))));
+        Check.Equal(2L * ChangesEach, Documents.Require(test.PathOf("esl/config/standard/loot_mod/loot_exclusions.json"), "loot_exclusions").Number("revision"));
+        Check.Equal("loot_exclusions.json,loot_exclusions.json.bak", string.Join(",", Core.Files.List(test.PathOf("esl/config/standard/loot_mod")).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal))));
     }
 
     internal static int RunWorker(string[] args)
     {
-        Exclusions exclusions = new(Installation.Open(args[1], args[2]), "beide");
+        Exclusions exclusions = new(Installation.Open(args[1], args[2]), "standard");
         int number = int.Parse(args[3], CultureInfo.InvariantCulture), busy = 0;
         for (int i = 0; i < ChangesEach;)
         {

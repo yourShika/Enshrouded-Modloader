@@ -43,7 +43,7 @@ public sealed class Redactor
             (Environment.MachineName, "<Computer>"),
             (Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<Benutzer>"),
         };
-        JsonObject? server = Documents.Read(Path.Combine(install.Root, "enshrouded_server.json"), null).Root;
+        JsonObject? server = ServerConfig.ReadFile(ServerConfig.PathOf(install)).Root;
         if (server != null)
         {
             secrets.Add((server.Text("name"), "<Servername>"));

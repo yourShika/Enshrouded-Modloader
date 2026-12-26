@@ -15,6 +15,12 @@ internal static class Native
     public const uint CreateNewProcessGroup = 0x200;
     public const uint CreateNoWindow = 0x08000000;
     public const uint CtrlBreakEvent = 1;
+    public const int SystemProcessInformation = 5;
+    public const int SystemProcessIdInformation = 88;
+    public const int WtsCurrentSession = -1;
+    public const int WtsSessionInfo = 24;
+    public const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
+    public const int StatusInvalidCid = unchecked((int)0xC000000B);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -65,6 +71,54 @@ internal static class Native
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("ntdll.dll")]
+    public static extern int NtQuerySystemInformation(int kind, ref ProcessImage image, int size, out int needed);
+
+    [DllImport("ntdll.dll")]
+    public static extern int NtQuerySystemInformation(int kind, IntPtr list, int size, out int needed);
+
+    /// <summary>The first fields of SYSTEM_PROCESS_INFORMATION. NextEntry: bytes to the next one, 0 for the last.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessEntry
+    {
+        public uint NextEntry, ThreadCount;
+        public long PrivateBytes;
+        public uint HardFaults, MostThreads;
+        public ulong Cycles;
+        public long Created, UserTime, KernelTime;
+        public ushort NameLength, NameMaximum;
+        public IntPtr Name;
+        public int BasePriority;
+        public IntPtr ProcessId;
+    }
+
+    /// <summary>SYSTEM_PROCESS_ID_INFORMATION: the number goes in, the path of the program comes back in the buffer.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessImage
+    {
+        public IntPtr ProcessId;
+        public ushort Length, MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int kind, out IntPtr buffer, out int size);
+
+    [DllImport("wtsapi32.dll")]
+    public static extern void WTSFreeMemory(IntPtr buffer);
+
+    /// <summary>WTSINFOW. The times are FILETIMEs.</summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct SessionInfo
+    {
+        public int State, SessionId, IncomingBytes, OutgoingBytes, IncomingFrames, OutgoingFrames, IncomingCompressedBytes, OutgoingCompressedBytes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Station;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 17)] public string Domain;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 21)] public string User;
+        public long ConnectTime, DisconnectTime, LastInputTime, LogonTime, CurrentTime;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct StartupInfo

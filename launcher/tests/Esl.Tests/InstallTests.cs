@@ -105,7 +105,7 @@ public static class InstallTests
             }
         }
 
-        static string WithoutLedger(TestInstall test) => TestFolder.Snapshot(test.Folder, f => f != "esl/state/ledger.json");
+        static string WithoutLedger(TestInstall test) => TestFolder.Snapshot(test.Folder, f => f is not ("esl/state/ledger.json" or "esl/state/mode.json"));
     }
 
     [Test(2)]
@@ -169,7 +169,7 @@ public static class InstallTests
 
         test = new TestInstall().WithLoader();
         test.Write("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "kiln", true, "Kiln"));
-        Check.Fails(ExitCode.ForeignFileInTheWay, () => ModeSwitch.UseProfile(test.Install, "beide", "cli"));
+        Check.Fails(ExitCode.ForeignFileInTheWay, () => ModeSwitch.UseProfile(test.Install, "standard", "cli"));
         Check.Fails(ExitCode.ForeignFileInTheWay, () => Installer.Rollback(test.Install, "loader"));
         Installer.Uninstall(test.Install, "loader");
         Check.That(File.Exists(test.PathOf("dinput8.dll")), "foreign file stays");
@@ -266,6 +266,90 @@ public static class InstallTests
         static JsonArray Import(string from, string to) => new(new JsonObject { ["kind"] = "file", ["from"] = from, ["to"] = to });
     }
 
+    /// <summary>Zips of other loaders are named, with the place where they belong. The layouts are those of the real packages.</summary>
+    [Test(2)]
+    public static void PackagesOfOtherLoadersAreNamed()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        string before = test.Snapshot();
+        ZipItem Item(string name, string text = "x") => new(name, Packages.Text(text));
+        const string mod = """{"id": "x", "name": "X", "version": "1.0.0"}""";
+        foreach ((string name, ZipItem[] items) in new (string, ZipItem[])[]
+        {
+            ("Greeneye", new[] { Item("dbgcore.dll", "Greeneye Loader"), Item("greeneye/auto-loot/mod.json", mod), Item("kiln/mods/auto-loot-controls/kiln.mod.json") }),
+            ("Greeneye", new[] { Item("greeneye/town-portal/mod.json", mod) }),
+            ("AutolootCoop", new[] { Item("powrprof.dll", "PluginLoader.log"), Item("plugins/AutolootCoop.dll", "AutolootCoop"), Item("AutolootCoop.ini") }),
+            ("Shroudtopia", new[] { Item("winmm.dll", "shroudtopia.dll"), Item("shroudtopia.dll"), Item("shroudtopia.json", "{}"), Item("mods/basics_mod/mod.json", mod) }),
+            ("ShroudForge", new[] { Item("winmm.dll", "shroudforge/"), Item("dbghelp.dll", "shroudforge/ EML_CONSOLE"), Item("shroudforge/version.json"), Item("mods/sf-survival/mod.json", mod) }),
+            ("EML", new[] { Item("dbghelp.dll", "EML_CONSOLE") }),
+            ("Kiln", new[] { Item("dinput8.dll"), Item("kiln/kiln.json") }),
+        })
+        {
+            EslException e = Check.Fails(ExitCode.InvalidPackage, () => Installer.PreviewInstall(test.Install, Packages.Zip(items)), name);
+            Check.That(e is OtherLoaderPackageException && e.Message.StartsWith($"Das ist ein Paket für {name}, nicht für ESL Loader. Entpacke es in den Ordner", StringComparison.Ordinal), e.Message);
+            Check.Equal(name is "EML" or "ShroudForge", e.Message.Contains("Spieldateien"), name);
+        }
+        // A mod in Lua, as EML and ShroudForge have them.
+        EslException lua = Check.Fails(ExitCode.InvalidPackage, () => Installer.PreviewInstall(test.Install, Packages.Zip(new[] { Item("mods/x/mod.json", mod), Item("mods/x/src/mod.lua") })));
+        Check.That(lua.Message.Contains("„X“ ist keine Mod für Shroudtopia"), lua.Message);
+        EslException two = Check.Fails(ExitCode.InvalidPackage, () => Installer.PreviewInstall(test.Install, Packages.Zip(new[] { Item("mods/a/mod.json", mod), Item("mods/b/mod.json", mod) })));
+        Check.That(two.Message.Contains("mehrere Mods: a, b"), two.Message);
+        Check.Equal(before, test.Snapshot());
+    }
+
+    /// <summary>A single mod for Shroudtopia, as people really pack it: backslashes, no folder "mods", an id with a space.</summary>
+    [Test(2)]
+    public static void AClassicModMayBePackedDifferently()
+    {
+        byte[] dll = FakeDll.Build(new[] { "CreateModInstance" });
+        TestInstall test = new TestInstall().WithLoader();
+        test.Write("shroudtopia.json", """{"mods": {"Flight Mod": {"speed": 2}}}""");
+        OperationReport report = test.Add(new[]
+        {
+            new ZipItem("flight_mod\\mod.json", Packages.Text("""{"id": "Flight Mod", "name": "Glider Flight", "version": "1.0.0", "author": "Jemand"}""")),
+            new ZipItem("flight_mod\\bin\\flight_mod.dll", dll), new ZipItem("LICENSE", Packages.Text("x")),
+        });
+        Manifest manifest = ModStore.Find(test.Install, "flight_mod")!;
+        Check.Equal("bin/flight_mod.dll", manifest.EntryFile);
+        Check.That(manifest.Replaces.Single() == "Flight Mod" && manifest.Authors.Single() == "Jemand" && report.Notes.Contains("Wird nicht installiert: LICENSE"));
+        Check.Equal(2L, Documents.Read(test.PathOf("esl/config/_vorlage/flight_mod/settings.json"), null).Root!.Number("speed"));
+        // The path checks run on the changed name.
+        foreach (string name in new[] { "x\\..\\..\\mod.json", "\\x\\mod.json", "x\\con.txt" })
+            Check.Fails(ExitCode.InvalidPackage, () => test.Add(new[] { new ZipItem(name, dll) }), name);
+        Check.Fails(ExitCode.InvalidPackage, () => test.Add(new[] { new ZipItem("x\\a.txt", dll), new ZipItem("x/a.txt", dll) }));
+    }
+
+    /// <summary>An id is only a word: another mod with the same one is no update. An older version needs a yes.</summary>
+    [Test(2)]
+    public static void AnotherModWithTheSameIdIsRefused()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        ZipItem[] Classic(string name, string version, string author) => new[]
+        {
+            new ZipItem("minimap_mod/mod.json", Packages.Text($$"""{"id": "minimap_mod", "name": "{{name}}", "version": "{{version}}", "authors": ["{{author}}"]}""")),
+            new ZipItem("minimap_mod/minimap_mod.dll", FakeDll.Build(new[] { "CreateModInstance" }, version)),
+        };
+        // Our own package says that it continues the old one.
+        test.Add(Classic("Embervale Minimap", "0.4.46", "Jemand"));
+        test.Add(Packages.FromExample("esl.mod.minimap.json"));
+        string before = test.Snapshot();
+        EslException e = Check.Fails(ExitCode.DependencyOrConflict, () => test.Add(Classic("Embervale Minimap", "0.4.47", "Jemand")));
+        Check.That(e.Message.Contains("„Embervale Minimap“ 0.4.47 von Jemand") && e.Message.Contains(ModStore.Find(test.Install, "minimap_mod")!.Name), e.Message);
+        Check.Equal(before, test.Snapshot());
+
+        test.Add(Packages.Mod("eins", "2.0.0", m => m["authors"] = new JsonArray("A", "B")));
+        Check.Fails(ExitCode.DependencyOrConflict, () => test.Add(Packages.Mod("eins", "3.0.0", m => m["authors"] = new JsonArray("C"))));
+        Check.Fails(ExitCode.DependencyOrConflict, () => test.Add(Packages.Mod("eins", "3.0.0", m => m["name"] = "Andere")));
+        test.Add(Packages.Mod("eins", "3.0.0", m => m["authors"] = new JsonArray("B")));
+
+        string older = Packages.Zip(Packages.Mod("eins", "2.5.0"));
+        Check.Fails(ExitCode.Usage, () => Installer.Install(test.Install, older));
+        (int code, JsonObject json) = Output.Esl(test, "install", older);
+        Check.That(code == (int)ExitCode.Usage && json.Text("error").Contains("--older"), json.Text("error"));
+        Check.Equal(0, Output.Esl(test, "install", older, "--older").Code);
+        Check.Equal("2.5.0", ModStore.Find(test.Install, "eins")!.Version.ToString());
+    }
+
     [Test(2)]
     public static void SizeBombIsRefusedBeforeUnpacking()
     {
@@ -322,6 +406,7 @@ public static class InstallTests
     {
         TestInstall test = Prepared().WithRealProgram(0, 0);
         test.Add(Version2());
+        OldProfiles.Write(test, "vanilla", "Vanilla");
         ProcessIdentity process = ConsoleSignal.StartHidden(test.Install.ExePath, test.Folder);
         try
         {
@@ -330,7 +415,11 @@ public static class InstallTests
             Check.Fails(ExitCode.GameRunning, () => Installer.Uninstall(test.Install, "a_mod"));
             Check.Fails(ExitCode.GameRunning, () => Installer.Rollback(test.Install, null));
             Check.Equal(before, TestFolder.Snapshot(test.PathOf("esl/mods")));
-            Check.Equal(12, Output.Esl(test, "profile", "use", "nur-loot").Code);
+            Check.Equal(12, Output.Esl(test, "profile", "use", "standard").Code);
+            // The settings of a profile may be in use.
+            Check.Fails(ExitCode.GameRunning, () => Profiles.Delete(test.Install, "vanilla"));
+            Check.Equal("", Profiles.RemoveTemplates(test.Install));
+            Check.Equal(2, Profiles.List(test.Install).Count);
         }
         finally
         {
@@ -350,6 +439,7 @@ public static class InstallTests
         Check.That(report.Changes.Contains(new PlannedChange("esl/mods/a_mod/a_mod.dll", "ersetzt")));
         Check.That(report.Changes.Contains(new PlannedChange("esl/mods/a_mod/mine.txt", "bleibt")));
 
+        test.Write("powrprof.dll", "x");
         test.Write("plugins/AutolootCoop.dll", "x");
         report = Installer.PreviewInstall(test.Install, Packages.Zip(Packages.FromExample("esl.mod.json")));
         Check.That(report.Warnings.Any(w => w.Contains("AutolootCoop")), string.Join("|", report.Warnings));
@@ -357,6 +447,22 @@ public static class InstallTests
         Check.That(e.Message.Contains("„Loot-Magnet-Server“"), "names the package for the server");
         e = Check.Fails(ExitCode.DependencyOrConflict, () => Installer.PreviewInstall(new TestInstall(Side.Server).Install, Packages.Zip(Packages.FromExample("esl.mod.minimap.json"))));
         Check.That(!e.Message.Contains("Loot-Magnet"), e.Message);
+    }
+
+    [Test(2)]
+    public static void LoaderPackageHasToFitTheSide()
+    {
+        TestInstall client = new(), server = new(Side.Server);
+        EslException e = Check.Fails(ExitCode.DependencyOrConflict, () => server.Add(Packages.NewLoader(Side.Client)));
+        Check.That(e.Message.Contains("für das Spiel") && e.Message.Contains("„-server“"), e.Message);
+        e = Check.Fails(ExitCode.DependencyOrConflict, () => client.Add(Packages.NewLoader(Side.Server)));
+        Check.That(e.Message.Contains("für den Server") && e.Message.Contains("„-client“"), e.Message);
+        Check.That(!File.Exists(client.PathOf("dinput8.dll")) && !File.Exists(server.PathOf("dinput8.dll")), "nothing was written");
+        client.Add(Packages.Loader(1));                      // before 0.11.0 one package fits both
+        server.Add(Packages.Loader(1));
+        Check.Equal("0.11.0", client.Add(Packages.NewLoader(Side.Client)).NewVersion);
+        Check.Equal("0.11.0", server.Add(Packages.NewLoader(Side.Server)).NewVersion);
+        Check.That(File.Exists(client.PathOf("esl/loader/overlay/esl_overlay.dll")) && !Directory.Exists(server.PathOf("esl/loader/overlay")));
     }
 
     [Test(2)]
@@ -376,21 +482,103 @@ public static class InstallTests
         OperationReport report = test.Add(Packages.Loader(7));
         Check.Equal("0.9.7", report.NewVersion);
         Check.Equal(ProxyState.Ours, Proxy.StateOf(test.Install));
-        Check.Equal(4, Profiles.List(test.Install).Count);
-        Check.That(!ModeSwitch.Read(test.Install).On, "installing alone does not switch anything on");
+        Check.Equal("standard", Profiles.List(test.Install).Single().Id);
+        Check.That(ModeSwitch.Read(test.Install) is { On: true, Profile: "standard" }, "installed means on");
+    }
+
+    [Test(2)]
+    public static void ANewModIsSwitchedOnAndAnUpdateLeavesTheSwitch()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        OperationReport report = test.Add(Packages.Mod("a_mod", "1.0.0"));
+        Check.That(report.Notes.Contains("„Test a_mod“ ist im Profil „Standard“ eingeschaltet.") && IsOn("a_mod"), string.Join("|", report.Notes));
+        Profiles.SetEnabled(test.Install, "standard", "a_mod", false);
+        report = test.Add(Packages.Mod("a_mod", "1.1.0"));
+        Check.That(!IsOn("a_mod") && !report.Notes.Any(n => n.Contains("eingeschaltet")), "an update leaves the switch");
+
+        // "Off" is a choice of the user, and he is told about it.
+        ModeSwitch.SwitchOff(test.Install, "cli");
+        report = test.Add(Packages.Mod("b_mod", "1.0.0"));
+        Check.That(IsOn("b_mod") && !ModeSwitch.Read(test.Install).On && Proxy.StateOf(test.Install) == ProxyState.Off);
+        Check.That(report.Notes.Contains("Mods sind gerade insgesamt ausgeschaltet."), string.Join("|", report.Notes));
+
+        // Removed and installed again counts as new, in the profile that is active now.
+        Installer.Uninstall(test.Install, "a_mod");
+        test.Add(Packages.Mod("a_mod", "1.1.0"));
+        Check.That(IsOn("a_mod"));
+
+        bool IsOn(string mod) => Profiles.Require(test.Install, "standard").IsEnabled(mod);
+    }
+
+    [Test(2)]
+    public static void AConflictingModStaysOffAndSaysWhy()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.FromExample("esl.mod.json"));
+        OperationReport report = test.Add(Packages.Mod("other_loot", "1.0.0", m => m["groups"] = new JsonArray("autoloot")));
+        Check.That(report.Warnings.Any(w => w.StartsWith("„Test other_loot“ wurde nicht eingeschaltet.", StringComparison.Ordinal) && w.Contains("Enshrouded Loot Magnet")), string.Join("|", report.Warnings));
+        Profile profile = Profiles.Require(test.Install, "standard");
+        Check.That(profile.IsEnabled("loot_mod") && !profile.IsEnabled("other_loot"));
+        Check.Equal(ModStatusKind.Off, StatusReader.Read(test.Install).Mods.Single(m => m.Id == "other_loot").Kind);
+    }
+
+    /// <summary>The mod first, the loader later, and a package copied by hand before there was any profile.</summary>
+    [Test(2)]
+    public static void AnyOrderOfInstallingEndsWithEverythingOn()
+    {
+        TestInstall test = new();
+        test.Add(Packages.Mod("a_mod", "1.0.0"));
+        Check.That(ModeSwitch.Read(test.Install) is { On: true, Profile: "standard" });
+        Check.That(StatusReader.Read(test.Install).Mods.Single() is { Text: "Pausiert", Detail: "Der ESL Loader ist noch nicht eingerichtet." });
+        test.WithLoader();
+        Check.Equal("Startet mit dem Spiel", StatusReader.Read(test.Install).Mods.Single().Text);
+
+        TestInstall byHand = new();
+        foreach (ZipItem file in Packages.Mod("b_mod", "1.0.0"))
+            byHand.Write("esl/mods/b_mod/" + file.Name, file.Data);
+        byHand.WithLoader();
+        Check.That(StatusReader.Read(byHand.Install).Mods.Single() is { Id: "b_mod", Text: "Startet mit dem Spiel" });
+    }
+
+    [Test(2)]
+    public static void BundledLoaderIsFoundByItsName()
+    {
+        string folder = TestFolder.New("pakete"), before = BundledLoader.Folder;
+        try
+        {
+            BundledLoader.Folder = Path.Combine(folder, "missing");
+            Check.Equal(null, BundledLoader.Find(Side.Client));
+            BundledLoader.Folder = folder;
+            foreach (string name in new[] { "ESL-Loader-v0.9.12-client.zip", "ESL-Loader-v0.10.0-client.zip", "ESL-Loader-v0.9.0-server.zip", "ESL-Loader-v0.11.0-server-loot-magnet.zip", "ESL-Loader-vx-client.zip", "Other-v9.0.0-client.zip" })
+                File.Copy(Packages.Zip(Packages.Loader(12)), Path.Combine(folder, name));
+            Check.Equal("ESL-Loader-v0.10.0-client.zip", Path.GetFileName(BundledLoader.Find(Side.Client)));
+            Check.Equal("ESL-Loader-v0.9.0-server.zip", Path.GetFileName(BundledLoader.Find(Side.Server)));
+
+            TestInstall client = new(), server = new TestInstall(Side.Server).WithLoader();
+            Check.That(!BundledLoader.IsNewer(client.Install), "nothing is installed yet");
+            Installer.Install(client.Install, BundledLoader.Find(Side.Client)!);
+            Check.That(BundledLoader.IsNewer(client.Install), "0.10.0 is more than 0.9.12");
+            ModeSwitch.SwitchOff(client.Install, "cli");
+            Check.That(BundledLoader.IsNewer(client.Install), "also if it is switched off");
+            Check.That(!BundledLoader.IsNewer(server.Install), "the same version");
+        }
+        finally
+        {
+            BundledLoader.Folder = before;
+        }
     }
 
     [Test(2)]
     public static void OffSwitchRenamesOrUsesModeFile()
     {
         TestInstall test = new TestInstall().WithLoader();
-        ModeSwitch.UseProfile(test.Install, "beide", "cli");
+        ModeSwitch.UseProfile(test.Install, "standard", "cli");
         ModeSwitch.SwitchOff(test.Install, "cli");
         Check.Equal(ProxyState.Off, Proxy.StateOf(test.Install));
         test.Add(Packages.Loader(1));
         Check.Equal(ProxyState.Off, Proxy.StateOf(test.Install), "an update does not switch it on");
         Check.Equal(0, Verifier.Run(test.Install).Count);
-        ModeSwitch.UseProfile(test.Install, "beide", "cli");
+        ModeSwitch.UseProfile(test.Install, "standard", "cli");
         Check.Equal(ProxyState.Ours, Proxy.StateOf(test.Install));
 
         test.Write("dinput8-chain.ini", "; comment\r\n[Chain]\r\n; off.dll\r\ncreative.dll ; Creative Mode\r\n..\\x.dll\r\n[Other]\r\nno.dll\r\n");

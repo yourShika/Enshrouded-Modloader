@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- The frozen schemas and foreign.json are the truth, so they are compiled in as they are. -->
     <EmbeddedResource Include="../../tests/fixtures/contracts/schemas/*.schema.json" LogicalName="schema/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../loader/foreign.json" LogicalName="foreign.json" />
+    <EmbeddedResource Include="known-settings.json" LogicalName="known-settings.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Esl.Tests" />

@@ -9,6 +9,7 @@ internal sealed class Arguments
     private static readonly HashSet<string> Flags = new()
     {
         "--json", "--dry-run", "--allow-foreign-edit", "--confirmed-by-player", "--no-mods", "--confirm", "--all-with-name", "--help",
+        "--show-passwords", "--password-stdin", "--new-password", "--forget", "--older",
     };
 
     private readonly Queue<string> words = new();
@@ -33,6 +34,9 @@ internal sealed class Arguments
 
     public string Word(string what) => words.TryDequeue(out string? word) ? word
         : throw new EslException(ExitCode.Usage, $"Es fehlt: {what}. „esl --help“ zeigt alle Befehle.");
+
+    /// <summary>True if this is the next word. It is not taken.</summary>
+    public bool IsNext(string word) => words.TryPeek(out string? next) && next == word;
 
     public string? OptionalWord() => words.TryDequeue(out string? word) ? word : null;
 

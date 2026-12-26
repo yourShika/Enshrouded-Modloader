@@ -133,15 +133,26 @@ public static class Files
     /// </summary>
     public static string FinalPath(string path)
     {
-        const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
-        using Microsoft.Win32.SafeHandles.SafeFileHandle handle = Native.CreateFileW(ForWindows(path), 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
-        System.Text.StringBuilder final = new(32768);
-        if (handle.IsInvalid || Native.GetFinalPathNameByHandleW(handle, final, (uint)final.Capacity, 0) == 0)
+        if (RealPath(path, 0) is not string text)
             return path;
-        string text = final.ToString();
         if (text.StartsWith(@"\\?\UNC\", StringComparison.Ordinal))
             return @"\\" + text[8..];
         return text.StartsWith(@"\\?\", StringComparison.Ordinal) ? text[4..] : text;
+    }
+
+    /// <summary>The same with the device of the drive ("\Device\HarddiskVolume3\..."), as the kernel names files. Null if there is no such file.</summary>
+    internal static string? DevicePath(string path)
+    {
+        const uint withDevice = 2;
+        return RealPath(path, withDevice);
+    }
+
+    private static string? RealPath(string path, uint kind)
+    {
+        const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
+        using Microsoft.Win32.SafeHandles.SafeFileHandle handle = Native.CreateFileW(ForWindows(path), 0, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+        System.Text.StringBuilder real = new(32768);
+        return handle.IsInvalid || Native.GetFinalPathNameByHandleW(handle, real, (uint)real.Capacity, kind) == 0 ? null : real.ToString();
     }
 
     public static string Join(string root, string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));

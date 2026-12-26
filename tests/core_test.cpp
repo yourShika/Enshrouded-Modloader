@@ -12,6 +12,7 @@
 #include "../core/json.h"
 #include "../core/log.h"
 #include "../core/manifest.h"
+#include "../core/menu_note.h"
 #include "../core/resolve.h"
 #include "../core/safestart.h"
 #include "../core/sha256.h"
@@ -275,9 +276,9 @@ namespace
     {
         Check(ForServer("Das Spiel ist. Bitte das Spiel neu starten. Das Spiel endete.") ==
               "Der Server ist. Bitte den Server neu starten. Der Server endete.", "all places are replaced");
-        Check(ForServer("Ist für diesen Stand des Spiels nicht freigegeben. Läuft schon im Spiel.") ==
-              "Ist für diesen Stand des Servers nicht freigegeben. Läuft schon auf dem Server.", "other cases");
-        Check(ForServer("Dieser Mod läuft nur im Spielclient.") == "Dieser Mod läuft nur im Spielclient.", "the client keeps its name");
+        Check(ForServer("Ist für diesen Stand des Spiels nicht gemacht. Läuft schon im Spiel.") ==
+              "Ist für diesen Stand des Servers nicht gemacht. Läuft schon auf dem Server.", "other cases");
+        Check(ForServer("Diese Mod ist nur für das Spiel.") == "Diese Mod ist nur für das Spiel.", "the game keeps its name");
     }
 
     Session Open(const char* stage, const char* mod = "", const char* snapshot = "")
@@ -541,10 +542,22 @@ namespace
         const std::string utf16("G\0r\0e\0e\0n\0e\0y\0e\0 \0L\0o\0a\0d\0e\0r\0", 30);
         const std::string version("\xBD\x04\xEF\xFE\0\0\1\0\2\0\1\0\0\0\5\0", 16);
         Check(WriteFileAtomic(install + L"\\dbgcore.dll", "MZ" + version + utf16), "file");
+        // Leftovers and pages for Kiln that come with a mod of Greeneye. Nothing of it starts.
         MakeFolders(install + L"\\kiln");
-        const auto found = FindForeign(Load(g_repo + L"\\loader\\foreign.json"), install);
-        Check(found.size() == 2 && found[0].id == "greeneye" && found[0].version == "1.2.5" && !found[0].note.empty() && found[1].id == "kiln",
-              "Greeneye by its UTF-16 name with version, Kiln by its folder");
+        const Json table = Load(g_repo + L"\\loader\\foreign.json");
+        const auto ids = [&] {
+            std::string text;
+            for (const Foreign& entry : FindForeign(table, install))
+                text += entry.id + " ";
+            return text;
+        };
+        Check(WriteFileAtomic(install + L"\\eml.json", "{}") && WriteFileAtomic(install + L"\\dinput8.dll", "MZ Enshrouded Modloader"), "files");
+        const auto found = FindForeign(table, install);
+        Check(found.size() == 1 && found[0].id == "greeneye" && found[0].version == "1.2.5" && !found[0].note.empty(),
+              "Greeneye by its UTF-16 name with version, nothing else: " + ids());
+        Check(WriteFileAtomic(install + L"\\dinput8-chain.ini", "[Chain]\nkiln.dll\n") && ids() == "greeneye ", "the chain names a file that is not there");
+        Check(WriteFileAtomic(install + L"\\kiln.dll", "MZ") && WriteFileAtomic(install + L"\\dbghelp.dll", "MZ EML_CONSOLE") &&
+              WriteFileAtomic(install + L"\\enshrouded_server.kfc.bak", "x") && ids() == "greeneye eml kiln kfc-backup ", "now they start: " + ids());
     }
 
     void TestChainFile()
@@ -626,6 +639,188 @@ namespace
         Check(all.size() < (8u << 20) + 20000 && all.find("log full") != std::string::npos &&
               all.find("log full") == all.rfind("log full") && all.find("still written") != std::string::npos, "8 MB limit");
     }
+
+    void TestMenuText()
+    {
+        const auto text = [](std::vector<std::pair<const char*, int>> mods, int missing = 0) {
+            std::vector<ModStatus> list;
+            for (const auto& [state, status] : mods)
+            {
+                ModStatus mod;
+                mod.state = state;
+                mod.status = status;
+                list.push_back(mod);
+            }
+            return MenuText(list, missing);
+        };
+        const auto is = [](const std::string& got, const char* wanted) { Check(got == wanted, "menu text: " + got); };
+        is(text({}), "ESL Loader: keine Mods geladen");
+        is(text({ { "disabled", 0 } }), "ESL Loader: keine Mods geladen");
+        is(text({ { "active", 1 }, { "disabled", 0 } }), "ESL Loader: 1 Mod geladen");
+        is(text({ { "active", 2 }, { "active", 4 }, { "active", 3 } }), "ESL Loader: 3 Mods geladen");
+        is(text({ { "loaded", 0 }, { "active", 1 } }), "ESL Loader: 2 Mods geladen");
+        is(text({ { "active", 1 }, { "failed", 7 } }), "ESL Loader: 1 Mod geladen, 1 läuft nicht");
+        is(text({ { "active", 6 }, { "conflict", 5 }, { "missing_dep", 0 }, { "active", 1 }, { "active", 1 } }), "ESL Loader: 2 Mods geladen, 3 laufen nicht");
+        is(text({ { "active", 1 } }, 1), "ESL Loader: 1 Mod geladen, 1 läuft nicht");
+        is(text({}, 2), "ESL Loader: keine Mods geladen, 2 laufen nicht");
+    }
+
+    void TestMenuNoteState()
+    {
+        const std::wstring path = g_temp + L"\\menu_note.json";
+        const auto state = [&](const char* version = "1.0.0") { return MenuNoteState(path, version); };
+        Check(state().Wanted() && state().Allowed(), "no file: on");
+        // hadOverlay, suspect, ready, clean
+        const auto good = [&] { state().NoteLastStart(true, false, true, true); };
+        const auto broke = [&] { state().NoteLastStart(true, true, false, false); };
+        good();
+        Check(!FileExists(path), "nothing to write after a good start");
+        broke();
+        Check(state().Trial() && state().Allowed(), "the next start tries it without the overlay");
+        state().NoteLastStart(false, false, false, true);
+        Check(state().Trial(), "a short game proves nothing");
+        state().NoteLastStart(false, false, false, false);
+        Check(!state().Trial() && state().Allowed(), "it breaks without the overlay too: the mods");
+        broke();
+        state().NoteLastStart(false, false, true, true);
+        Check(!state().Trial() && state().Allowed(), "once is no proof");
+        good();
+        broke();
+        state().NoteLastStart(false, false, true, false);
+        Check(state().Allowed(), "a good start in between counts");
+        broke();
+        state().NoteLastStart(false, false, true, true);
+        Check(!state().Trial() && !state().Allowed() && state().Wanted(), "off after the second time");
+        Check(state("1.0.1").Allowed(), "a new version tries again");
+        DeleteFileW(path.c_str());
+        Check(state().Allowed(), "without the file too");
+        WriteFileAtomic(path, "{ \"show\": false }");
+        Check(!state().Wanted() && state().Allowed(), "switched off by the user");
+        broke();
+        Check(!state().Wanted(), "and it stays off");
+        {
+            const HANDLE held = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+            MenuNoteState blind = state();
+            Check(!blind.Wanted(), "off while the file cannot be read");
+            CloseHandle(held);
+            blind.NoteLastStart(true, true, false, false);
+            Check(!state().Wanted(), "and nothing is written over it");
+        }
+        WriteFileAtomic(path, "nonsense");
+        Check(state().Wanted() && state().Allowed(), "a damaged file changes nothing");
+
+        Check(WithoutFolder(L"C:\\a;D:\\Game\\ESL\\loader\\overlay;;C:\\b", L"D:\\Game\\esl\\loader\\overlay") == L"C:\\a;C:\\b", "our folder is taken out");
+        Check(WithoutFolder(L"D:\\x", L"D:\\x").empty() && WithoutFolder(L"", L"D:\\x").empty(), "only ours, and none");
+        Check(WithoutFolder(L"D:\\Game\\esl\\mods\\loot_mod;D:\\Game\\esl2\\x;d:\\game\\ESL\\loader\\overlay", L"D:\\Game\\esl") == L"D:\\Game\\esl2\\x", "and everything below it");
+    }
+
+    void TestMenuNoteMarker()
+    {
+        Session last;
+        last.pid = 1;
+        last.menuNote = true;
+        last.stage = "warmup";
+        Session read;
+        Check(ParseSession(WriteSession(last), read) && read.menuNote, "the marker keeps the overlay");
+        const auto judge = [&] { return JudgeMarker(MarkerFile::Valid, last, false, {}); };
+        Check(judge().menuNoteSuspect && judge().kind == StartKind::Normal, "broke without any mod");
+        last.snapshot = "x";
+        Check(judge().menuNoteSuspect && judge().kind == StartKind::Normal && judge().brokenSnapshot.empty(), "broke with mods: they are not blamed yet");
+        last.menuNote = false;
+        Check(!judge().menuNoteSuspect && judge().kind == StartKind::Safe && judge().brokenSnapshot == "x", "without the overlay they are");
+        last.menuNote = true;
+        last.stage = "ready";
+        Check(!judge().menuNoteSuspect && judge().kind == StartKind::Normal, "after 60 seconds");
+        last.stage = "start";
+        last.currentMod = "alpha";
+        Check(!judge().menuNoteSuspect && judge().quarantine, "a mod is at fault");
+        last.stage = "warmup";
+        last.currentMod.clear();
+        last.clean = true;
+        Check(!judge().menuNoteSuspect, "a proper end");
+    }
+
+    // Lines of a real log, with the time as the game writes it.
+    constexpr const char* kLogMenu = "[I 00:00:09,927] [pregame] start creation step Search\n[I 00:00:09,927] [GameUi] Entered PreGame\r\n";
+    constexpr const char* kLogLeave = "[I 00:00:17,383] [pregame] Start Play\n[I 00:00:17,909] [pregame] start destruction step Search\n";
+    constexpr const char* kLogWorld = "[I 00:00:17,943] [play] start creation step Init\n[I 00:00:35,767] [GameUi] toggleHudScreen to InGame\n";
+
+    void TestMenuLog()
+    {
+        MenuLog log;
+        Check(!log.InMenu(), "no line: no menu");
+        log.Feed(kLogMenu);
+        Check(log.InMenu(), "the menu is open");
+        log.Feed("[I 00:00:13,867] [GameUi] PreGame: Go to PlaySelection\n");
+        Check(log.InMenu(), "another page of the menu");
+        log.Feed(kLogLeave);
+        Check(!log.InMenu(), "the menu goes away");
+        log.Feed(kLogWorld);
+        Check(!log.InMenu(), "the world");
+        log.Feed("[I 00:20:00,000] [online] player \"[GameUi] Entered PreGame\" joined\n[GameUi] Entered PreGame\n");
+        Check(!log.InMenu(), "a name is no mark");
+        log.Feed("[I 00:59:00,000] [GameUi] Entered PreGame");
+        Check(!log.InMenu(), "a line without its end does not count yet");
+        log.Feed("\n");
+        Check(log.InMenu(), "back in the menu");
+
+        MenuLog slow;
+        for (const char c : std::string(kLogMenu) + kLogWorld + kLogMenu)
+            slow.Feed(std::string_view(&c, 1));
+        Check(slow.InMenu(), "byte by byte");
+        slow.Feed(std::string(300000, 'x') + "\n" + kLogWorld);
+        Check(!slow.InMenu(), "after a very long line");
+    }
+
+    void TestMenuLogFile()
+    {
+        const std::wstring path = g_temp + L"\\enshrouded.log";
+        const auto now = [] {
+            FILETIME time;
+            GetSystemTimePreciseAsFileTime(&time);
+            return (static_cast<unsigned long long>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+        };
+        const auto open = [&](DWORD how) {
+            return CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, how, FILE_ATTRIBUTE_NORMAL, nullptr);
+        };
+        const auto write = [](HANDLE file, const char* text) {
+            DWORD written = 0;
+            WriteFile(file, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+        };
+        HANDLE file = open(CREATE_ALWAYS);
+        write(file, kLogMenu);
+        CloseHandle(file);
+        Sleep(50);
+        MenuLogFile log(path, now());
+        Check(!log.InMenu(), "the log of an earlier game does not count");
+        Sleep(50);
+        file = open(CREATE_ALWAYS);              // the game holds it open like this and writes on
+        Check(!log.InMenu(), "a new log without lines");
+        write(file, kLogMenu);
+        Check(log.InMenu(), "read while the game writes");
+        write(file, kLogWorld);
+        Check(!log.InMenu(), "only the new lines");
+        write(file, kLogMenu);
+        Check(log.InMenu(), "back in the menu, file");
+        const FILETIME old{ 0, 1 };              // the clock was set back
+        SetFileTime(file, nullptr, nullptr, &old);
+        write(file, kLogWorld);
+        SetFileTime(file, nullptr, nullptr, &old);
+        Check(!log.InMenu(), "the time counts only once");
+        write(file, kLogMenu);
+        Check(log.InMenu(), "still followed");
+        CloseHandle(file);
+        file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        Check(log.InMenu(), "one failed read changes nothing");
+        for (int i = 0; i < 10; ++i)
+            log.InMenu();
+        Check(!log.InMenu(), "no line when the log cannot be read any more");
+        CloseHandle(file);
+        file = open(CREATE_ALWAYS);
+        Check(!log.InMenu(), "a file that starts again");
+        CloseHandle(file);
+        Check(!MenuLogFile(g_temp + L"\\no.log", 0).InMenu(), "no log, no menu");
+    }
 }
 
 int wmain(int count, wchar_t** arguments)
@@ -651,6 +846,11 @@ int wmain(int count, wchar_t** arguments)
     TestAtomicWrite();
     TestLockedRead();
     TestLog();
+    TestMenuText();
+    TestMenuNoteState();
+    TestMenuNoteMarker();
+    TestMenuLog();
+    TestMenuLogFile();
     std::printf("core_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

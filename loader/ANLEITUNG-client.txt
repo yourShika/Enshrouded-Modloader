@@ -1,5 +1,5 @@
-Enshrouded Modloader v@VERSION@ für den Spielclient
-===================================================
+ESL Loader v@VERSION@ für das Spiel, von Hand
+============================================
 
 Startet Mods zusammen mit Enshrouded. Ohne Mods und ohne Einrichtung ändert er
 nichts am Spiel.
@@ -10,45 +10,47 @@ Voraussetzungen
     Minimap Plus, Loot Magnet und Mods im alten Shroudtopia-Format brauchen sie.
 
 Einfacher Weg
-  Mit dem Launcher (eigenes Paket "Enshrouded-Launcher"). Er kopiert die Dateien,
-  legt Profile an, schaltet Mods ein und aus und übernimmt Einstellungen und
-  Karten von Shroudtopia. Diese Zip dafür nicht entpacken. Alles Weitere steht in
-  der ANLEITUNG.txt des Launchers.
+  Mit dem Programm ESL Loader (Datei ESL-Loader-v@VERSION@-x64.msi, oder ohne
+  Installation ESL-Loader-v@VERSION@-portable.zip). Es bringt diese Dateien schon mit,
+  legt Profile an, schaltet Mods ein und aus und übernimmt Einstellungen und Karten
+  von Shroudtopia. Diese Zip brauchst du dafür nicht.
 
 Von Hand
   1. Enshrouded beenden.
   2. Gibt es im Spielordner (dort liegt enshrouded.exe) schon eine dinput8.dll?
-     Dann NICHT überschreiben. Sie gehört zu einem anderen Mod. Willst du beide
-     benutzen, benenne sie um, zum Beispiel in andere.dll, und lege daneben die
-     Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
+     Liegt daneben auch der Ordner esl\loader, ist sie von uns, aus einer früheren
+     Version: überschreiben. Sonst NICHT überschreiben, sie gehört zu einer anderen
+     Mod. Willst du beide benutzen, benenne sie um, zum Beispiel in andere.dll, und
+     lege daneben die Textdatei dinput8-chain.ini mit diesen zwei Zeilen an:
        [Chain]
        andere.dll
-     Ob der andere Mod das verträgt, ist nicht geprüft.
+     Ob die andere Mod das verträgt, ist nicht geprüft.
   3. dinput8.dll und den Ordner esl aus dieser Zip in den Spielordner kopieren.
-  4. Die Zip jedes Mods in einen Ordner mit seiner Kennung entpacken. Es muss die
+  4. Die Zip jeder Mod in einen Ordner mit ihrer Kennung entpacken. Es muss die
      mit "-esl.zip" am Ende sein, nicht die mit "shroudtopia" im Namen:
        Enshrouded-Minimap-Plus-v2.0.0-esl.zip   nach esl\mods\minimap_mod\
        Enshrouded-Loot-Magnet-v2.0.0-esl.zip    nach esl\mods\loot_mod\
      Die Datei esl.mod.json liegt dann direkt in diesem Ordner.
-  5. Zwei Textdateien anlegen (UTF-8). Im Beispiel sind beide Mods eingeschaltet:
+  5. Zwei Textdateien anlegen (UTF-8). Im Beispiel sind beide Mods eingeschaltet.
+     Hast du die Dateien schon von einer früheren Version, bleiben sie, wie sie sind.
 
-     esl\profiles\beide.json
-       { "schema": 1, "id": "beide", "name": "Beide", "side": "client",
+     esl\profiles\standard.json
+       { "schema": 1, "id": "standard", "name": "Standard", "side": "client",
          "mods": { "minimap_mod": { "enabled": true },
                    "loot_mod": { "enabled": true } } }
 
      esl\state\mode.json
-       { "schema": 1, "mode": "profile", "profile": "beide",
+       { "schema": 1, "mode": "profile", "profile": "standard",
          "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
 
-  6. Lädt Shroudtopia dieselben Mods schon, startet der Modloader sie nicht noch
+  6. Lädt Shroudtopia dieselben Mods schon, startet ESL Loader sie nicht noch
      einmal. Dann ganz oben in shroudtopia.json "active": true durch
      "active": false ersetzen.
   7. Das Spiel über Steam starten, nicht direkt über enshrouded.exe.
 
 Läuft es?
   esl\logs\esl-client.log zeigt jeden Schritt, esl\state\status.json den Zustand
-  jedes Mods. "state": "active" heißt: Der Mod läuft.
+  jeder Mod. "state": "active" heißt: Die Mod läuft.
 
 Ohne Mods spielen
   In esl\state\mode.json "mode": "profile" durch "mode": "off" ersetzen.
@@ -60,9 +62,9 @@ Entfernen
   benutzen: ganz oben in der Datei "active": false durch "active": true ersetzen.
 
 Stürzt das Spiel beim Start ab?
-  Einfach noch einmal starten. Der Modloader merkt sich, welcher Mod gerade
-  gestartet wurde, und lässt ihn beim nächsten Mal weg. Der Grund steht in
+  Einfach noch einmal starten. ESL Loader merkt sich, welche Mod gerade
+  gestartet wurde, und lässt sie beim nächsten Mal weg. Der Grund steht in
   esl\state\status.json.
-  Soll der Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
-  ein Komma. Der Modloader entfernt sie nach dem nächsten Start.
+  Soll die Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
+  ein Komma. ESL Loader entfernt sie nach dem nächsten Start.
          "clearQuarantine": ["loot_mod"]

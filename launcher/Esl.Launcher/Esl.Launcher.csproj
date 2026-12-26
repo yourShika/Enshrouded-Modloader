@@ -1,18 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <AssemblyName>EslLauncher</AssemblyName>
+    <AssemblyName>EslLoader</AssemblyName>
+    <!-- The name in the Task Manager and in the installer, if the program is still open. -->
+    <AssemblyTitle>ESL Loader</AssemblyTitle>
     <RootNamespace>Esl.Launcher</RootNamespace>
     <StartupObject>Esl.Launcher.Program</StartupObject>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <RollForward>Major</RollForward>
     <!-- WPF looks up the language en-us and cannot start without cultures. -->
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Esl.ViewModels/Esl.ViewModels.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Also as a picture for the window: /EslLoader;component/app.ico -->
+    <Resource Include="app.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Esl.Views" />

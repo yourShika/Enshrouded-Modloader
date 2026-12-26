@@ -30,6 +30,8 @@ namespace Esl
         void LoadAll();
         // Writes status.json if something changed.
         void PublishStatus();
+        // For the line in the main menu. Any thread.
+        std::string MenuNoteText();
         // The one thread that calls the mods. Does not return.
         void Run();
 

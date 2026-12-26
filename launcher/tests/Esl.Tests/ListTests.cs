@@ -5,7 +5,7 @@ namespace Esl.Tests;
 
 public static class ExclusionTests
 {
-    private const string Config = "esl/config/beide/loot_mod/";
+    private const string Config = "esl/config/standard/loot_mod/";
     internal const string Catalog = """
         {"schema": 1, "source": {"build": "1", "files": []}, "items": [
           {"id": "0x00000001", "de": "Fackel", "en": "Torch", "key": "A", "category": "Tools"},
@@ -32,7 +32,8 @@ public static class ExclusionTests
         Check.Equal(0, Output.Esl(test, "exclusions", "add", "Stone").Code);
         Check.Equal(4, Output.Esl(test, "exclusions", "list").Json.Object("data")!.Objects("items").Count());
         Check.Equal(3, Output.Esl(test, "exclusions", "remove", "0x00000002").Json.Object("data")!.Objects("items").Count());
-        Check.Equal(0, Output.Esl(test, "exclusions", "list", "--profile", "nur-loot").Json.Object("data")!.Objects("items").Count(), "per profile");
+        Profiles.Create(test.Install, "Zwei", Array.Empty<string>(), null);
+        Check.Equal(0, Output.Esl(test, "exclusions", "list", "--profile", "zwei").Json.Object("data")!.Objects("items").Count(), "per profile");
         Check.Equal(0, Output.Esl(test, "exclusions", "reset").Json.Object("data")!.Objects("items").Count());
         foreach (string bad in new[] { "0x00000000", "0x123", "0x100000000", "12345678", "0xGGGGGGGG" })
             Check.Equal(2, Output.Esl(test, "exclusions", "add", bad).Code, bad);
@@ -51,13 +52,13 @@ public static class ExclusionTests
         })));
         string imported = test.Read(template);
         Check.Equal(2, Output.Esl(test, "exclusions", "list").Json.Object("data")!.Objects("items").Count());
-        Check.Equal(2, new Exclusions(test.Install, "nur-loot").Read().Items.Count);
-        Check.That(!Directory.Exists(test.PathOf("esl/config/beide")), "reading creates nothing");
+        Check.Equal(2, new Exclusions(test.Install, "standard").Read().Items.Count);
+        Check.That(!Directory.Exists(test.PathOf("esl/config/standard")), "reading creates nothing");
         Check.Equal(3, Output.Esl(test, "exclusions", "add", "0x00000003").Json.Object("data")!.Objects("items").Count());
-        new Exclusions(test.Install, "nur-loot").Reset();
-        Check.Equal(0, new Exclusions(test.Install, "nur-loot").Read().Items.Count);
+        new Exclusions(test.Install, "standard").Reset();
+        Check.Equal(0, new Exclusions(test.Install, "standard").Read().Items.Count);
         Check.Equal(imported, test.Read(template));
-        Check.Equal(2, new Exclusions(test.Install, "vanilla").Read().Items.Count, "per profile");
+        Check.Equal(2, new Exclusions(test.Install, Profiles.Create(test.Install, "Zwei", Array.Empty<string>(), null).Id).Read().Items.Count, "per profile");
     }
 
     /// <summary>The server part has a list per player and never reads this one.</summary>
@@ -78,7 +79,7 @@ public static class ExclusionTests
     public static void DamagedListUsesTheCopyOrPauses()
     {
         TestInstall test = new TestInstall().WithLoader();
-        Exclusions list = new(test.Install, "beide");
+        Exclusions list = new(test.Install, "standard");
         Check.Equal(ExclusionState.Empty, list.Read().State);
         list.Add(new[] { new Exclusion("0x00000001", "x") });
         Check.Equal(ExclusionState.Valid, list.Read().State);
@@ -107,7 +108,7 @@ public static class ExclusionTests
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Write(Config + "loot_exclusions.json", """{"schema": 1, "revision": 7, "x": 1.50, "items": [{"id": "0x00000001", "extra": true}]}""");
-        Exclusions list = new(test.Install, "beide");
+        Exclusions list = new(test.Install, "standard");
         list.Add(new[] { new Exclusion("0x00000001", "again"), new Exclusion("0x00000002", "new") });
         string text = test.Read(Config + "loot_exclusions.json");
         Check.That(text.Contains("1.50") && text.Contains("\"extra\": true") && text.Contains("\"revision\": 8"), text);
@@ -129,7 +130,7 @@ public static class ExclusionTests
     {
         const string path = Config + "loot_exclusions.json";
         TestInstall test = new TestInstall().WithLoader();
-        Exclusions list = new(test.Install, "beide");
+        Exclusions list = new(test.Install, "standard");
         list.Add(new[] { new Exclusion("0x00000001", "x") });
         string before = test.Read(path), copy = test.Read(path + ".bak");
         int room = Documents.MaxSharedBytes - Packages.Text(before).Length;
@@ -156,7 +157,7 @@ public static class ExclusionTests
     public static void LockedFileGivesExit13()
     {
         TestInstall test = new TestInstall().WithLoader();
-        Exclusions list = new(test.Install, "beide");
+        Exclusions list = new(test.Install, "standard");
         list.Add(new[] { new Exclusion("0x00000001", "") });
         using FileLock held = FileLock.ForFile(test.PathOf(Config + "loot_exclusions.json"));
         Check.Fails(ExitCode.OtherOperationRunning, () => list.Remove("0x00000001"));
@@ -167,7 +168,7 @@ public static class ExclusionTests
 public static class PermissionTests
 {
     private const string Key = "0x0123456789abcdef";
-    private const string FilePath = "esl/config/dedicated-server/loot_mod_server/loot_server_settings.json";
+    private const string FilePath = "esl/config/standard/loot_mod_server/loot_server_settings.json";
 
     private static TestInstall Server()
     {
@@ -200,7 +201,7 @@ public static class PermissionTests
         Check.Equal("0xACB994B8", root.Object("players")!.Object(Key)!.Texts("exclude").Single());
 
         Check.Equal(0, Output.Esl(test, "players", "disable", Key).Code);
-        Check.That(!new ServerPermissions(test.Install, "dedicated-server").Players().Single().IsActive);
+        Check.That(!new ServerPermissions(test.Install, "standard").Players().Single().IsActive);
         Check.Equal(2, Output.Esl(test, "players", "disable", "0x0000000000000001").Code, "unknown player");
         Check.Equal(2, Output.Esl(test, "players", "enable", "0x123", "--confirmed-by-player").Code);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
@@ -224,7 +225,7 @@ public static class PermissionTests
             Check.Equal(0, Output.Esl(test, "players", "validate").Code);
 
             // From now on only the one value changes.
-            ServerPermissions permissions = new(test.Install, "dedicated-server");
+            ServerPermissions permissions = new(test.Install, "standard");
             permissions.Enable(Key, true, null);
             Check.Equal(0, Output.Esl(test, "mod", "set", "loot_mod_server", key, "aus").Code);
             root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
@@ -239,7 +240,7 @@ public static class PermissionTests
         TestInstall test = Server();
         Check.Equal(0, Output.Esl(test, "players", "limits", "--max-radius", "6").Code);
         (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key, "--confirmed-by-player");
-        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        ServerPermissions permissions = new(test.Install, "standard");
         Check.That(code == 0 && permissions.Limits() is { Enabled: true, MaxRadius: 6.0 }, test.Read(FilePath));
         Check.That(json.Texts("messages").Single().Contains("Läuft der Server mit diesem Profil und dieser Mod, gilt das innerhalb von 2 Sekunden"), json.Texts("messages").Single());
 
@@ -249,7 +250,54 @@ public static class PermissionTests
         Check.That(!permissions.Limits().Enabled && json.Texts("messages").Single().Contains("Server-Teil ist aus"), json.Texts("messages").Single());
         permissions.SetLimits(true, true, null, null);
         (_, json) = Output.Esl(test, "players", "enable", "0x00000000000000ab", "--confirmed-by-player");
-        Check.That(json.Texts("messages").Single().Contains("„Nur beobachten“ ist an"), json.Texts("messages").Single());
+        Check.That(json.Texts("messages").Single().Contains("„Nur prüfen, nichts einsammeln“ ist an"), json.Texts("messages").Single());
+    }
+
+    /// <summary>One switch, one name in every command, also with a package that calls it differently. The command that is named works.</summary>
+    [Test(6)]
+    public static void TheCheckOnlySwitchHasOneNameAndAWayOut()
+    {
+        TestInstall test = Server();
+        string note = $"„Nur prüfen, nichts einsammeln“ ist an. „esl players limits --observe-only off --install \"{test.Folder}\"“ schaltet es aus.";
+        test.Add(Packages.WithSettings(Packages.ServerMod(), Packages.Text("""
+            {"schema": 1, "fields": [{"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur beobachten"}, "default": false, "live": true}]}
+            """)));
+        Check.That(!string.Join("|", Said("mod", "settings", "loot_mod_server")).Contains(note));
+        Check.Equal(note, Said("players", "limits", "--observe-only", "on")[1]);
+        Check.Equal("Der Spieler ist eingeschaltet. Gesammelt wird noch nicht: " + note, Said("players", "enable", Key, "--confirmed-by-player").Single());
+        Check.Equal("observe_only = true  (Nur prüfen, nichts einsammeln)|" + note, string.Join("|", Said("mod", "settings", "loot_mod_server")));
+        Check.Equal(1, Said("players", "limits", "--observe-only", "off", "--side", "server").Count);
+        Check.That(!Said("players", "enable", Key, "--confirmed-by-player").Single().Contains("noch nicht"));
+
+        // Another profile than the active one belongs into the command.
+        Profiles.Create(test.Install, "Zwei", new[] { "loot_mod_server" }, "standard");
+        Check.That(Said("players", "limits", "--observe-only", "on", "--profile", "zwei")[1].Contains($"--install \"{test.Folder}\" --profile zwei“"));
+
+        // The command that is named does it, exactly as it is printed: for a folder and for the server that Steam knows.
+        TestInstall inSteam = Server();
+        foreach (TestInstall server in new[] { test, inSteam })
+            new ServerPermissions(server.Install, "standard").SetLimits(null, true, null, null);
+        string steam = Path.GetFullPath(Path.Combine(inSteam.Folder, "..", "..", ".."));
+        Check.That(Follow(test.DataRoot, "--install", test.Folder) == (false, true), "not the one in Steam");
+        Check.That(Follow(inSteam.DataRoot, "--side", "server") == (false, false));
+
+        (bool ByFolder, bool InSteam) Follow(string dataRoot, params string[] target)
+        {
+            string printed = Output.Run(dataRoot, new[] { "players", "limits", "--profile", "standard", "--steam-path", steam }.Concat(target).ToArray()).Out;
+            string command = System.Text.RegularExpressions.Regex.Match(printed, "„esl ([^“]+)“").Groups[1].Value;
+            string[] words = System.Text.RegularExpressions.Regex.Matches(command, "\"([^\"]*)\"|\\S+").Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Value).ToArray();
+            // Only so that the test does not look into the real Steam.
+            (int code, _, string error) = Output.Run(dataRoot, words.Append("--steam-path").Append(steam).ToArray());
+            Check.That(code == 0, $"{command}: {error}");
+            return (new ServerPermissions(test.Install, "standard").Limits().ObserveOnly, new ServerPermissions(inSteam.Install, "standard").Limits().ObserveOnly);
+        }
+
+        List<string> Said(params string[] args)
+        {
+            (int code, JsonObject json) = Output.Esl(test, args);
+            Check.Equal(0, code, json.Text("error"));
+            return json.Texts("messages");
+        }
     }
 
     /// <summary>What is saved, but has no effect or less, is said at once and in the list.</summary>
@@ -263,7 +311,7 @@ public static class PermissionTests
         Check.Equal("Gespeichert.|" + ignored + "|Es gilt die Grenze des Servers: 8.0 m.",
             string.Join("|", Say("set", Key, "--categories", "mined_drops,enemy_corpses", "--radius", "enemy_corpses=10.5", "--label", "Beispiel")));
         Say("exclude", Key, "add", "0xacb994b8");
-        Check.Equal($"{Key} Beispiel: freigegeben für mined_drops (ohne Wirkung), enemy_corpses; Radius enemy_corpses=10.5 m; ausgenommene Gegenstände: 1", Say("list")[1]);
+        Check.Equal($"{Key} Beispiel: eingeschaltet für mined_drops (ohne Wirkung), enemy_corpses; Radius enemy_corpses=10.5 m; ausgenommene Gegenstände: 1", Say("list")[1]);
         Check.That(Say("limits", "--categories", "mined_drops").Single().Contains("mined_drops (ohne Wirkung)"));
         // A new player gets what the server allows, one that is released again keeps his categories.
         Check.That(Say("enable", "0x00000000000000AA", "--confirmed-by-player").Contains(ignored));
@@ -282,7 +330,7 @@ public static class PermissionTests
         foreach (string text in new[] { "{ damaged", new string(' ', Documents.MaxSharedBytes) + "{}" })
         {
             test.Write(FilePath, text);
-            Check.Fails(ExitCode.InternalError, () => Core.Settings.Set(test.Install, "dedicated-server", "loot_mod_server", "observe_only", "an"));
+            Check.Fails(ExitCode.InternalError, () => Core.Settings.Set(test.Install, "standard", "loot_mod_server", "observe_only", "an"));
             Check.Equal(text, test.Read(FilePath));
             foreach (string[] args in new[] { new[] { "list" }, new[] { "disable", Key } })
             {
@@ -301,7 +349,7 @@ public static class PermissionTests
     {
         const string wrong = "0x00000000000000aa";
         TestInstall test = Server();
-        ServerPermissions permissions = new(test.Install, "dedicated-server");
+        ServerPermissions permissions = new(test.Install, "standard");
         permissions.Enable(Key, true, null);
         permissions.Enable(wrong, true, null);
         string valid = test.Read(FilePath);
@@ -344,13 +392,13 @@ public static class PermissionTests
         JsonObject bad = Documents.ParseObject(File.ReadAllBytes(Path.Combine(Sources.Contracts, "examples", "invalid", "server-no-consent.json"))).Object("document")!;
         test.Write(FilePath, Documents.ToBytes(bad));
         Check.Equal(2, Output.Esl(test, "players", "validate").Code);
-        Check.Fails(ExitCode.InternalError, () => new ServerPermissions(test.Install, "dedicated-server").Players());
+        Check.Fails(ExitCode.InternalError, () => new ServerPermissions(test.Install, "standard").Players());
         // An unrelated change does not save an invalid file, one that repairs it does.
         string before = test.Read(FilePath);
-        Check.Fails(ExitCode.Usage, () => new ServerPermissions(test.Install, "dedicated-server").SetLimits(null, true, null, null));
+        Check.Fails(ExitCode.Usage, () => new ServerPermissions(test.Install, "standard").SetLimits(null, true, null, null));
         Check.Equal(before, test.Read(FilePath));
         string key = bad.Object("players")!.First().Key;
-        new ServerPermissions(test.Install, "dedicated-server").Enable(key, true, null);
+        new ServerPermissions(test.Install, "standard").Enable(key, true, null);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
     }
 
@@ -363,6 +411,6 @@ public static class PermissionTests
             """);
         (int code, JsonObject json) = Output.Esl(test, "players", "list");
         Check.Equal(0, code);
-        Check.That(json.Texts("messages").Any(m => m.Contains("nicht freigegeben")) && json.Texts("messages").Any(m => m.Contains("Rechte seiner Gruppe reichen nicht")));
+        Check.That(json.Texts("messages").Any(m => m.Contains("nicht eingeschaltet")) && json.Texts("messages").Any(m => m.Contains("Rechte seiner Gruppe reichen nicht")));
     }
 }

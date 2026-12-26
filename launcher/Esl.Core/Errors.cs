@@ -30,6 +30,9 @@ public class EslException : Exception
 /// <summary>German texts for the common errors of Windows with files. .NET has only English ones.</summary>
 public static class FileErrors
 {
+    private const int SharingViolation = unchecked((int)0x80070020), LockViolation = unchecked((int)0x80070021),
+        DiskFull = unchecked((int)0x80070070), HandleDiskFull = unchecked((int)0x80070027);
+
     public static string TextOf(Exception e)
     {
         // The path stands in quotes in the English text.
@@ -39,8 +42,20 @@ public static class FileErrors
         {
             UnauthorizedAccessException => path.Length > 0 ? $"Kein Zugriff auf {path}." : "Kein Zugriff.",
             DirectoryNotFoundException or FileNotFoundException => path.Length > 0 ? $"{path} wurde nicht gefunden." : "Ordner oder Datei nicht gefunden.",
+            { HResult: SharingViolation or LockViolation } => $"{(path.Length > 0 ? path : "Die Datei")} wird gerade von einem anderen Programm benutzt.",
+            { HResult: DiskFull or HandleDiskFull } => "Auf dem Laufwerk ist kein Platz mehr.",
             _ => e.Message,
         };
+    }
+}
+
+/// <summary>A zip for another loader. The message says where it belongs.</summary>
+public sealed class OtherLoaderPackageException : EslException
+{
+    public OtherLoaderPackageException(string loader, bool changesGameFiles) : base(ExitCode.InvalidPackage,
+        $"Das ist ein Paket für {loader}, nicht für ESL Loader. Entpacke es in den Ordner vom Spiel oder Server. Danach findest du es unter „Andere Loader“."
+        + (changesGameFiles ? $" Achtung: {loader} ändert auch Spieldateien." : ""))
+    {
     }
 }
 

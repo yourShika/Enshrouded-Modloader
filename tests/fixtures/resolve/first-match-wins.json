@@ -158,7 +158,8 @@
       "winmm.dll": "MZ ... shroudtopia.dll ...",
       "shroudtopia.dll": "MZ",
       "mods/loot_mod/mod.json": "{\"id\": \"loot_mod\", \"version\": \"1.0.0\"}",
-      "plugins/AutolootCoop.dll": "MZ"
+      "plugins/AutolootCoop.dll": "MZ",
+      "powrprof.dll": "MZ ... PluginLoader.log ..."
     },
     "quarantine": {
       "schema": 1,

@@ -101,7 +101,7 @@ public static class Resolver
                 : LeftOut(ModState.BadManifest, $"Der Ordner muss „{manifest.Id}“ heißen.");
         }
         if (!manifest.Sides.Contains(input.Side))
-            return LeftOut(ModState.WrongSide, $"Diese Mod gehört nicht auf den {input.Side.Title()}.");
+            return LeftOut(ModState.WrongSide, $"Diese Mod ist nur für {input.Side.Other().Object()}.");
         if (mod.FileProblem.Length > 0)
             return LeftOut(ModState.BadFile, mod.FileProblem);
         if (input.Quarantine.Contains((mod.Id, mod.EntrySha256)))
@@ -124,7 +124,7 @@ public static class Resolver
         foreach (string group in mod.Groups.Where(ExclusiveGroups.Contains))
         {
             if (foreign.Hits.FirstOrDefault(h => h.Active && h.Groups.Contains(group)) is ForeignHit hit)
-                return Conflict($"„{hit.Name}“ erledigt dieselbe Aufgabe. {hit.Remedy}");
+                return Conflict($"„{hit.Name}“ sammelt ebenfalls automatisch. Du findest sie unter „Andere Loader“.");
             if (remaining.FirstOrDefault(o => o.Id != mod.Id && o.Groups.Contains(group)) is Manifest twin)
                 return Conflict($"„{twin.Name}“ erledigt dieselbe Aufgabe. Bitte nur eine der beiden Mods einschalten.");
         }
@@ -136,9 +136,9 @@ public static class Resolver
     private static ModDecision? FindMissing(ResolveInput input, Manifest mod, List<Manifest> remaining)
     {
         if (input.LoaderVersion is ModVersion loader && !mod.LoaderRange.Contains(loader))
-            return new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt den Modloader in Version {mod.LoaderRange}, installiert ist {loader}.");
+            return new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt ESL Loader in Version {mod.LoaderRange}, installiert ist {loader}.");
         if (mod.BlocksUntestedBuilds && !mod.TestedBuilds.Contains(input.Build))
-            return new ModDecision(mod.Id, ModState.MissingDep, $"Die Mod ist für diese Spielversion ({Installation.BuildTextOf(input.Build)}) nicht freigegeben.");
+            return new ModDecision(mod.Id, ModState.MissingDep, $"Die Mod ist für diese Spielversion ({Installation.BuildTextOf(input.Build)}) nicht gemacht.");
         ModReference? missing = mod.Requires.FirstOrDefault(r => !remaining.Any(o => r.Matches(o.Id, o.Version)));
         return missing == null ? null
             : new ModDecision(mod.Id, ModState.MissingDep, $"Benötigt „{missing.Id}“{(missing.Range == null ? "" : $" in Version {missing.Range}")}. Diese Mod fehlt oder startet nicht.");

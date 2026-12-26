@@ -1,0 +1,66 @@
+<UserControl x:Class="Esl.Launcher.Views.InstallDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,12" Visibility="{Binding SideNote.Length, Converter={StaticResource VisibleIfAny}}">
+            <TextBlock Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="0,2,10,0" Foreground="{DynamicResource TextMuted}" Text="&#xE946;" />
+            <TextBlock Style="{StaticResource Body}" Text="{Binding SideNote}" />
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Row}">
+                        <StackPanel>
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,8,0" Text="{Binding Name}" />
+                                <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="{Binding Version}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Description}" />
+                            <TextBlock Style="{StaticResource Body}" Margin="0,8,0,0" Text="{Binding Effect}" />
+                            <DockPanel Margin="0,8,0,0" Visibility="{Binding HasProblem, Converter={StaticResource Visible}}">
+                                <TextBlock Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="0,2,10,0" Foreground="{DynamicResource Problem}" Text="&#xE783;" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Body}" Text="{Binding Problem}" />
+                                    <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Reason}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Warnings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="0,2,10,0" Foreground="{DynamicResource Attention}" Text="&#xE7BA;" />
+                                            <TextBlock Style="{StaticResource Body}" Text="{Binding Mode=OneWay}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Expander Margin="0,8,0,-4" Header="Was genau geändert wird" Visibility="{Binding HasDetails, Converter={StaticResource Visible}}">
+                                <StackPanel Margin="21,0,0,4">
+                                    <ItemsControl ItemsSource="{Binding Notes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,8" Text="{Binding Mode=OneWay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding Changes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,2">
+                                                    <TextBlock Style="{StaticResource Muted}" MinWidth="84" Margin="0,0,12,0" Text="{Binding Action}" />
+                                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding Path}" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Style="{StaticResource Body}" Margin="0,8,0,0" Text="{Binding Advice}" />
+    </StackPanel>
+</UserControl>

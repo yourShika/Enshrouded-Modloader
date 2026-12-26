@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "revision": 0,
+  "enabled": false,
+  "observe_only": false,
+  "limits": {
+    "categories": ["ground_pickables", "enemy_corpses", "world_chests"],
+    "max_radius_m": 8.0,
+    "events_per_player_pass": 2,
+    "events_per_tick": 4
+  },
+  "players": {}
+}

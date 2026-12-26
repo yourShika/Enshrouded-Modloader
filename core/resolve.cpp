@@ -98,18 +98,18 @@ namespace Esl
                 if (!Contains(m_input.enabled, package.Id()))
                     return Drop(package, "disabled", "Im Profil ausgeschaltet.");
                 if (!package.readable)
-                    return Drop(package, "bad_manifest", "Das Paket ist beschädigt oder für einen neueren Loader gemacht (Feld \"" +
+                    return Drop(package, "bad_manifest", "Das Paket ist beschädigt oder für einen neueren ESL Loader gemacht (Feld \"" +
                                 package.error + "\"). Bitte neu installieren.");
                 if (!CheckId(package))
                     return;
                 if (m_input.server ? !manifest.server : !manifest.client)
-                    return Drop(package, "wrong_side", m_input.server ? "Dieser Mod läuft nur im Spielclient."
-                                                                      : "Dieser Mod läuft nur auf dem Server.");
+                    return Drop(package, "wrong_side", m_input.server ? "Diese Mod ist nur für das Spiel."
+                                                                      : "Diese Mod ist nur für den Server.");
                 if (const std::string problem = m_input.checkFiles(package); !problem.empty())
                     return Drop(package, "bad_file", problem);
                 if (Contains(m_input.quarantine, package))
-                    return Drop(package, "quarantined", "Das Spiel endete, während dieser Mod geladen oder gestartet wurde. "
-                                "Bitte im Launcher wieder freigeben. Passiert es noch einmal: den Mod aktualisieren.");
+                    return Drop(package, "quarantined", "Das Spiel endete, während diese Mod geladen oder gestartet wurde. "
+                                "Du kannst die Sperre im ESL Loader aufheben. Passiert es noch einmal: die Mod aktualisieren.");
                 if (m_input.allowed && !Contains(*m_input.allowed, package))
                     return Drop(package, "fallback_off", "Nach einem Absturz beim letzten Start vorerst ausgelassen.");
                 for (const std::string& id : manifest.replaces)
@@ -138,10 +138,10 @@ namespace Esl
                     return {};
                 for (const Foreign& foreign : m_input.foreign)
                     if (Contains(foreign.groups, "autoloot"))
-                        return foreign.name + " sammelt ebenfalls automatisch. Bitte nur einen der beiden Mods aktivieren.";
+                        return foreign.name + " sammelt ebenfalls automatisch. Du findest sie unter \"Andere Loader\".";
                 for (const Package& other : m_packages)
                     if (&other != &package && other.state.empty() && Contains(other.manifest.groups, "autoloot"))
-                        return "\"" + other.manifest.id + "\" sammelt ebenfalls automatisch. Bitte nur einen der beiden Mods aktivieren.";
+                        return "\"" + other.manifest.id + "\" sammelt ebenfalls automatisch. Bitte nur eine der beiden Mods einschalten.";
                 return {};
             }
 
@@ -150,12 +150,12 @@ namespace Esl
             {
                 const Manifest& manifest = package.manifest;
                 if (!InRange(m_input.loaderVersion, manifest.loaderRange))
-                    return "Braucht den Enshrouded Modloader in Version " + manifest.loaderRange + ".";
+                    return "Benötigt ESL Loader in Version " + manifest.loaderRange + ".";
                 if (manifest.blockUntested && !package.testedBuild)
-                    return "Ist für diesen Stand des Spiels nicht freigegeben.";
+                    return "Ist für diesen Stand des Spiels nicht gemacht.";
                 for (const Dependency& need : manifest.needs)
                     if (const Package* other = Open(need.id); other == nullptr || !InRange(other->manifest.version, need.range))
-                        return "Braucht den Mod \"" + need.id + "\"" + (need.range.empty() ? "" : " in Version " + need.range) + ".";
+                        return "Benötigt die Mod \"" + need.id + "\"" + (need.range.empty() ? "" : " in Version " + need.range) + ".";
                 return {};
             }
 
@@ -292,14 +292,14 @@ namespace Esl
         {
             const std::wstring file = Below(folder, path);
             if (!FileExists(file))
-                return "Die Datei \"" + path + "\" fehlt. Bitte den Mod neu installieren.";
+                return "Die Datei \"" + path + "\" fehlt. Bitte die Mod neu installieren.";
             if (!IsDll(path))
                 continue;
             std::string data;
             if (ReadFileBytes(file, data, kMaxBinaryFile) != ReadResult::Ok)
                 return "Die Datei \"" + path + "\" ist nicht lesbar.";
             if (Sha256Hex(data.data(), data.size()) != hash)
-                return "Die Datei \"" + path + "\" wurde verändert. Bitte den Mod neu installieren.";
+                return "Die Datei \"" + path + "\" wurde verändert. Bitte die Mod neu installieren.";
             if (!IsX64Dll(data))
                 return "Die Datei \"" + path + "\" ist keine 64-Bit-DLL.";
             if (path == package.manifest.entryFile)

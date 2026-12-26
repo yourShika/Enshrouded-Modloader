@@ -80,9 +80,19 @@ internal static class Packages
     public static List<ZipItem> ServerMod() => WithSettings(FromExample("esl.mod.server.json"), Text("""
         {"schema": 1, "fields": [
           {"file": "loot_server_settings.json", "key": "enabled", "type": "bool", "label": {"de": "Automatisches Sammeln auf diesem Server"},
-           "help": {"de": "Gilt nur für Spieler, die du unter „Freigaben“ auf ihren Wunsch freigegeben hast."}, "default": false, "live": true},
-          {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur beobachten"}, "default": false, "live": true}]}
+           "help": {"de": "Gilt nur für Spieler, die du unter „Für wen?“ auf ihren Wunsch eingeschaltet hast."}, "default": false, "live": true},
+          {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur prüfen, nichts einsammeln"}, "default": false, "live": true}]}
         """));
+
+    /// <summary>A loader from 0.11.0 on: only the one for the game has the overlay.</summary>
+    public static List<ZipItem> NewLoader(Side side)
+    {
+        List<ZipItem> files = Loader(0).Where(f => !f.Name.EndsWith(".sha256.txt", StringComparison.Ordinal) && f.Name != "dinput8.dll").ToList();
+        files.Add(new ZipItem("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "", true, Proxy.ProductName, (0, 11, 0))));
+        if (side == Side.Client)
+            files.Add(new ZipItem("esl/loader/overlay/esl_overlay.dll", FakeDll.Build(new[] { "EslOverlaySet1" }, "overlay")));
+        return files;
+    }
 
     public static List<ZipItem> Loader(ushort patch = 0, string product = Proxy.ProductName)
     {
@@ -105,6 +115,45 @@ internal static class Packages
         return Zip(Core.Files.List(folder).Where(f => f != userFile && !f.StartsWith(userFile + "/", StringComparison.Ordinal))
             .Select(f => new ZipItem($"mods/{id}/{f}", File.ReadAllBytes(Core.Files.Join(folder, f)))));
     }
+}
+
+/// <summary>The profiles that versions up to 0.9 wrote with the first installation.</summary>
+internal static class OldProfiles
+{
+    /// <summary>Both mods of the client as 0.9 left them: four ready-made profiles and no mode.json.</summary>
+    public static TestInstall Install()
+    {
+        TestInstall test = new TestInstall().WithLoader();
+        test.Add(Packages.FromExample("esl.mod.json"));
+        test.Add(Packages.FromExample("esl.mod.minimap.json"));
+        File.Delete(test.PathOf("esl/profiles/standard.json"));
+        File.Delete(test.PathOf("esl/state/mode.json"));
+        Write(test, "vanilla", "Vanilla");
+        Write(test, "nur-minimap", "Nur Minimap", "minimap_mod");
+        Write(test, "nur-loot", "Nur Loot", "loot_mod");
+        Write(test, "beide", "Beide", "minimap_mod", "loot_mod");
+        return test;
+    }
+
+    /// <summary>The same beside other loaders: Shroudtopia is set to inactive, and the only mod of Greeneye Loader is off.</summary>
+    public static TestInstall WithOtherLoaders()
+    {
+        TestInstall test = Install();
+        test.Write("shroudtopia.dll", "x");
+        test.Write("winmm.dll", Packages.Text("shroudtopia.dll"));
+        test.Write("shroudtopia.json", """{"active": false, "mods": {"minimap_mod": {"active": true}}}""");
+        test.Write("mods/minimap_mod/minimap_mod.dll", "x");
+        test.Write("mods/minimap_mod/mod.json", """{"id": "minimap_mod", "name": "Embervale Minimap", "version": "0.4.46"}""");
+        test.Write("dbgcore.dll", System.Text.Encoding.Unicode.GetBytes("MZ Greeneye Loader"));
+        test.Write("greeneye/town-portal/mod.json", """{"id": "town-portal", "name": "Town Portals", "version": "2.0.10", "description": "Portals between two places.", "enabled": false}""");
+        return test;
+    }
+
+    public static void Write(TestInstall test, string id, string name, params string[] mods) => test.Write($"esl/profiles/{id}.json", Documents.ToBytes(new JsonObject
+    {
+        ["schema"] = 1, ["id"] = id, ["name"] = name, ["side"] = test.Install.Side.Id(),
+        ["mods"] = new JsonObject(mods.Select(m => KeyValuePair.Create(m, (JsonNode?)new JsonObject { ["enabled"] = true }))), ["template"] = id,
+    }));
 }
 
 /// <summary>A temporary game folder. The program in it is only a text file, unless a test needs a process.</summary>
@@ -169,14 +218,14 @@ internal sealed class TestInstall
     }
 
     /// <summary>Puts a real program under the name of the game, so that it can run.</summary>
-    public TestInstall WithRealProgram(int startTime, int saveTime)
+    public TestInstall WithRealProgram(int startTime, int saveTime, int queryPort = 0)
     {
-        string source = Path.Combine(Sources.Repository, "launcher", "tests", "FakeServer", "bin", Output.Configuration, "net8.0");
+        string source = Path.Combine(Sources.Repository, "launcher", "tests", "FakeServer", "bin", Output.Configuration, "net10.0");
         foreach (string file in Core.Files.List(source))
             Write(file, File.ReadAllBytes(Core.Files.Join(source, file)));
         if (Install.Side == Side.Client)
             Write("enshrouded.exe", File.ReadAllBytes(Path.Combine(source, "enshrouded_server.exe")));
-        Write("fake-server.txt", $"{startTime} {saveTime}");
+        Write("fake-server.txt", $"{startTime} {saveTime}" + (queryPort > 0 ? $" {queryPort}" : ""));
         return this;
     }
 }
@@ -198,18 +247,33 @@ internal static class Output
         return (code, json);
     }
 
-    public static (int Code, string Out, string Error) Run(string dataRoot, params string[] args)
+    /// <summary>The same with a text as its input. Returns everything that it printed.</summary>
+    public static (int Code, string Text) EslWithInput(TestInstall install, string input, params string[] args)
     {
-        string exe = Path.Combine(Sources.Repository, "launcher", "Esl.Cli", "bin", Configuration, "net8.0", "esl.exe");
+        (int code, string text, string error) = Run(install.DataRoot, args.Concat(new[] { "--install", install.Folder }).ToArray(), input);
+        return (code, text + error);
+    }
+
+    public static (int Code, string Out, string Error) Run(string dataRoot, params string[] args) => Run(dataRoot, args, null);
+
+    private static (int Code, string Out, string Error) Run(string dataRoot, string[] args, string? input)
+    {
+        string exe = Path.Combine(Sources.Repository, "launcher", "Esl.Cli", "bin", Configuration, "net10.0", "esl.exe");
         ProcessStartInfo start = new(exe)
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            RedirectStandardInput = input != null, StandardInputEncoding = input != null ? new UTF8Encoding(false) : null,
         };
         start.Environment["ESL_LAUNCHER_DATA"] = dataRoot;
         foreach (string arg in args)
             start.ArgumentList.Add(arg);
         using Process process = Process.Start(start)!;
+        if (input != null)
+        {
+            process.StandardInput.Write(input);
+            process.StandardInput.Close();
+        }
         Task<string> error = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();

@@ -30,6 +30,7 @@ public sealed class GameStart
             remarks.AddRange(Remarks(install, profile));
             ModeSwitch.UseProfile(install, profile.Id, changedBy);
         }
+        remarks.AddRange(BeforeServerStart(install));
         StartProgram();
         return remarks;
     }
@@ -38,22 +39,23 @@ public sealed class GameStart
     public string WithoutMods()
     {
         RefuseElevated();
-        if (Directory.Exists(install.EslDirectory))
+        // Where our loader cannot start, nobody switches it off: whoever sets it up later wants his mods on.
+        if (Proxy.StateOf(install) is ProxyState.Ours or ProxyState.Off && !install.IsCoreMissing)
         {
             using (Operation.Begin(install))
                 ModeSwitch.SwitchOff(install, changedBy);
         }
-        else if (Processes.IsRunning(install.ExePath))
+        else
         {
-            throw new EslException(ExitCode.GameRunning, $"Der {install.Side.Title()} läuft schon.");
+            Processes.RequireStopped(install.ExePath, $"{install.Side.Subject()} läuft schon.");
         }
-        string text = OffText(install);
+        string text = string.Join(" ", BeforeServerStart(install).Prepend(OffText(install)));
         StartProgram();
         return text;
     }
 
     /// <summary>
-    /// "Vanilla" is only said if nothing else was found: also no switched-off entry of foreign.json and no DLL
+    /// "Ohne Mods" is only said if nothing else was found: also no switched-off entry of foreign.json and no DLL
     /// that our own dinput8.dll still starts for others.
     /// </summary>
     private static string OffText(Installation install)
@@ -64,11 +66,11 @@ public sealed class GameStart
             active.AddRange(Proxy.ChainedDlls(install).Select(d => $"{d} (über dinput8-chain.ini)"));
         List<string> inactive = foreign.Hits.Where(h => !h.Active).Select(h => h.Name).ToList();
         if (active.Count + inactive.Count == 0)
-            return "Vanilla: Es wurden keine Mods und keine anderen Loader gefunden.";
-        return "Eigene Mods aus."
-            + (active.Count == 0 ? "" : $" Fremde Loader sind noch aktiv: {string.Join(", ", active)}.")
+            return "Ohne Mods. Andere Loader wurden nicht gefunden.";
+        return "Die Mods des ESL Loaders sind aus."
+            + (active.Count == 0 ? "" : $" Andere Loader starten trotzdem: {string.Join(", ", active)}.")
             + (inactive.Count == 0 ? "" : $" Vorhanden, aber ausgeschaltet: {string.Join(", ", inactive)}.")
-            + " Ein völlig unverändertes Spiel ist damit nicht nachgewiesen.";
+            + " Mehr dazu steht unter „Andere Loader“.";
     }
 
     /// <summary>What the user should know before a start: needs of the other side and mods that will not load.</summary>
@@ -88,6 +90,21 @@ public sealed class GameStart
         .Select(c => c.Manifest).OfType<Manifest>()
         .Where(m => m.CounterpartRequired && profile.IsEnabled(m.Id))
         .Select(m => $"„{m.Name}“ wird auch auf der Gegenseite gebraucht. {m.CounterpartNote}").ToList();
+
+    /// <summary>
+    /// For a server: saves the world and names what the server would not accept in its settings. Both are only
+    /// remarks: a later version may accept more than this program knows. Nothing for the game.
+    /// </summary>
+    public static List<string> BeforeServerStart(Installation install)
+    {
+        if (install.Side != Side.Server)
+            return new List<string>();
+        ServerSettings settings = ServerConfig.Read(install);
+        List<string> remarks = settings.Problems.Prepend(settings.Problem).Append(WorldBackups.BeforeStart(install)).Where(r => r.Length > 0).ToList();
+        if (settings.Problem.Length + settings.Problems.Count > 0)
+            remarks.Insert(0, "Der Server beendet sich vielleicht gleich wieder, weil etwas in seinen Einstellungen nicht stimmt:");
+        return remarks;
+    }
 
     // An elevated game ignores the overlay layers of the mods, and Steam would pass the rights on.
     private static void RefuseElevated()

@@ -17,6 +17,11 @@ public static class ModStore
     public static Manifest? Find(Installation install, string id) =>
         Load(install).FirstOrDefault(c => c.Folder == id)?.Manifest;
 
+    /// <summary>The name of a mod or of the loader. A mod that was removed still has it in the backup of its files.</summary>
+    public static string NameOf(Installation install, string id) => id == Installation.LoaderOwner ? Proxy.DisplayName
+        : Find(install, id)?.Name ?? Backups.List(install).Where(b => b.Mod == id)
+            .Select(b => Documents.Read(Path.Combine(b.PathOf(install, $"esl/mods/{id}"), Manifest.FileName), null).Root?.Text("name") ?? "").FirstOrDefault(n => n.Length > 0) ?? id;
+
     /// <summary>Like Find, but an unknown mod is an error for the user.</summary>
     public static Manifest Require(Installation install, string id) => Find(install, id)
         ?? throw new EslException(ExitCode.Usage, $"Die Mod „{id}“ ist nicht installiert.");

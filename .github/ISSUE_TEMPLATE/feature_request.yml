@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something the modloader or the launcher should do.
+description: Suggest something ESL Loader should do.
 labels: [enhancement]
 body:
   - type: textarea
@@ -18,8 +18,8 @@ body:
     attributes:
       label: Where
       options:
-        - label: Launcher window
+        - label: The window
         - label: Command line esl.exe
-        - label: Loader
+        - label: Inside the game
         - label: Dedicated server
         - label: Interface for mods (SDK)

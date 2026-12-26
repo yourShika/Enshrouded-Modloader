@@ -38,7 +38,7 @@ public static class LegacyExport
         if (copies.Count == 0)
             return copies;
         string source = Path.Combine(install.DataOf(ModId), "cave_trails");
-        ForeignEdits.Write(install, Backups.NewName(install), copies.Select(c => ($"{TargetFolder}/{c.File}", Files.ReadAll(Path.Combine(source, c.File)))).ToList(), "export-legacy");
+        ForeignEdits.Write(install, Backups.NewName(install), copies.Select(c => ($"{TargetFolder}/{c.File}", Files.ReadAll(Path.Combine(source, c.File)))).ToList(), "export-legacy", "Höhlenkarten in die alte Minimap kopiert");
         foreach (TrailCopy copy in copies)
             File.SetLastWriteTimeUtc(Files.Join(install.Root, $"{TargetFolder}/{copy.File}"), File.GetLastWriteTimeUtc(Path.Combine(source, copy.File)));
         return copies;

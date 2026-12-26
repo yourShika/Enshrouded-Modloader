@@ -13,7 +13,7 @@ public static class Diagnosis
 
     private static readonly string[] StateFiles =
     {
-        "mode.json", "session.json", "status.json", "last_good.json", "quarantine.json", "ledger.json", "journal.json",
+        "mode.json", "session.json", "status.json", "last_good.json", "quarantine.json", "menu_note.json", "ledger.json", "journal.json",
     };
 
     /// <summary>Writes the zip. Returns the names of the files in it.</summary>
@@ -63,7 +63,7 @@ public static class Diagnosis
     private static string Overview(Installation install)
     {
         StringBuilder text = new();
-        text.AppendLine($"Modloader: {typeof(Diagnosis).Assembly.GetName().Version?.ToString(3)}");
+        text.AppendLine($"ESL Loader: {typeof(Diagnosis).Assembly.GetName().Version?.ToString(3)}");
         text.AppendLine($"Windows: {Environment.OSVersion.Version}");
         text.AppendLine($"Ziel: {install.Side.Title()}, Build {install.BuildText}");
         text.AppendLine($"Programm: {install.ExeName}, {new FileInfo(install.ExePath).Length} Bytes");
@@ -76,7 +76,7 @@ public static class Diagnosis
             text.AppendLine($"Mod {mod.Id} {mod.Version}: {mod.Text}{(mod.IsUntested ? ", nicht geprüft" : "")}. {mod.Detail}");
         ForeignReport foreign = ForeignScanner.Scan(install);
         foreach (ForeignHit hit in foreign.Hits)
-            text.AppendLine($"Fremd: {hit.Name} ({hit.File}), {(!hit.Active ? "inaktiv" : ForeignScanner.IsIdleShroudtopia(install.Root, hit) ? "lädt keine Mods" : "aktiv")}");
+            text.AppendLine($"Fremd: {hit.Name} ({hit.File}), {(hit.Active ? "aktiv" : "inaktiv")}");
         foreach (string proxy in foreign.UnknownProxies)
             text.AppendLine($"Fremd: unbekannte Datei {proxy}");
         foreach (VerifyFinding finding in Verifier.Run(install))

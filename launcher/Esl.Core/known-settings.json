@@ -1,0 +1,75 @@
+{
+  "shroudtopia": {
+    "bootDelay": { "label": "Wartezeit nach dem Start (Millisekunden)", "help": "So lange wartet Shroudtopia, bevor es die Mods lädt.", "min": 0 },
+    "enableLogging": { "label": "Protokoll schreiben", "help": "Schreibt „shroudtopia.log“ in den Ordner." },
+    "logLevel": { "label": "Wie genau das Protokoll ist" },
+    "updateDelay": { "label": "Pause zwischen zwei Prüfungen (Millisekunden)", "min": 0 }
+  },
+  "shroudtopia/basics": {
+    "no_stamina_loss": { "label": "Ausdauer geht nicht zu Ende" },
+    "no_fall_damage": { "label": "Kein Schaden durch Stürze" },
+    "inf_item_use": { "label": "Gegenstände werden nicht verbraucht" },
+    "no_resource_cost": { "label": "Bauen und Herstellen kostet nichts" },
+    "unlock_blueprints": { "label": "Alle Baupläne freigeschaltet" },
+    "inf_item_split": { "label": "Stapel endlos teilen" }
+  },
+  "shroudtopia/minimap_mod": {
+    "position": { "label": "Platz auf dem Bildschirm", "choices": { "top-right": "Oben rechts", "middle-right": "Mitte rechts", "bottom-right": "Unten rechts" } },
+    "toggle_key": { "label": "Taste: Minimap ein und aus", "help": "Zum Beispiel F10, insert, home oder pageup." },
+    "render_camera_fallback": { "label": "Position ersatzweise aus dem Bild lesen" },
+    "debug_logging": { "label": "Ausführliches Protokoll" },
+    "map_sample_step": { "label": "Feinheit der Karte", "min": 1 },
+    "max_icons": { "label": "Höchstzahl der Symbole", "min": 0 }
+  },
+  "greeneye/auto-loot": {
+    "enabled": { "label": "Automatisch einsammeln" },
+    "radius": { "label": "Reichweite (Meter)", "min": 1, "max": 50 },
+    "items": { "label": "Beute, die am Boden liegt" },
+    "corpses": { "label": "Besiegte Gegner plündern" },
+    "harvestables": { "label": "Wildpflanzen und reife Feldfrüchte ernten" },
+    "bosses": { "label": "Auch Bosse und Elitegegner plündern" },
+    "bases": { "label": "Auch innerhalb von Basen sammeln" },
+    "chests": { "label": "Truhen in der Welt öffnen", "help": "Auch Truhen mit Fallen. Die Falle löst dabei aus." },
+    "smashing": { "label": "Fässer, Kisten und Möbel zerschlagen" },
+    "hallchests": { "label": "Auch Truhen in den Hohlen Hallen öffnen" },
+    "questfinds": { "label": "Auch Gegenstände für Quests und einmalige Funde nehmen" },
+    "instant": { "label": "Beute kommt sofort ins Inventar" }
+  },
+  "greeneye/town-portal": {
+    "AllowInShroud": { "label": "Portale im Nebel (Shroud) erlauben", "help": "Gilt für alle in der Welt." },
+    "AllowInHollowHalls": { "label": "Portale in den Hohlen Hallen erlauben", "help": "Gilt für alle in der Welt." },
+    "DisableAutoClose": { "label": "Portal bleibt nach der Rückkehr offen", "help": "Sonst schließt es sich, sobald sein Besitzer vom Flammenaltar zurückkommt. Gilt für alle in der Welt." },
+    "ServerKeepAreas": { "label": "Umgebung der Portale bleibt geladen", "help": "Schalte es aus, wenn Spieler auf deinem Server nicht mehr zusammenpassen." },
+    "ServerKeepCreatures": { "label": "Tiere und Gegner an Portalen bleiben da", "help": "Auch wenn gerade niemand dort ist." },
+    "ServerFarView": { "label": "Umgebung auf der anderen Seite mitschicken", "help": "Der Gastgeber schickt jedem Spieler, was am anderen Ende seines Portals ist." },
+    "PortalWater": { "label": "Wasser fließt durch Portale", "help": "Liegt ein Ende halb unter Wasser, läuft es am anderen Ende heraus." },
+    "NoFun": { "label": "Scherze und Überraschungen der Mod abschalten", "help": "Auf dem Server gilt es für alle in der Welt." },
+    "LiveView": { "label": "Blick durch das Portal", "help": "Ausgewogen lässt Wasser weg, Schnell auch indirektes Licht. Automatisch wählt nach deiner Grafikkarte.", "choices": { "Auto": "Automatisch", "Full": "Voll", "Balanced": "Ausgewogen", "Fast": "Schnell", "Off": "Nur Standbilder" } },
+    "OpenPortalKey": { "label": "Taste: Portal öffnen", "help": "Zum Beispiel T, F5 oder Mouse4. Nach einem Komma kann eine Taste am Controller stehen: Pad:LB+Y. Mit NoPad bleibt der Controller frei." },
+    "InteractKey": { "label": "Taste: Portal benutzen", "help": "Auto nimmt die Taste, die im Spiel für „Interagieren“ eingestellt ist." },
+    "VoiceFeedback": { "label": "Deine Figur spricht, wenn sich kein Portal öffnen lässt", "help": "" },
+    "PortalQuality": { "label": "Aussehen der Portale", "help": "Automatisch richtet sich nach den Grafikeinstellungen des Spiels.", "choices": { "Auto": "Automatisch", "Low": "Einfach", "High": "Voll" } },
+    "PortalColor": { "label": "Farbe deines Portals", "help": "Alle sehen sie. Hat schon jemand in der Welt diese Farbe, bekommst du eine andere.", "choices": { "Auto": "Automatisch", "yellow": "Gelb", "blue": "Blau", "red": "Rot", "green": "Grün", "purple": "Lila", "orange": "Orange", "cyan": "Cyan", "pink": "Rosa", "white": "Weiß", "lime": "Limette", "teal": "Blaugrün", "magenta": "Magenta", "brown": "Braun", "navy": "Marineblau", "olive": "Oliv", "maroon": "Weinrot" } }
+  },
+  "autolootcoop": {
+    "Enabled": { "label": "Mod eingeschaltet", "switch": true },
+    "Radius": { "label": "Reichweite (Meter)", "help": "Im Spiel üblich sind 1,75.", "min": 1, "max": 50 },
+    "SkillRadius": { "label": "Reichweite, solange du E hältst (Meter)", "help": "Ein Wert unter der normalen Reichweite zählt wie diese.", "min": 1, "max": 50 },
+    "InstantLoot": { "label": "Beute kommt sofort ins Inventar", "help": "Sonst fliegt sie erst zu dir, wie im Spiel üblich.", "switch": true },
+    "HideLootPrompt": { "label": "Hinweis „E halten“ ausblenden", "help": "", "switch": true },
+    "AutoLootCorpses": { "label": "Besiegte Gegner und tote Tiere plündern", "help": "Truhen öffnest du weiter selbst.", "switch": true },
+    "CorpseIgnoreSight": { "label": "Auch Gegner hinter Wänden und Felsen", "help": "", "switch": true },
+    "PlantIgnoreSight": { "label": "Auch Pflanzen, die verdeckt sind", "help": "", "switch": true },
+    "AutoLootPlants": { "label": "Wilde Pflanzen und Büsche ernten", "help": "", "switch": true },
+    "HarvestOwnCrops": { "label": "Reife Feldfrüchte ernten, solange du E hältst", "help": "Unreife bleiben stehen.", "switch": true },
+    "CorpseLootDelay": { "label": "Wartezeit bei besiegten Gegnern (Sekunden)", "help": "Besondere Beute entsteht erst beim Öffnen. Der Autor rät, nicht weit unter 1 zu gehen.", "min": 0, "max": 5 },
+    "BlacklistObjects": { "label": "Pflanzen und Wesen, die liegen bleiben", "help": "Namen aus „AutolootCoop-LootList.txt“, mit Komma getrennt. Ein Teil des Namens genügt." },
+    "BlacklistItems": { "label": "Gegenstände, die liegen bleiben", "help": "Namen aus „AutolootCoop-LootList.txt“, mit Komma getrennt. Ein Teil des Namens genügt." },
+    "ShareLoot": { "label": "Beute eines Gegners unter allen in der Nähe aufteilen", "help": "Einzelne Stücke wie Waffen bekommt einer davon, zufällig gewählt.", "switch": true },
+    "ShareRadius": { "label": "Wer beim Aufteilen als nah gilt (Meter)", "min": 0 },
+    "CloneSingleItems": { "label": "Waffen und Rüstung für jeden in der Nähe verdoppeln", "help": "Versuch des Autors, mit mehreren Spielern nicht bestätigt.", "switch": true },
+    "CorpseDebug": { "label": "Ausführliches Protokoll zu besiegten Gegnern", "help": "", "switch": true },
+    "LogFile": { "label": "Protokoll schreiben", "help": "", "switch": true },
+    "LogLoot": { "label": "Jede geplünderte Beute ins Protokoll schreiben", "help": "", "switch": true }
+  }
+}

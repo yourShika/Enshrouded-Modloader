@@ -32,8 +32,8 @@ public sealed class Operation : IDisposable
             ?? throw new EslException(ExitCode.OtherOperationRunning, "Eine andere Installation läuft gerade.");
         try
         {
-            if (!(whileRunning && !Journal.Exists(install)) && Processes.IsRunning(install.ExePath))
-                throw new EslException(ExitCode.GameRunning, $"Der {install.Side.Title()} läuft noch. Bitte zuerst beenden.");
+            if (!whileRunning || Journal.Exists(install))
+                Processes.RequireStopped(install.ExePath, $"{install.Side.Subject()} läuft noch. Bitte zuerst beenden.");
             return new Operation(install, held) { Recovered = Journal.Recover(install) };
         }
         catch
@@ -58,7 +58,7 @@ public sealed class Operation : IDisposable
         }
         catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
         {
-            return new CutOffOperation("", $"Eine Installation ist nicht abgeschlossen. Bis dahin lädt der Modloader keine Mods. {e.Message}");
+            return new CutOffOperation("", $"Eine Installation ist nicht abgeschlossen. Bis dahin lädt ESL Loader keine Mods. {e.Message}");
         }
     }
 

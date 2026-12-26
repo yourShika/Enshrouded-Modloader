@@ -81,9 +81,9 @@ public static class DocumentTests
     public static void NewerSchemaIsReadButNeverWritten()
     {
         TestInstall test = new TestInstall().WithLoader();
-        test.Write("esl/state/mode.json", """{"schema": 2, "mode": "profile", "profile": "beide"}""");
+        test.Write("esl/state/mode.json", """{"schema": 2, "mode": "profile", "profile": "standard"}""");
         Check.That(!ModeSwitch.Read(test.Install).On, "a newer mode.json counts as off");
-        Check.Fails(ExitCode.InternalError, () => ModeSwitch.UseProfile(test.Install, "beide", "cli"));
+        Check.Fails(ExitCode.InternalError, () => ModeSwitch.UseProfile(test.Install, "standard", "cli"));
         Check.That(test.Read("esl/state/mode.json").Contains("\"schema\": 2"));
     }
 
@@ -92,11 +92,11 @@ public static class DocumentTests
     {
         TestInstall test = new TestInstall().WithLoader();
         test.Write("esl/state/mode.json", "{ first");
-        ModeSwitch.UseProfile(test.Install, "beide", "cli");
+        ModeSwitch.UseProfile(test.Install, "standard", "cli");
         test.Write("esl/state/mode.json", "{ second");
-        ModeSwitch.UseProfile(test.Install, "beide", "cli");
+        ModeSwitch.UseProfile(test.Install, "standard", "cli");
         Check.Equal("{ first", test.Read("esl/state/mode.json.bad"));
-        Check.That(ModeSwitch.Read(test.Install) is { On: true, Profile: "beide" });
+        Check.That(ModeSwitch.Read(test.Install) is { On: true, Profile: "standard" });
     }
 
     [Test(1)]

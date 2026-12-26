@@ -39,15 +39,32 @@ internal sealed class UiThread : SynchronizationContext
 internal sealed class FakeDesktop : IDesktop
 {
     public string? Folder { get; set; }
-    public string? Package { get; set; }
+    public string[] Packages { get; set; } = Array.Empty<string>();
     public string? ReportFile { get; set; }
     public List<string> Opened { get; } = new();
+    public (string Text, bool IsSecret)? Copied { get; private set; }
+    /// <summary>What Windows answers instead of opening or copying something.</summary>
+    public Exception? Refusal { get; set; }
 
     public string? AskFolder(string title) => Folder;
-    public string? AskPackage() => Package;
+    public IReadOnlyList<string> AskPackages() => Packages;
     public string? AskReportFile(string suggestedName) => ReportFile;
-    public void ShowFolder(string path) => Opened.Add(path);
-    public void OpenUri(string uri) => Opened.Add(uri);
+    public void ShowFolder(string path) => Open(path);
+    public void OpenUri(string uri) => Open(uri);
+
+    public void CopyText(string text, bool isSecret)
+    {
+        if (Refusal != null)
+            throw Refusal;
+        Copied = (text, isSecret);
+    }
+
+    private void Open(string target)
+    {
+        if (Refusal != null)
+            throw Refusal;
+        Opened.Add(target);
+    }
 }
 
 /// <summary>The window without a window: presses buttons and reads what would be shown.</summary>
@@ -62,8 +79,16 @@ internal sealed class TestWindow
     {
         Shell = new ShellViewModel(Desktop, steamPath, dataRoot);
         Watch(Shell);
-        foreach (PageViewModel page in new PageViewModel[] { Shell.Mods, Shell.Settings, Shell.Exclusions, Shell.Permissions, Shell.ProfileList, Shell.Packages, Shell.Others, Shell.Log, Shell.Diagnosis })
-            Watch(page);
+        // Nobody asks the real server that perhaps runs on this PC.
+        Shell.AskServer = _ => null;
+        // The addresses of this PC belong into no picture.
+        Shell.ServerOverview.ReadJoin = install => JoinInfo.Of(install) with { LanAddresses = new[] { "192.168.0.20" } };
+        foreach (INotifyPropertyChanged part in new INotifyPropertyChanged[]
+        {
+            Shell.Mods, Shell.ModDetail, Shell.ModDetail.Settings, Shell.ModDetail.Exclusions, Shell.ModDetail.Players, Shell.Others, Shell.OtherDetail,
+            Shell.ServerOverview, Shell.ServerOverview.Backups, Shell.ServerRoles, Shell.ServerSettings, Shell.Help, Shell.Help.Installation, Shell.Help.Log, Shell.Help.Report,
+        })
+            Watch(part);
     }
 
     public ShellViewModel Shell { get; }
@@ -93,17 +118,47 @@ internal sealed class TestWindow
     public async Task Press(object owner, string command)
     {
         PropertyInfo property = owner.GetType().GetProperty(command) ?? throw new InvalidOperationException($"{owner.GetType().Name} has no {command}");
-        Pressed.Add($"{owner.GetType().Name}.{command}");
-        ((ICommand)property.GetValue(owner)!).Execute(null);
+        Pressed.Add($"{property.DeclaringType!.Name}.{command}");
+        ICommand button = (ICommand)property.GetValue(owner)!;
+        button.Execute(null);
         await Shell.Settled();
+        // Between two steps of one action nothing runs for a moment.
+        while (!button.CanExecute(null))
+        {
+            await Task.Delay(5);
+            await Shell.Settled();
+        }
     }
 
-    /// <summary>Goes to a page, like a click on the navigation.</summary>
+    /// <summary>Goes to a page of the navigation or a tab of the help.</summary>
     public async Task Show(PageViewModel page)
     {
-        Check.That(Shell.Pages.Contains(page), $"{page.Title} is not in the navigation");
-        Shell.SelectedPage = page;
+        if (Shell.Help.Tabs.Contains(page))
+        {
+            await Shell.Help.Show(page);
+        }
+        else
+        {
+            Shell.SelectedEntry = Shell.Entries.Where(e => e.Page == page).MinBy(e => e.Side == Shell.Side ? 0 : 1)!;
+        }
         await Shell.Settled();
+        Check.That(Shell.SelectedPage.Shown == page || Shell.Help.SelectedTab == page, $"{page.Title} is not shown");
+    }
+
+    /// <summary>Opens a mod from the list with one of its tabs, else with the first one.</summary>
+    public async Task ShowMod(string id, PageViewModel? part = null)
+    {
+        await Show(Shell.Mods);
+        await Shell.ModDetail.Show(id, part);
+        await Shell.Settled();
+        Check.That(Shell.SelectedPage.Shown == Shell.ModDetail && Shell.ModDetail.SelectedTab == (part ?? Shell.ModDetail.Tabs[0]), $"{id} is not shown");
+    }
+
+    /// <summary>Accepts the open dialog.</summary>
+    public async Task Accept()
+    {
+        Check.That(Shell.Dialog is { HasAccept: true, CanAccept: true }, "no dialog can be accepted");
+        await Press(Shell.Dialog!, nameof(DialogViewModel.AcceptCommand));
     }
 
     /// <summary>Changes a value like a text field or a list does.</summary>

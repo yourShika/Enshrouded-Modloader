@@ -1,0 +1,142 @@
+{
+  "name": "What the launcher switched off by a new file name is not there any more: both mods run",
+  "input": {
+    "side": "client",
+    "profile": {
+      "schema": 1,
+      "id": "test",
+      "name": "Test",
+      "side": "client",
+      "mods": {
+        "loot_mod": {
+          "enabled": true
+        },
+        "minimap_mod": {
+          "enabled": true
+        }
+      }
+    },
+    "manifests": [
+      {
+        "folder": "loot_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "loot_mod",
+          "name": "loot_mod",
+          "version": "2.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "loot_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [
+            {
+              "id": "minimap_mod",
+              "version": "<2.0.0",
+              "reason": "x"
+            }
+          ],
+          "groups": [
+            "autoloot"
+          ],
+          "replaces": [
+            {
+              "loader": "shroudtopia",
+              "id": "loot_mod"
+            }
+          ],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "loot_mod.dll": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "folder": "minimap_mod",
+        "manifest": {
+          "schema": 1,
+          "id": "minimap_mod",
+          "name": "minimap_mod",
+          "version": "2.0.0",
+          "sides": [
+            "client"
+          ],
+          "entry": {
+            "type": "esl-c",
+            "file": "minimap_mod.dll"
+          },
+          "abi": 1,
+          "loader": ">=0.9.0 <2.0.0",
+          "game": {
+            "tested": [
+              "27410447"
+            ],
+            "policy": "warn"
+          },
+          "requires": [],
+          "optional": [],
+          "conflicts": [],
+          "groups": [
+            "hud-minimap"
+          ],
+          "replaces": [
+            {
+              "loader": "shroudtopia",
+              "id": "minimap_mod"
+            }
+          ],
+          "counterpart": {
+            "required": false,
+            "note": {
+              "de": "Mitspieler brauchen nichts zu installieren."
+            }
+          },
+          "files": {
+            "minimap_mod.dll": "8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      }
+    ],
+    "foreignFiles": {
+      "winmm.dll": "MZ ... shroudtopia.dll ...",
+      "shroudtopia.dll": "MZ",
+      "shroudtopia.json": "{\"active\": true, \"mods\": {\"loot_mod\": {\"active\": true}}}",
+      "mods/loot_mod/mod.json.esl-aus": "{\"id\": \"loot_mod\", \"version\": \"1.0.0\"}",
+      "plugins/AutolootCoop.dll.esl-aus": "MZ AutolootCoop",
+      "dbgcore.dll.esl-aus": "MZ Greeneye Loader",
+      "mods/auto-loot-plus/mod.json.esl-aus": "{\"id\": \"auto-loot-plus\"}",
+      "greeneye/auto-loot/mod.json": "{\"id\": \"auto-loot\", \"enabled\": false}"
+    },
+    "quarantine": {
+      "schema": 1,
+      "mods": []
+    }
+  },
+  "expect": {
+    "order": [
+      "loot_mod",
+      "minimap_mod"
+    ],
+    "states": {
+      "loot_mod": "loaded",
+      "minimap_mod": "loaded"
+    }
+  }
+}

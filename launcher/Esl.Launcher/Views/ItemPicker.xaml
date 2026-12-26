@@ -1,30 +1,35 @@
 <UserControl x:Class="Esl.Launcher.Views.ItemPicker"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls">
     <StackPanel>
-        <TextBlock Style="{StaticResource Caption}" Text="Name oder Nummer" />
-        <TextBox Width="360" HorizontalAlignment="Left" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Gegenstand suchen" AutomationProperties.HelpText="{Binding Hint}" />
-        <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding Hint}" />
-        <ItemsControl ItemsSource="{Binding Hits}" Focusable="False" Margin="0,4,0,0">
+        <c:Field Header="Gegenstand suchen und hinzufügen" Help="{Binding Hint}">
+            <TextBox MaxWidth="360" MinWidth="240" HorizontalAlignment="Left" Width="360" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Gegenstand suchen" />
+        </c:Field>
+        <ItemsControl ItemsSource="{Binding Hits}" Margin="0,4,0,0" Visibility="{Binding Hits.Count, Converter={StaticResource VisibleIfAny}}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Style="{StaticResource Row}" Padding="0,7">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource Quiet}" Content="{Binding AllText}" Command="{Binding AddAllCommand}" Visibility="{Binding HasDoubles, Converter={StaticResource Visible}}"
-                                        AutomationProperties.Name="{Binding Title, StringFormat=Alle mit dem Namen {0} ausschließen}" />
-                                <Button Style="{StaticResource Quiet}" Content="Ausschließen" Command="{Binding AddCommand}" Visibility="{Binding CanAdd, Converter={StaticResource Visible}}"
-                                        AutomationProperties.Name="{Binding Title, StringFormat={}{0} ausschließen}" />
-                                <TextBlock Style="{StaticResource Muted}" Margin="8,0" VerticalAlignment="Center" Text="schon ausgeschlossen" Visibility="{Binding IsPresent, Converter={StaticResource Visible}}" />
+                    <Border Style="{StaticResource Row}" Padding="0,8">
+                        <DockPanel MinHeight="28">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,-8,0">
+                                <Button Style="{StaticResource Quiet}" Content="Einzeln auswählen" Command="{Binding SplitCommand}" Visibility="{Binding IsGroup, Converter={StaticResource Visible}}"
+                                        AutomationProperties.Name="{Binding Title, StringFormat={}{0}: einzeln auswählen}" />
+                                <Button Style="{StaticResource Quiet}" c:Ui.Glyph="&#xE710;" Content="Hinzufügen" Command="{Binding AddCommand}" Visibility="{Binding CanAdd, Converter={StaticResource Visible}}"
+                                        AutomationProperties.Name="{Binding Title, StringFormat={}{0} hinzufügen}" />
+                                <StackPanel Orientation="Horizontal" Margin="8,0" Visibility="{Binding IsPresent, Converter={StaticResource Visible}}">
+                                    <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource FontIconSmall}" Margin="0,0,6,0" Foreground="{DynamicResource Good}" Text="&#xE73E;" />
+                                    <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="Auf der Liste" />
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel>
+                            <StackPanel VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource Body}" Text="{Binding Title}" />
-                                <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding Detail}" />
+                                <TextBlock Style="{StaticResource Muted}" Text="{Binding Detail}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <Button Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="-8,4,0,0" Content="{Binding MoreText}" Command="{Binding MoreCommand}" Visibility="{Binding HasMore, Converter={StaticResource Visible}}" />
     </StackPanel>
 </UserControl>

@@ -3,6 +3,11 @@ using Esl.Core;
 
 if (ConsoleSignal.RunAsHelper(args) is int helperCode)
     return helperCode;
+if (args is ["--version"])
+{
+    Console.WriteLine($"ESL Loader {typeof(Output).Assembly.GetName().Version!.ToString(3)}");
+    return 0;
+}
 
 Output output = new();
 string? error = null;

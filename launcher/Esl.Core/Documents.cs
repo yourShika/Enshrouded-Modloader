@@ -55,9 +55,9 @@ public static class Documents
             Touch(node);
             return node as JsonObject ?? throw new JsonException("not an object");
         }
-        catch (ArgumentException e)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
-            throw new JsonException("not UTF-8 or a key appears twice", e);
+            throw new JsonException("not UTF-8, a key appears twice or a text holds half an emoji", e);
         }
     }
 
@@ -155,7 +155,7 @@ public static class Documents
     internal static void CheckSize(string path, JsonObject root)
     {
         if (ToBytes(root).Length > MaxSharedBytes)
-            throw new EslException(ExitCode.Usage, $"Nicht gespeichert: „{Path.GetFileName(path)}“ wäre dann größer als {MaxSharedBytes / 1024 / 1024} MB, und so große Dateien lesen Modloader und Mods nicht. Bitte zuerst Einträge entfernen.");
+            throw new EslException(ExitCode.Usage, $"Nicht gespeichert: „{Path.GetFileName(path)}“ wäre dann größer als {MaxSharedBytes / 1024 / 1024} MB, und so große Dateien lesen ESL Loader und die Mods nicht. Bitte zuerst Einträge entfernen.");
     }
 
     /// <summary>Keeps a damaged file once under "&lt;file&gt;.bad".</summary>
@@ -165,7 +165,7 @@ public static class Documents
             Files.Copy(path, path + ".bad");
     }
 
-    // JsonNode reports a double key only when an object is used for the first time.
+    // JsonNode reports a double key only when an object is used for the first time, and bad text when it is read.
     private static void Touch(JsonNode? node)
     {
         if (node is JsonObject members)
@@ -177,6 +177,10 @@ public static class Documents
         {
             foreach (JsonNode? item in items)
                 Touch(item);
+        }
+        else if (node is JsonValue value)
+        {
+            value.TryGetValue(out string? _);
         }
     }
 }

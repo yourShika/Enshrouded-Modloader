@@ -6,7 +6,7 @@
   "authors": [
     "yourShika"
   ],
-  "license": "MIT",
+  "license": "LicenseRef-NonCommercial",
   "description": {
     "de": "Server-Teil: sammelt nur für Spieler, die der Verwalter auf deren Wunsch freigegeben hat."
   },

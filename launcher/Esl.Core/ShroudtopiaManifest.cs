@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Esl.Core;
 
@@ -24,13 +25,14 @@ internal static class ShroudtopiaManifest
     /// <summary>The hash list "files" is still empty.</summary>
     public static JsonObject Create(JsonObject mod, string entryFile)
     {
-        string id = mod.Text("id");
+        string original = mod.Text("id"), id = OwnId(original);
         JsonObject root = new()
         {
             ["schema"] = 1,
             ["id"] = id,
-            ["name"] = mod.Text("name", id),
+            ["name"] = mod.Text("name", original),
             ["version"] = FullVersion(mod.Text("version")),
+            ["authors"] = JsonAccess.ToArray(mod.Texts("authors") is { Count: > 0 } authors ? authors : new[] { mod.Text("author") }.Where(a => a.Length > 0)),
             ["description"] = new JsonObject { ["de"] = "Herkunft nicht geprüft. " + mod.Text("description") },
             ["stability"] = "experimental",
             ["sides"] = JsonAccess.ToArray(OwnMods.ContainsKey(id) ? new[] { "client" } : new[] { "client", "server" }),
@@ -39,11 +41,11 @@ internal static class ShroudtopiaManifest
             ["game"] = new JsonObject { ["tested"] = new JsonArray(), ["policy"] = "warn" },
             ["requires"] = new JsonArray(),
             ["conflicts"] = new JsonArray(),
-            ["replaces"] = new JsonArray(new JsonObject { ["loader"] = "shroudtopia", ["id"] = id }),
+            ["replaces"] = new JsonArray(new JsonObject { ["loader"] = "shroudtopia", ["id"] = original }),
             ["counterpart"] = new JsonObject { ["required"] = false, ["note"] = new JsonObject { ["de"] = "Dazu macht das Paket keine Angabe." } },
             ["imports"] = new JsonArray(new JsonObject
             {
-                ["kind"] = "json-block", ["from"] = "shroudtopia.json", ["pointer"] = $"/mods/{id}", ["to"] = "config/settings.json",
+                ["kind"] = "json-block", ["from"] = "shroudtopia.json", ["pointer"] = "/mods/" + original.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal), ["to"] = "config/settings.json",
             }),
             ["files"] = new JsonObject(),
             ["userFiles"] = new JsonArray(),
@@ -55,6 +57,10 @@ internal static class ShroudtopiaManifest
         }
         return root;
     }
+
+    // Shroudtopia takes any text, for example "Flight Mod". Here the id is also the name of a folder.
+    private static string OwnId(string text) =>
+        SafeNames.IsId(text) ? text : Regex.Replace(text.ToLowerInvariant(), "[^a-z0-9-]+", "_", RegexOptions.CultureInvariant).Trim('_', '-');
 
     // Shroudtopia allows "1.2". A text that is no number stays as it is and is refused by the check.
     private static string FullVersion(string text)

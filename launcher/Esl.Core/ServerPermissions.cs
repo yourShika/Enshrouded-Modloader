@@ -32,13 +32,15 @@ public sealed class ServerPermissions
     public const string AppliesWhen = "Läuft der Server mit diesem Profil und dieser Mod, gilt das innerhalb von 2 Sekunden, sonst ab dem nächsten Start mit dem Profil.";
 
     /// <summary>What a damaged file means and the way out.</summary>
-    public const string DamagedHelp = "Ein laufender Server nutzt so lange die letzten gültigen Freigaben. Berichtige die Datei oder lösche sie: Dann ist niemand mehr freigegeben.";
+    public const string DamagedHelp = "Ein laufender Server sammelt so lange für die Spieler, die zuletzt eingeschaltet waren. Berichtige die Datei oder lösche sie: Dann ist niemand mehr eingeschaltet.";
 
     /// <summary>The same if only entries of players are wrong: the server leaves out just them (contracts 11 rule 2).</summary>
     public const string PlayerHelp = "Der Server lässt nur die genannten Spieler aus, alles andere in der Datei gilt. Bitte berichtige die Datei.";
 
     /// <summary>May be stored, but the server part of this version does not collect it (contracts 11 rule 7).</summary>
     public const string WithoutEffect = "mined_drops";
+
+    private const string ObserveOnlyName = "Nur prüfen, nichts einsammeln";
 
     internal const string FileName = SchemaName + ".json";
 
@@ -85,12 +87,12 @@ public sealed class ServerPermissions
     public void Enable(string key, bool confirmed, IReadOnlyList<string>? categories)
     {
         if (!confirmed)
-            throw new EslException(ExitCode.Usage, "Ein Spieler wird nur freigegeben, wenn er zugestimmt hat. Bitte das bestätigen.");
+            throw new EslException(ExitCode.Usage, "Ein Spieler wird nur eingeschaltet, wenn er zugestimmt hat. Bitte das bestätigen.");
         Change(root =>
         {
             JsonObject players = root.Child("players");
-            // The first release is meant to work; later the main switch is left alone.
-            if (players.Count == 0)
+            // The first release is meant to work; later the main switch is left alone. A player who only got a name was no release.
+            if (!players.Any(p => (p.Value as JsonObject)?.Object("consent")?.Flag("confirmed_by_player") == true))
                 root["enabled"] = true;
             JsonObject player = players.Child(RequireKey(key));
             player["enabled"] = true;
@@ -100,12 +102,30 @@ public sealed class ServerPermissions
         });
     }
 
-    /// <summary>Why the server collects for nobody although a player is released; empty if it does.</summary>
-    public string WhyNothingIsCollected() => Limits() switch
+    /// <summary>Why the server collects for nobody although a player is released; empty if it does. target: as in ObserveOnlyNote.</summary>
+    public string WhyNothingIsCollected(string target) => Limits() switch
     {
         { Enabled: false } => "Gesammelt wird noch nicht: Der Server-Teil ist aus.",
-        { ObserveOnly: true } => "Gesammelt wird noch nicht: „Nur beobachten“ ist an.",
+        { ObserveOnly: true } => $"Gesammelt wird noch nicht: {ObserveOnlyNote(target)}",
         _ => "",
+    };
+
+    /// <summary>
+    /// For the command line: that the check-only switch is on, and the command that switches it off. target: the
+    /// options that lead to this server, else the command could change another one.
+    /// </summary>
+    public string ObserveOnlyNote(string target) =>
+        $"„{ObserveOnlyName}“ ist an. „esl players limits --observe-only off {target}{(Profiles.Active(install)?.Id == profile ? "" : $" --profile {profile}")}“ schaltet es aus.";
+
+    /// <summary>
+    /// These two belong to the page "Für wen?" of the window, and older packages explain them with the names of
+    /// its old pages.
+    /// </summary>
+    internal static SettingField InPlainWords(SettingField field) => field.Key switch
+    {
+        "enabled" => field with { Label = "Für eingeschaltete Spieler sammeln", Help = "Aus heißt: Der Server sammelt für niemanden, auch nicht für Spieler, die du unter „Für wen?“ eingeschaltet hast." },
+        "observe_only" => field with { Label = ObserveOnlyName, Help = "Zum Testen nach einem Update des Servers. Im Protokoll steht dann, ob die Mod noch passt.", Advanced = true },
+        _ => field,
     };
 
     public void Disable(string key) => ChangePlayer(key, player => player["enabled"] = false);
@@ -125,6 +145,15 @@ public sealed class ServerPermissions
         }
         if (label != null)
             player["label"] = label;
+    });
+
+    /// <summary>A name for telling players apart. One that is not in the file yet comes into it switched off and without consent.</summary>
+    public void SetLabel(string key, string label) => Change(root =>
+    {
+        JsonObject players = root.Child("players");
+        if (players[RequireKey(key)] is not JsonObject player)
+            players[RequireKey(key)] = player = new JsonObject { ["enabled"] = false, ["consent"] = new JsonObject { ["confirmed_by_player"] = false, ["at"] = Documents.Now() } };
+        player["label"] = label;
     });
 
     /// <summary>Switches one category of a player and leaves the others as the file has them now.</summary>
@@ -160,7 +189,7 @@ public sealed class ServerPermissions
     public static string RequireKey(string key) => key.Length == 18 && key.StartsWith("0x", StringComparison.Ordinal)
         && ulong.TryParse(key.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong number) && number != 0
         ? key.ToLowerInvariant()
-        : throw new EslException(ExitCode.Usage, "Der Spielerschlüssel hat die Form 0x und 16 Zeichen, zum Beispiel 0x0123456789abcdef.");
+        : throw new EslException(ExitCode.Usage, "Der Schlüssel eines Spielers hat die Form 0x und 16 Zeichen, zum Beispiel 0x0123456789abcdef.");
 
     private static JsonObject NewFile() => new()
     {
@@ -220,7 +249,7 @@ public sealed class ServerPermissions
 
     private static IReadOnlyList<string> CheckCategories(IReadOnlyList<string> categories) =>
         categories.FirstOrDefault(c => !AllCategories.Contains(c)) is string unknown
-            ? throw new EslException(ExitCode.Usage, $"„{unknown}“ ist keine Kategorie. Möglich sind: {string.Join(", ", AllCategories)}.")
+            ? throw new EslException(ExitCode.Usage, $"„{unknown}“ gibt es hier nicht. Möglich sind: {string.Join(", ", AllCategories)}.")
             : categories.Distinct().ToList();
 
     private static void Switch(JsonObject owner, string category, bool on)
@@ -233,7 +262,7 @@ public sealed class ServerPermissions
     private void ChangePlayer(string key, Action<JsonObject> change) => Change(root =>
     {
         if (root.Object("players")?[RequireKey(key)] is not JsonObject player)
-            throw new EslException(ExitCode.Usage, "Dieser Spieler ist noch nicht freigegeben.");
+            throw new EslException(ExitCode.Usage, "Dieser Spieler ist noch nicht eingeschaltet.");
         change(player);
     });
 

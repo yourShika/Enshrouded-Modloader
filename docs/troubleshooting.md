@@ -1,9 +1,9 @@
 # Troubleshooting
 
-The launcher window is in German. This page uses its labels as you see them, with the English meaning in brackets.
+The window of ESL Loader is in German. This page uses its labels as you see them, with the English meaning in brackets.
 
-- [The launcher does not start](#the-launcher-does-not-start)
-- [The launcher does not find the game](#the-launcher-does-not-find-the-game)
+- [ESL Loader does not start](#esl-loader-does-not-start)
+- [ESL Loader does not find the game](#esl-loader-does-not-find-the-game)
 - [A package is refused](#a-package-is-refused)
 - [The game starts, but a mod does not](#the-game-starts-but-a-mod-does-not)
 - [The game crashes](#the-game-crashes)
@@ -11,17 +11,18 @@ The launcher window is in German. This page uses its labels as you see them, wit
 - [Undo and remove](#undo-and-remove)
 - [Logs and the report](#logs)
 
-## The launcher does not start
+## ESL Loader does not start
 
-- Mostly the [.NET Desktop Runtime 8 (x64)](https://dotnet.microsoft.com/download/dotnet/8.0) is missing.
-- Windows warns about an unknown program because the launcher is not signed: **More info › Run anyway**. Only do that if
-  the zip is from the page of this project.
+- It needs Windows 10 version 1607 or newer, x64. It brings .NET along, you do not have to install it.
+- With the portable zip: extract the whole zip into a folder of its own first, then start `EslLoader.exe` there.
+- Windows warns about an unknown program because it is not signed: **More info › Run anyway**. Only do that if the file is
+  from the page of this project.
 - Do not run it as administrator. It then refuses to start the game, because the game must not get those rights.
 
-## The launcher does not find the game
+## ESL Loader does not find the game
 
 Press **Ordner wählen …** (choose folder) and take the folder with `enshrouded.exe`, or with `enshrouded_server.exe` for a
-server. The version of a copy outside Steam is only recognised for the tested builds 27410447 (game) and 27410843
+server. The button is also under **Hilfe › Installation** (help). The version of a copy outside Steam is only recognised for the tested builds 27410447 (game) and 27410843
 (server).
 
 ## A package is refused
@@ -29,7 +30,10 @@ server. The version of a copy outside Steam is only recognised for the tested bu
 | What it is about | What to do |
 | --- | --- |
 | the package of Minimap Plus or Loot Magnet for Shroudtopia | take the zip that ends in `-esl.zip` |
-| the zip was extracted, or a folder was chosen | choose the zip file itself |
+| the zip was extracted, or a folder was dropped | drop the zip file itself |
+| the package of another loader, for example Shroudtopia | extract it into the folder of the game or server; it then appears under **Andere Loader** (other loaders) |
+| another mod with the same id is installed | remove that one first, if you want to change |
+| an older version than the installed one | not refused, but you are asked: **Trotzdem installieren** (install anyway) |
 | the checksum does not fit | download the zip again; a `.sha256.txt` next to it must belong to it |
 | the game or the server is running | close it first |
 | a mod for the wrong side | a mod for the game does not go on the server, and the other way round |
@@ -43,33 +47,30 @@ server. The version of a copy outside Steam is only recognised for the tested bu
 other.dll
 ```
 
-Then install the modloader again. Whether the other mod works that way is not tested. More:
+Then set ESL Loader up again (**Hilfe › Installation**). Whether the other mod works that way is not tested. More:
 [loader.md](loader.md#andere-mods-mit-dinput8dll) (German).
 
 ## The game starts, but a mod does not
 
 Look at the page **Mods** while the game runs. It names the state of each mod, the reason and what helps.
 
-- **First start.** After the installation the mods are off. Press **Mit Profil starten** (start with profile), or **Server
-  starten** (start server) for a server, once. After that the profile also applies when you start in Steam or start the
-  server another way. Without the window, `esl profile use <id>` switches them on; add `--side server`
-  for a server.
-- **Ohne Mods starten** (start without mods) stays that way until you press **Mit Profil starten** or choose another
-  profile.
-- **wartet auf Neustart** (waits for a restart): something else is running than what is chosen now. Restart the game.
+- **Pausiert** (paused): the mod is on, but no mod starts at the moment. After **Ohne Mods spielen** (play without mods)
+  this stays so until you press **Mit Mods spielen** (play with mods), switch a mod on or choose another profile. Without the
+  window: `esl mods on`.
+- **Ab dem nächsten Start** (from the next start on): you switched this mod while the game was running. Restart the game.
 - **Konflikt** (conflict): another mod or loader does the same. If Shroudtopia still loads the old copy, open **Andere
-  Loader** (other loaders) and press **Shroudtopia ausschalten …**. This switches off all mods of Shroudtopia and can be
-  undone there. Only one mod may collect loot by itself.
+  Loader** (other loaders) and switch the mod or Shroudtopia off there. You can take that back. Only one mod may collect loot
+  by itself.
 - **Fehler** (error): often a file is missing or was changed. Install the mod again. Minimap Plus, Loot Magnet and mods
   in the format of Shroudtopia also need the current Microsoft Visual C++ 2015-2022 Redistributable (x64).
 - **nicht geprüft** (not tested): the mod was not tested with your game version. That alone does not stop it.
 - **No new log at all?** Then the loader did not run. `dinput8.dll` or `esl\loader\esl_core.dll` is missing or damaged.
-  **Diagnose** checks the installed files; install the modloader again.
+  Press **Reparieren** (repair) under **Hilfe › Installation**.
 - **A key does nothing or does two things:** another mod may use the same key, see the
-  [list of keys](kompatibilitaet.md#doppelte-tasten) (German). You can change the key under **Einstellungen** (settings).
+  [list of keys](kompatibilitaet.md#doppelte-tasten) (German). You can change the key with **Einstellungen** (settings) next to the mod.
 - **Settings are not accepted:** settings, profiles and lists may be 1 MB at most.
 
-All states with their meaning: [launcher.md](launcher.md#was-die-zustände-bedeuten) and, for `status.json`,
+All states with their meaning: [launcher.md](launcher.md#was-neben-einer-mod-steht) and, for `status.json`,
 [loader.md](loader.md#zustände-in-statusjson) (both German).
 
 ## The game crashes
@@ -77,13 +78,13 @@ All states with their meaning: [launcher.md](launcher.md#was-die-zustände-bedeu
 1. Start it once more. The loader leaves out the mod that was being loaded or started.
 2. The page **Mods** names the reason. **Sperre aufheben** (release) tries the mod again. A new version of the mod is
    also tried again.
-3. If that does not help: **Ohne Mods starten**.
+3. If that does not help: **Ohne Mods spielen**.
 
 Good to know:
 
 - If the game ends in its first 60 seconds without a clear culprit, the next start uses only the mods that worked last,
   or none. Ending it with the Task Manager in that time looks the same to the loader.
-- Start through Steam or the launcher. If you start `enshrouded.exe` directly, the game quits at once and Steam starts it
+- Start through Steam or ESL Loader. If you start `enshrouded.exe` directly, the game quits at once and Steam starts it
   again.
 - If a mod fails while its DLL is loaded, the game can hang for about a minute. You may end it; the next start leaves the
   mod out.
@@ -94,27 +95,34 @@ Every case of the safe start: [loader.md](loader.md#sicherer-start) (German).
 
 ## Dedicated server
 
-- **It collects for nobody.** That is the default. Allow it for a player who agreed, under **Freigaben** (permissions). It
-  also collects nothing while its server part is off or set to **Nur beobachten** (only watch).
-- **Server startet noch** (still starting): the world is loading, so no stop signal is sent yet. Wait and try again.
+- **It goes off by itself.** The page **Übersicht** (overview) of the server names the reason if it is known. More:
+  [server.md](server.md#wenn-der-server-gleich-wieder-ausgeht) (German).
+- **Loot Magnet collects for nobody.** That is the default. Open **Einstellungen** (settings) next to the mod, tab
+  **Für wen?** (for whom), and switch on the players who want it.
+- **Server startet …** (starting): the world is loading, so it cannot be stopped yet. Wait a moment.
 - **Stopping takes a while.** The server gets one signal and 90 seconds to save. **Sofort beenden …** (end at once) does
   not save, the last changes can be lost.
-- **The launcher cannot stop the server.** It only stops a server that it started itself.
-- **One server profile per world.** Otherwise the permissions also apply in the other world.
+- **ESL Loader cannot stop the server.** It only stops a server that it started itself.
+- **One server profile per world.** Otherwise the list of players also applies in the other world.
 - **Linux, Wine, Proton and AMP are not tested.** Wine loads a `dinput8.dll` of a program only with
   `WINEDLLOVERRIDES="dinput8=n,b"`.
 
 ## Undo and remove
 
-- **Last installation or removal:** **Pakete** (packages), **Rückgängig …** (undo). Pressed again, it brings the change
-  back.
-- **Shroudtopia on again:** **Andere Loader**, **Änderung zurücknehmen …** (take the change back).
+- **Last installation or removal:** **Hilfe › Installation**, **Zurücknehmen …** (take back). Pressed again, it brings the
+  change back.
+- **Shroudtopia on again:** switch it on under **Andere Loader**.
 - **Remove everything:** close the game. If you switched Shroudtopia off here and want it back, do the step above first.
-  Then **Pakete**, **Entfernen …** (remove) for each mod, and for the modloader last. Close the launcher and delete the
-  folder `esl` in the game folder. It only holds your profiles, settings, maps and logs. The backups are in
+  Then **Hilfe › Installation**, **Entfernen …** (remove) for each mod, and for ESL Loader last. Close the window and delete
+  the folder `esl` in the game folder. It only holds your profiles, settings, maps and logs. Uninstall the program under
+  "Apps" in the settings of Windows, or delete the extracted folder. The backups are in
   `%LOCALAPPDATA%\EnshroudedModloader`.
 - **Installed by hand:** delete `dinput8.dll` and the folder `esl`. Copy `esl\config` and `esl\data` before that if you
   want to keep your settings and maps.
+
+> [!IMPORTANT]
+> On a server, the folder `esl` also holds the backups of your world, in `esl\backups`. Copy them somewhere else before you
+> delete it.
 
 ## Logs
 
@@ -123,7 +131,7 @@ Every case of the safe start: [loader.md](loader.md#sicherer-start) (German).
 | `esl\logs\esl-client.log`, `esl-server.log` | every step of the last start; older ones end in `.1` to `.9` |
 | `esl\state\status.json` | what this start really did, with the state of each mod |
 
-The page **Protokoll** (log) shows the logs. **Diagnose**, **Bericht speichern …** (save report) packs the state, the profiles
+**Hilfe › Protokoll** (log) shows the logs. **Hilfe › Bericht**, **Bericht speichern …** (save report) packs the state, the profiles
 and the logs of the loader into one zip and replaces names, paths, Steam names and numbers, addresses, the server name,
 passwords and player keys. Without the window: `esl diag report.zip`.
 

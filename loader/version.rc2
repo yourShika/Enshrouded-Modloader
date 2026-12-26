@@ -21,7 +21,7 @@ BEGIN
             VALUE "FileDescription", ESL_TEXT
             VALUE "FileVersion", ESL_STRING(ESL_VERSION_TEXT)
             VALUE "InternalName", ESL_NAME
-            VALUE "LegalCopyright", "MIT License, (c) 2026 yourShika"
+            VALUE "LegalCopyright", "(c) 2026 yourShika, non-commercial license"
             VALUE "OriginalFilename", ESL_FILE
             VALUE "ProductName", "Enshrouded Modloader"
             VALUE "ProductVersion", ESL_STRING(ESL_VERSION_TEXT)

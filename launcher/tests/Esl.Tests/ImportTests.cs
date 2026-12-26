@@ -74,9 +74,9 @@ public static class ImportTests
 
         // Later, by the command "import": a profile that has a folder for the mod gets the file, too.
         test.Write("shroudtopia.json", """{"mods": {"minimap_mod": {"position": "top-left"}}}""");
-        test.Write("esl/config/beide/minimap_mod/other.json", "{}");
+        test.Write("esl/config/standard/minimap_mod/other.json", "{}");
         Check.Equal("copied,missing", string.Join(",", Installer.Import(test.Install, "minimap_mod").Select(i => i.Result)));
-        Check.Equal(test.Read(Template + "minimap_mod/settings.json"), test.Read("esl/config/beide/minimap_mod/settings.json"));
+        Check.Equal(test.Read(Template + "minimap_mod/settings.json"), test.Read("esl/config/standard/minimap_mod/settings.json"));
     }
 
     [Test(3)]
@@ -129,21 +129,21 @@ public static class ImportTests
 
         (int code, JsonObject json) = Output.Esl(test, "foreign", "shroudtopia-off");
         Check.Equal(2, code);
-        Check.That(json.Texts("messages").Any(m => m.Contains("other")), "names the mods that stop");
+        Check.That(json.Texts("messages")[0].StartsWith("„Shroudtopia“ ausschalten", StringComparison.Ordinal), json.Texts("messages")[0]);
         Check.Equal(text, test.Read("shroudtopia.json"));
         Check.Equal(0, Output.Esl(test, "foreign", "shroudtopia-off", "--allow-foreign-edit").Code);
         Check.Equal(text.Replace(":  true ,", ":  false ,"), test.Read("shroudtopia.json"));
         Check.That(!ForeignScanner.IsShroudtopiaActive(test.Folder));
         string off = test.Snapshot();
         (code, json) = Output.Esl(test, "foreign", "undo");
-        Check.That(code == 2 && json.Texts("messages").SingleOrDefault() == "Wird zurückgenommen: shroudtopia.json", string.Join(" ", json.Texts("messages")));
+        Check.That(code == 2 && json.Texts("messages").SingleOrDefault() == "Wird zurückgenommen: Shroudtopia ausgeschaltet (shroudtopia.json)", string.Join(" ", json.Texts("messages")));
         Check.Equal(off, test.Snapshot(), "only shown");
         Check.Equal(0, Output.Esl(test, "foreign", "undo", "--allow-foreign-edit").Code);
         Check.Equal(text, test.Read("shroudtopia.json"));
         Check.Equal(2, Output.Esl(test, "foreign", "undo").Code, "nothing left");
 
         // Shroudtopia rewrites its file; then only the switch goes back.
-        ForeignEdits.SwitchShroudtopiaOff(test.Install);
+        SwitchOff();
         test.Write("shroudtopia.json", """{"active":false,"n":2}""");
         ForeignEdits.Undo(test.Install);
         Check.Equal("""{"active":true,"n":2}""", test.Read("shroudtopia.json"));
@@ -151,13 +151,15 @@ public static class ImportTests
 
         // Without a file the default is on; undo removes the file again.
         File.Delete(test.PathOf("shroudtopia.json"));
-        ForeignEdits.SwitchShroudtopiaOff(test.Install);
+        SwitchOff();
         Check.That(!ForeignScanner.IsShroudtopiaActive(test.Folder));
         ForeignEdits.Undo(test.Install);
         Check.That(!File.Exists(test.PathOf("shroudtopia.json")));
         test.Write("shroudtopia.json", "{ damaged");
-        Check.Fails(ExitCode.InternalError, () => ForeignEdits.SwitchShroudtopiaOff(test.Install));
+        Check.Fails(ExitCode.Usage, SwitchOff);
         Check.Equal("{ damaged", test.Read("shroudtopia.json"));
+
+        void SwitchOff() => OtherLoaders.SwitchLoader(test.Install, OtherLoaders.Shroudtopia, false);
     }
 
     [Test(11)]

@@ -3,10 +3,13 @@ using Esl.Core;
 
 namespace Esl.ViewModels;
 
-/// <summary>Finds items by name or number, for the exclusion list and for the lists of single players.</summary>
+/// <summary>
+/// Finds items by name, for the list of the game and for the lists of single players. Many items of the game
+/// share a name and nobody can tell them apart, so they are one hit until the user wants to see each of them.
+/// </summary>
 public sealed class ItemPickerViewModel : ObservableObject
 {
-    private const int MaxHits = 50;
+    private const int FirstHits = 6, MoreHits = 30;
     private const int MinLetters = 2;
 
     private readonly Func<IReadOnlyList<Exclusion>, Task> add;
@@ -14,22 +17,50 @@ public sealed class ItemPickerViewModel : ObservableObject
     private IReadOnlySet<string> present = new HashSet<string>();
     private string searchText = "";
     private string hint = "";
+    private string moreText = "";
+    private string splitName = "";
+    private int room = FirstHits;
 
-    internal ItemPickerViewModel(Func<IReadOnlyList<Exclusion>, Task> add) => this.add = add;
+    internal ItemPickerViewModel(Func<IReadOnlyList<Exclusion>, Task> add)
+    {
+        this.add = add;
+        MoreCommand = new Command(() =>
+        {
+            room += MoreHits;
+            Search();
+        });
+    }
 
     public string SearchText
     {
         get => searchText;
         set
         {
-            if (Set(ref searchText, value ?? ""))
-                Search();
+            if (!Set(ref searchText, value ?? ""))
+                return;
+            splitName = "";
+            room = FirstHits;
+            Search();
         }
     }
 
     public ObservableCollection<ItemHit> Hits { get; } = new();
 
     public string Hint { get => hint; private set => Set(ref hint, value); }
+
+    /// <summary>Empty if every hit is to be seen.</summary>
+    public string MoreText
+    {
+        get => moreText;
+        private set
+        {
+            if (Set(ref moreText, value))
+                Raise(nameof(HasMore));
+        }
+    }
+
+    public bool HasMore => MoreText.Length > 0;
+    public Command MoreCommand { get; }
 
     internal void Show(ItemCatalog nextCatalog, IReadOnlySet<string> nextPresent)
     {
@@ -42,44 +73,67 @@ public sealed class ItemPickerViewModel : ObservableObject
     {
         string text = searchText.Trim();
         string? id = ItemCatalog.NormaliseId(text);
-        List<CatalogItem> found = id != null ? new List<CatalogItem> { catalog?.Find(id) ?? new CatalogItem(id, "", "", "", "") }
-            : text.Length < MinLetters ? new List<CatalogItem>() : catalog?.Search(text) ?? new List<CatalogItem>();
-        Hits.Sync(found.Take(MaxHits).Select(ToHit).ToList(), (shown, hit) => (shown.Title, shown.Detail, shown.IsPresent, shown.AllText) == (hit.Title, hit.Detail, hit.IsPresent, hit.AllText),
-            hit => hit, (_, _) => { });
-        Hint = catalog?.IsAvailable != true && id == null ? $"{ItemCatalog.MissingHint} Bis dahin geht es mit der Nummer, zum Beispiel 0xACB994B8."
-            : text.Length < MinLetters ? "Gib einen Namen oder eine Nummer ein."
-            : found.Count == 0 ? $"Kein Gegenstand passt zu „{text}“."
-            : found.Count > MaxHits ? $"{found.Count} Treffer, die ersten {MaxHits} sind zu sehen. Gib mehr vom Namen ein." : "";
+        bool hasNames = catalog?.IsAvailable == true;
+        List<ItemHit> found = id != null ? new List<ItemHit> { ToHit(new[] { catalog?.Find(id) ?? new CatalogItem(id, "", "", "", "") }, text) }
+            : text.Length < MinLetters || !hasNames ? new List<ItemHit>()
+            : catalog!.Search(text).GroupBy(i => i.Title, StringComparer.OrdinalIgnoreCase).OrderBy(g => Rank(g.Key, text))
+                .SelectMany(g => g.Key == splitName ? g.Select(i => ToHit(new[] { i }, text, i.Key)) : new[] { ToHit(g.ToList(), text) }).ToList();
+        // A button for one or two more would take as much room as they do.
+        int shownCount = found.Count <= room + 2 ? found.Count : room;
+        Hits.Sync(found.Take(shownCount).ToList(), (shown, hit) => (shown.Title, shown.Detail, shown.IsPresent, shown.Ids) == (hit.Title, hit.Detail, hit.IsPresent, hit.Ids), hit => hit, (_, _) => { });
+        MoreText = found.Count > shownCount ? $"Weitere anzeigen ({found.Count - shownCount})" : "";
+        Hint = !hasNames && id == null ? "Die Namen kommen aus deinem Spiel. Starte es einmal mit Loot Magnet, danach kannst du hier suchen."
+            : text.Length < MinLetters ? "Gib mindestens zwei Buchstaben ein."
+            : found.Count == 0 ? $"Kein Gegenstand passt zu „{text}“." : "";
     }
 
-    // Names are not unique in the game: doubles can be added together.
-    private ItemHit ToHit(CatalogItem item)
+    // What begins with the text first, then what contains it, then what only fits in English or by its internal name.
+    private static int Rank(string title, string text) => title.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : title.Contains(text, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+
+    private ItemHit ToHit(IReadOnlyList<CatalogItem> items, string text, string detail = "")
     {
-        List<CatalogItem> same = item.German.Length > 0 ? catalog!.WithName(item.German) : new List<CatalogItem>();
-        return new ItemHit(item.Title, string.Join(" · ", new[] { item.Category, item.Key, item.Id }.Where(t => t.Length > 0)), present.Contains(item.Id),
-            same.Count > 1 ? $"Alle {same.Count} mit diesem Namen" : "",
-            new Command(() => add(new[] { ToExclusion(item) })), new Command(() => add(same.Select(ToExclusion).ToList())));
+        CatalogItem first = items[0];
+        int known = items.Count(i => present.Contains(i.Id));
+        // Without this nobody understands why it was found.
+        if (detail.Length == 0 && !first.Title.Contains(text, StringComparison.OrdinalIgnoreCase) && first.English.Contains(text, StringComparison.OrdinalIgnoreCase))
+            detail = $"Englisch: {first.English}";
+        if (items.Count > 1)
+            detail = $"{items.Count} Gegenstände heißen so{(known > 0 && known < items.Count ? $", {known} davon {(known == 1 ? "steht" : "stehen")} schon auf der Liste" : "")}. {detail}".Trim();
+        return new ItemHit(first.Title, detail, known == items.Count, items.Count > 1, string.Join(" ", items.Select(i => i.Id)),
+            new Command(() => add(items.Select(ToExclusion).ToList())),
+            new Command(() =>
+            {
+                splitName = first.Title;
+                room = Math.Max(room, items.Count + FirstHits);
+                Search();
+            }));
     }
 
     private static Exclusion ToExclusion(CatalogItem item) => new(item.Id, item.German.Length + item.English.Length > 0 ? item.Title : "");
 }
 
-/// <summary>One item that was found. AllText is empty if its name is unique.</summary>
-public sealed record ItemHit(string Title, string Detail, bool IsPresent, string AllText, Command AddCommand, Command AddAllCommand)
+/// <summary>What was found: one item, or all that share a name.</summary>
+public sealed record ItemHit(string Title, string Detail, bool IsPresent, bool IsGroup, string Ids, Command AddCommand, Command SplitCommand)
 {
     public bool CanAdd => !IsPresent;
-    public bool HasDoubles => AllText.Length > 0;
 
     /// <summary>What a screen reader reads out for the row.</summary>
     public override string ToString() => Title;
 }
 
-/// <summary>One item in a list of exclusions.</summary>
-public sealed record ItemRow(string Id, string Name, Command RemoveCommand)
+/// <summary>A name on a list of what is never collected, with all its items that are on the list.</summary>
+public sealed record ItemRow(string Name, string Detail, string Ids, Command RemoveCommand)
 {
     /// <summary>What a screen reader reads out for the row.</summary>
     public override string ToString() => Name;
 
-    internal static string NameOf(ItemCatalog catalog, string id, string memo = "") =>
+    /// <summary>Memo: the name that was stored with the item, for one that the catalogue does not know.</summary>
+    internal static void Sync(ObservableCollection<ItemRow> rows, IEnumerable<(string Id, string Memo)> items, ItemCatalog catalog, Func<IReadOnlyList<string>, Task> remove) =>
+        rows.Sync(items.GroupBy(i => NameOf(catalog, i.Id, i.Memo), i => i.Id, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name: g.Key, Ids: g.ToList())).ToList(),
+            (row, item) => row.Name == item.Name && row.Ids == string.Join(" ", item.Ids),
+            item => new ItemRow(item.Name, item.Ids.Count > 1 ? $"{item.Ids.Count} Gegenstände heißen so" : "", string.Join(" ", item.Ids), new Command(() => remove(item.Ids))), (_, _) => { });
+
+    private static string NameOf(ItemCatalog catalog, string id, string memo) =>
         catalog.Find(id)?.Title ?? (memo.Length > 0 ? memo : ItemCatalog.UnknownName(id));
 }

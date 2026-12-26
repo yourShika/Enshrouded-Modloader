@@ -25,5 +25,8 @@ Rules that these cases fix where the contract leaves room:
 - Of several folders with one id only the folder with the name of the id counts, the others are
   `duplicate_id`. A single folder with another name than its id is `bad_manifest`.
 - A loader version outside `loader`, and an untested build with `policy: block`, are `missing_dep`.
+- A foreign mod counts only if a loader of its list `loadedBy` really starts: one of the `startFiles`
+  of that loader is in the game folder, or our `dinput8.dll` starts it through `dinput8-chain.ini`,
+  and nothing of its `needs` is missing. A switch (`notOff`) that is missing or unreadable is on.
 - Order: always the smallest id whose needed and optional mods are placed already. If only
   optional entries are open, they do not count.

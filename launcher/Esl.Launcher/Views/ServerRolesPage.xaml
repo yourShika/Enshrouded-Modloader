@@ -1,0 +1,121 @@
+<UserControl x:Class="Esl.Launcher.Views.ServerRolesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls"
+             xmlns:local="clr-namespace:Esl.Launcher">
+    <c:PageFrame x:Name="Page">
+        <c:PageFrame.Actions>
+            <c:MenuButton Style="{StaticResource {x:Type Button}}" c:Ui.Glyph="&#xE710;" Content="_Rolle hinzufügen" ToolTip="Rolle mit eigenem Passwort anlegen" AutomationProperties.Name="Rolle hinzufügen"
+                          IsEnabled="{Binding CanChange}" Visibility="{Binding HasSettings, Converter={StaticResource Visible}}">
+                <c:MenuButton.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Admin: darf alles" Command="{Binding AddAdminCommand}" />
+                        <MenuItem Header="Freund: baut an den Basen mit" Command="{Binding AddFriendCommand}" />
+                        <MenuItem Header="Gast: darf nur außerhalb der Basen etwas verändern" Command="{Binding AddGuestCommand}" />
+                        <MenuItem Header="Besucher: darf nichts verändern" Command="{Binding AddVisitorCommand}" />
+                        <MenuItem Header="Eigene: Name und Rechte legst du fest" Command="{Binding AddOwnCommand}" />
+                    </ContextMenu>
+                </c:MenuButton.ContextMenu>
+            </c:MenuButton>
+        </c:PageFrame.Actions>
+        <Grid>
+            <StackPanel Style="{StaticResource EmptyState}" Visibility="{Binding IsMissing, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource EmptyIcon}" Text="&#xE716;" />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Der Server ist noch nicht eingerichtet" />
+                <TextBlock Style="{StaticResource Body}" Margin="0,4,0,16" Text="Gib ihm zuerst auf der Seite „Übersicht“ einen Namen. Er bekommt dann gleich vier Rollen mit Passwörtern, die du hier ändern kannst." />
+                <Button Style="{StaticResource Primary}" HorizontalAlignment="Left" Content="Zur _Übersicht" Command="{Binding OverviewCommand}" />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding HasSettings, Converter={StaticResource Visible}}">
+                <ItemsControl ItemsSource="{Binding Notices}" />
+                <TextBlock Style="{StaticResource Body}" Margin="0,0,0,16" Text="Jede Rolle hat ein eigenes Passwort. Mit welchem Passwort jemand beitritt, bestimmt die Rolle und damit die Rechte." />
+
+                <ItemsControl x:Name="Roles" ItemsSource="{Binding Roles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <c:Field Header="Name" Error="{Binding Name.Error}">
+                                            <TextBox x:Name="NameBox" Text="{Binding Name.Value}" FontWeight="SemiBold" MaxLength="60" IsReadOnly="{Binding DataContext.IsLocked, ElementName=Page}"
+                                                     AutomationProperties.Name="{Binding NameLabel}" />
+                                        </c:Field>
+                                        <c:Field Grid.Column="1" Margin="16,0,0,0" Header="Passwort" Error="{Binding Password.Error}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Neues Passwort …" Command="{Binding NewPasswordCommand}" IsEnabled="{Binding DataContext.CanChange, ElementName=Page}"
+                                                        ToolTip="Macht ein neues zufälliges Passwort" AutomationProperties.Name="{Binding NewPasswordLabel}" />
+                                                <c:SecretBox Text="{Binding Password.Value}" CopyCommand="{Binding CopyCommand}" IsReadOnly="{Binding DataContext.IsLocked, ElementName=Page}" AutomationProperties.Name="{Binding PasswordLabel}" />
+                                            </DockPanel>
+                                        </c:Field>
+                                        <!-- An empty label, so that the button stands in the line of the inputs. -->
+                                        <c:Field Grid.Column="2" Margin="12,0,-4,0" Header=" ">
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE74D;" Command="{Binding RemoveCommand}" IsEnabled="{Binding DataContext.CanChange, ElementName=Page}"
+                                                    ToolTip="Rolle entfernen …" AutomationProperties.Name="{Binding RemoveLabel}" />
+                                        </c:Field>
+                                    </Grid>
+                                    <DockPanel Margin="0,8,0,0" Visibility="{Binding Warning.Length, Converter={StaticResource VisibleIfAny}}">
+                                        <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource FontIconSmall}" Margin="0,2,6,0" VerticalAlignment="Top" Foreground="{DynamicResource Attention}" Text="&#xE7BA;" />
+                                        <TextBlock Style="{StaticResource Muted}" Foreground="{DynamicResource Attention}" Text="{Binding Warning}" />
+                                    </DockPanel>
+
+                                    <c:Field Margin="0,16,0,0" Header="Das darf diese Rolle" Error="{Binding RightsError}">
+                                        <ItemsControl ItemsSource="{Binding Rights}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="2" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,4,16,4" MinHeight="24" Background="Transparent" ToolTip="{Binding Help}">
+                                                        <local:CommandToggle Style="{StaticResource Switch}" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding DataContext.CanChange, ElementName=Page}"
+                                                                             AutomationProperties.Name="{Binding SwitchName}" AutomationProperties.HelpText="{Binding Help}" />
+                                                        <TextBlock Style="{StaticResource Body}" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Label}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </c:Field>
+
+                                    <Border Margin="0,12,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+                                        <c:Field Style="{StaticResource FieldRow}" Header="Reservierte Plätze" Help="Sie bleiben für diese Rolle frei, auch wenn der Server sonst voll ist." Error="{Binding ReservedSlots.Error}">
+                                            <ComboBox Width="110" ItemsSource="{Binding SlotChoices}" SelectedItem="{Binding ReservedSlots.Value}" IsEnabled="{Binding DataContext.CanChange, ElementName=Page}"
+                                                      AutomationProperties.Name="{Binding ReservedLabel}" />
+                                        </c:Field>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,12,0,8" Text="Gebannte Spieler" />
+                <TextBlock Style="{StaticResource Body}" Foreground="{DynamicResource TextMuted}" Text="Zurzeit ist niemand gebannt. Bannen kannst du im Spiel, wenn du mit einer Rolle beitrittst, die das darf."
+                           Visibility="{Binding HasNoBanned, Converter={StaticResource Visible}}" />
+                <Border Style="{StaticResource ListPanel}" Visibility="{Binding Banned.Count, Converter={StaticResource VisibleIfAny}}">
+                    <ItemsControl ItemsSource="{Binding Banned}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Row}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="Bann aufheben" Command="{Binding UnbanCommand}" IsEnabled="{Binding DataContext.CanChange, ElementName=Page}"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Bann von {0} aufheben}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" />
+                                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Detail}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </c:PageFrame>
+</UserControl>

@@ -1,0 +1,22 @@
+<UserControl x:Class="Esl.Launcher.Views.ProfileDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Esl.Launcher.Controls">
+    <StackPanel>
+        <c:Field Header="Name">
+            <TextBox Text="{Binding Name}" MaxLength="60" />
+        </c:Field>
+        <c:Field Margin="0,16,0,0" Header="Mods in diesem Profil">
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="12,6">
+                <ItemsControl ItemsSource="{Binding Mods}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox MinHeight="32" Content="{Binding Name}" IsChecked="{Binding IsOn}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </c:Field>
+        <TextBlock Style="{StaticResource Muted}" Margin="0,16,0,0" Text="{Binding Hint}" />
+    </StackPanel>
+</UserControl>

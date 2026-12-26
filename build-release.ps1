@@ -3,23 +3,29 @@
   Builds the loader (Release x64), runs the offline tests and packs the release zips.
 
 .DESCRIPTION
-  Needs Visual Studio 2022 with the v143 toolset. No download, no window, nothing is written outside
-  this folder. Steps:
+  Needs Visual Studio 2022 with the v143 toolset; docs\building.md names the rest. No download, no window,
+  nothing is written outside this folder. Steps:
     1. sdk\SHA256SUMS must fit
-    2. MSBuild: dinput8.dll, esl_core.dll, esl_shroudtopia.dll -> build\bin
+    2. MSBuild: dinput8.dll, esl_core.dll, esl_shroudtopia.dll, esl_overlay.dll -> build\bin
     3. checks of the DLLs: imports, ordinals, version, no local paths
     4. tests: core_test.exe and tests\fakegame_test.py (needs Python 3.8 or newer)
-    5. launcher\build-launcher.ps1, if it is there; it puts its files into launcher\out
-    6. dist\*.zip with .sha256.txt
+    5. dist\ESL-Loader-v<version>-client.zip, -server.zip and, with -LootMagnetServer, -server-loot-magnet.zip
+    6. launcher\build-launcher.ps1: the programs with the .NET runtime in launcher\out, client and server zip in "pakete"
+    7. dist\ESL-Loader-v<version>-portable.zip and, with installer\build-msi.ps1, -x64.msi
+  Every file in dist gets a .sha256.txt.
 
 .PARAMETER LowPriority  One compiler process at idle priority, for example while the game runs.
 .PARAMETER SkipTests    Build, check and pack only.
-.PARAMETER NoZip        Do not pack and do not build the launcher.
+.PARAMETER NoZip        Do not pack and do not build the programs.
+.PARAMETER NoMsi        Everything but the MSI, for a PC without WiX.
+.PARAMETER LootMagnetServer  Enshrouded-Loot-Magnet-Server-v<version>-esl.zip. Without it the ready-made package
+                        for a server is left out.
 #>
 [CmdletBinding()]
-param([switch]$LowPriority, [switch]$SkipTests, [switch]$NoZip)
+param([switch]$LowPriority, [switch]$SkipTests, [switch]$NoZip, [switch]$NoMsi, [string]$LootMagnetServer)
 
 $ErrorActionPreference = "Stop"
+if ($LootMagnetServer) { $LootMagnetServer = (Resolve-Path $LootMagnetServer).ProviderPath }
 $root = $PSScriptRoot
 Set-Location $root
 $version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim()
@@ -53,7 +59,7 @@ if (-not $vs) { throw "No Visual Studio 2022 with the C++ x64 tools found." }
 $msbuild = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
 # The type keeps a list of one entry: PowerShell would pass a plain text letter by letter.
 [string[]]$parallel = if ($LowPriority) { @("/m:1", "/nr:false", "/p:CL_MPCount=1") } else { @("/m") }
-foreach ($name in "dinput8", "esl_core", "esl_shroudtopia") {
+foreach ($name in "dinput8", "esl_core", "esl_shroudtopia", "esl_overlay") {
     Invoke-Checked "MSBuild $name.dll" {
         & $msbuild "$name.vcxproj" /p:Configuration=Release /p:Platform=x64 /nologo /v:minimal @parallel
     }
@@ -70,8 +76,8 @@ Remove-Item env:Platform -ErrorAction SilentlyContinue
 
 # 3. Checks
 Step "imports, exports, version, paths"
-$expected = @{ "dinput8" = "KERNEL32.dll"; "esl_core" = "KERNEL32.dll" }
-foreach ($name in "dinput8", "esl_core", "esl_shroudtopia") {
+$expected = @{ "dinput8" = "KERNEL32.dll"; "esl_core" = "KERNEL32.dll"; "esl_overlay" = "GDI32.dll,KERNEL32.dll" }
+foreach ($name in "dinput8", "esl_core", "esl_shroudtopia", "esl_overlay") {
     $dll = Join-Path $bin "$name.dll"
     if ((Get-Item $dll).VersionInfo.FileVersion -ne $version) { throw "$name.dll has another version than version.txt" }
     if ($expected.ContainsKey($name)) {
@@ -95,7 +101,7 @@ if (-not $SkipTests) {
     New-Item -ItemType Directory -Force $tests | Out-Null
     $common = "/nologo", "/W4", "/WX", "/O2", "/std:c++17", "/utf-8", "/permissive-", "/EHsc", "/DNOMINMAX", "/DUNICODE", "/D_UNICODE",
               "/DESL_VERSION_TEXT=\`"$version\`"", "/Iinclude", "/Fobuild\tests\"
-    $core = "files", "foreign", "gamebuild", "json", "log", "manifest", "resolve", "safestart", "sha256", "status" | ForEach-Object { "core\$_.cpp" }
+    $core = "files", "foreign", "gamebuild", "host", "json", "log", "manifest", "menu_note", "resolve", "safestart", "sha256", "status" | ForEach-Object { "core\$_.cpp" }
     $adapter = "adapter\shroudtopia_host.cpp", "adapter\memory.cpp", "core\files.cpp", "core\json.cpp"
     Invoke-Checked "cl core_test.exe" { cl @common /MT tests\core_test.cpp @core proxy\chain.cpp /Fe:build\tests\core_test.exe }
     Invoke-Checked "cl fakegame.exe" { cl @common /MT tests\fakegame\fakegame.cpp /Fe:build\tests\fakegame.exe /link dinput8.lib }
@@ -115,17 +121,12 @@ if (-not $SkipTests) {
 
 if ($NoZip) { return }
 
-# 5. Launcher
-$launcherOut = Join-Path $root "launcher\out"
-$launcher = Join-Path $root "launcher\build-launcher.ps1"
-if (Test-Path $launcher) {
-    Invoke-Checked "launcher\build-launcher.ps1" { $global:LASTEXITCODE = 0; & $launcher -LowPriority:$LowPriority -SkipTests:$SkipTests }
-}
-
-# 6. Packages
+# 5. Packages of the loader
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
+# No package of an older build may lie next to the new ones.
+Remove-Item (Join-Path $dist "ESL-Loader-v*")
 
 # Fixed time stamp and line ends (.gitattributes): the same sources give the same bytes, also without git.
 $stamp = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
@@ -134,10 +135,14 @@ function Get-Text([string[]]$files, [string]$newLine = "`r`n") {
     $text = ($parts -join ("`n`n" + "-" * 78 + "`n`n")).Replace("@VERSION@", $version) + "`n"
     return ,[System.Text.UTF8Encoding]::new($false).GetBytes($text.Replace("`n", $newLine))
 }
+function Write-Sum([string]$file) {
+    $hash = (Get-FileHash (Join-Path $dist $file) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sums = [System.IO.Path]::GetFileNameWithoutExtension($file) + ".sha256.txt"
+    [System.IO.File]::WriteAllText((Join-Path $dist $sums), "$hash  $file`n")
+    Write-Host "   $file $hash"
+}
 function New-Package([string]$name, [System.Collections.IDictionary]$entries) {
-    $zip = Join-Path $dist "$name.zip"
-    if (Test-Path $zip) { Remove-Item $zip }
-    $archive = [System.IO.Compression.ZipFile]::Open($zip, "Create")
+    $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $dist "$name.zip"), "Create")
     try {
         foreach ($path in $entries.Keys) {
             $entry = $archive.CreateEntry($path, "Optimal")
@@ -146,29 +151,80 @@ function New-Package([string]$name, [System.Collections.IDictionary]$entries) {
             try { $stream.Write($entries[$path], 0, $entries[$path].Length) } finally { $stream.Dispose() }
         }
     } finally { $archive.Dispose() }
-    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    [System.IO.File]::WriteAllText((Join-Path $dist "$name.sha256.txt"), "$hash  $name.zip`r`n")
-    Write-Host "   $name.zip $hash"
+    Write-Sum "$name.zip"
+}
+# Path in the package to content, for a whole folder.
+function Add-Folder([System.Collections.IDictionary]$entries, [string]$folder) {
+    foreach ($file in Get-ChildItem $folder -File -Recurse | Sort-Object FullName) {
+        $entries[$file.FullName.Substring($folder.Length + 1).Replace("\", "/")] = [System.IO.File]::ReadAllBytes($file.FullName)
+    }
+}
+function Get-LoaderFiles {
+    [ordered]@{
+        "dinput8.dll"                    = [System.IO.File]::ReadAllBytes((Join-Path $bin "dinput8.dll"))
+        "esl/loader/esl_core.dll"        = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_core.dll"))
+        "esl/loader/esl_shroudtopia.dll" = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_shroudtopia.dll"))
+        "esl/loader/foreign.json"        = Get-Text "loader\foreign.json" "`n"
+        "esl/loader/LICENSES.txt"        = Get-Text "LICENSE", "include\SHROUDTOPIA-NOTICE.md"
+    }
 }
 
-Step "packages in dist"
+Step "packages of the loader"
 foreach ($side in "client", "server") {
-    $entries = [ordered]@{
-        "dinput8.dll"                           = [System.IO.File]::ReadAllBytes((Join-Path $bin "dinput8.dll"))
-        "esl/loader/esl_core.dll"               = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_core.dll"))
-        "esl/loader/esl_shroudtopia.dll"        = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_shroudtopia.dll"))
-        "esl/loader/foreign.json"               = Get-Text "loader\foreign.json" "`n"
-        "esl/loader/LICENSES.txt"               = Get-Text "LICENSE", "include\SHROUDTOPIA-NOTICE.md"
-        "Enshrouded-Modloader-ANLEITUNG.txt"    = Get-Text "loader\ANLEITUNG-$side.txt"
+    $entries = Get-LoaderFiles
+    if ($side -eq "client") {
+        # The line in the main menu. A server has none.
+        $entries["esl/loader/overlay/esl_overlay.dll"] = [System.IO.File]::ReadAllBytes((Join-Path $bin "esl_overlay.dll"))
+        $entries["esl/loader/LICENSES.txt"] = Get-Text "LICENSE", "include\SHROUDTOPIA-NOTICE.md", "overlay\NOTICE.md"
+        $entries["esl/loader/overlay/esl_overlay.json"] = Get-Text "overlay\esl_overlay.json" "`n"
     }
-    New-Package "Enshrouded-Modloader-v$version-$side" $entries
+    $entries["ESL-Loader-ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-$side.txt"
+    New-Package "ESL-Loader-v$version-$side" $entries
 }
-if (Test-Path $launcher) {
-    $entries = [ordered]@{}
-    foreach ($file in Get-ChildItem $launcherOut -File -Recurse | Sort-Object FullName) {
-        $entries[$file.FullName.Substring($launcherOut.Length + 1).Replace("\", "/")] = [System.IO.File]::ReadAllBytes($file.FullName)
+if ($LootMagnetServer) {
+    # Loader, mod and settings together. The files of the mod must be those that its list names.
+    $entries = Get-LoaderFiles
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($LootMagnetServer)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $files = [ordered]@{}
+        foreach ($entry in $archive.Entries) {
+            $memory = [System.IO.MemoryStream]::new()
+            $stream = $entry.Open()
+            try { $stream.CopyTo($memory) } finally { $stream.Dispose() }
+            $files[$entry.FullName] = $memory.ToArray()
+        }
+    } finally { $archive.Dispose() }
+    if (-not $files.Contains("esl.mod.json")) { throw "$LootMagnetServer is not a package for ESL Loader" }
+    $manifest = [System.Text.Encoding]::UTF8.GetString($files["esl.mod.json"]) | ConvertFrom-Json
+    if ($manifest.id -ne "loot_mod_server") { throw "$LootMagnetServer contains '$($manifest.id)', not loot_mod_server" }
+    $listed = @($manifest.files.PSObject.Properties)
+    if ($listed.Count + 1 -ne $files.Count) { throw "$LootMagnetServer contains other files than its list" }
+    foreach ($file in $listed) {
+        $hash = if ($files.Contains($file.Name)) { [BitConverter]::ToString($sha.ComputeHash($files[$file.Name])).Replace("-", "") }
+        if ($hash -ne $file.Value) { throw "$LootMagnetServer`: wrong checksum of $($file.Name)" }
     }
-    $entries["ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-launcher.txt"
-    $entries["LICENSES.txt"] = Get-Text "LICENSE", "loader\NOTICE-dotnet.txt"
-    New-Package "Enshrouded-Launcher-v$version" $entries
+    foreach ($name in $files.Keys) { $entries["esl/mods/loot_mod_server/$name"] = $files[$name] }
+    Add-Folder $entries (Join-Path $root "installer\server-loot-magnet")
+    $entries["ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-server-loot-magnet.txt"
+    New-Package "ESL-Loader-v$version-server-loot-magnet" $entries
+} else { Write-Host "   without -LootMagnetServer: no package server-loot-magnet" }
+
+# 6. Programs
+$programs = Join-Path $root "launcher\out"
+Invoke-Checked "launcher\build-launcher.ps1" { $global:LASTEXITCODE = 0; & (Join-Path $root "launcher\build-launcher.ps1") -LowPriority:$LowPriority -SkipTests:$SkipTests }
+$bundled = New-Item -ItemType Directory (Join-Path $programs "pakete")
+foreach ($side in "client", "server") { Copy-Item (Join-Path $dist "ESL-Loader-v$version-$side.*") $bundled }
+[System.IO.File]::WriteAllBytes((Join-Path $programs "ANLEITUNG.txt"), (Get-Text "loader\ANLEITUNG-launcher.txt"))
+[System.IO.File]::WriteAllBytes((Join-Path $programs "LICENSES.txt"), (Get-Text "LICENSE", "loader\NOTICE-dotnet.txt"))
+
+# 7. Packages of the programs
+Step "packages of the programs"
+$entries = [ordered]@{}
+Add-Folder $entries $programs
+New-Package "ESL-Loader-v$version-portable" $entries
+if (-not $NoMsi) {
+    $msi = "ESL-Loader-v$version-x64.msi"
+    Invoke-Checked "installer\build-msi.ps1" { & (Join-Path $root "installer\build-msi.ps1") -Version $version -Source $programs -Out (Join-Path $dist $msi) }
+    Write-Sum $msi
 }

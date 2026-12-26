@@ -30,6 +30,7 @@ namespace Esl
         std::string currentSha256;              // own extra key: the DLL that currentMod stands for
         std::vector<std::string> failedOnce;    // own extra key: sets that broke once and were never ready
         EarlyEnd earlyEnd;                      // own extra key "endedDuring", only in a clean marker
+        bool menuNote = false;                  // own extra key: esl_overlay.dll was handed to Vulkan
         bool clean = false;
     };
 
@@ -55,6 +56,7 @@ namespace Esl
         std::optional<ModHash> quarantine;          // sha256 empty if the marker does not say
         std::string quarantineReason;               // crash_in_load, crash_in_start, ended_in_load, ended_in_start
         std::string brokenSnapshot;                 // a set that broke after it was loaded
+        bool menuNoteSuspect = false;               // broke with the overlay in its first 60 seconds: the same mods again, without it
     };
 
     enum class MarkerFile { Missing, Damaged, Valid };
@@ -108,6 +110,7 @@ namespace Esl
         void OnDetach(DWORD exitCode);
         void ForgetFailure(const std::string& snapshot);
         void SetSnapshot(const std::string& snapshot) { m_session.snapshot = snapshot; }
+        void SetMenuNote(bool on) { m_session.menuNote = on; }
         bool IsOwn() const { return m_own; }
 
     private:

@@ -52,14 +52,29 @@ public static class ModeSwitch
         switch (proxy)
         {
             case ProxyState.Foreign:
-                throw new EslException(ExitCode.ForeignFileInTheWay, "Im Spielordner liegt eine fremde „dinput8.dll“. Sie wird nicht überschrieben, deshalb kann der Modloader nicht starten.");
+                throw new EslException(ExitCode.ForeignFileInTheWay, $"Im {install.Side.FolderTitle()} liegt eine fremde „dinput8.dll“. Sie wird nicht überschrieben, deshalb kann der ESL Loader nicht starten.");
             case ProxyState.Missing:
-                throw new EslException(ExitCode.InstallNotFound, "Der Modloader ist in diesem Ordner nicht installiert.");
+                throw new EslException(ExitCode.InstallNotFound, "Der ESL Loader ist hier noch nicht eingerichtet.");
         }
         Write(install, on: true, profile, changedBy);
         if (proxy == ProxyState.Off)
             Files.Move(install.ProxyOffPath, install.ProxyPath);
     }
+
+    /// <summary>
+    /// After an installation: writes "on" with the active profile if nothing says yet what the loader should
+    /// do, because without the file it does nothing. A choice of the user is never changed. True if it was written.
+    /// </summary>
+    public static bool EnsureOn(Installation install, string changedBy)
+    {
+        if (File.Exists(PathOf(install)) || Proxy.StateOf(install) == ProxyState.Off || Profiles.Active(install) is not Profile active)
+            return false;
+        Write(install, on: true, active.Id, changedBy);
+        return true;
+    }
+
+    /// <summary>Another profile, but on stays on and off stays off.</summary>
+    internal static void ChooseProfile(Installation install, string profile, string changedBy) => Write(install, Read(install).On, profile, changedBy);
 
     /// <summary>
     /// Next start without our mods. Renames our dinput8.dll, so that none of our code runs. If foreign DLLs
@@ -81,7 +96,9 @@ public static class ModeSwitch
     }
 
     /// <summary>True until the next start if a quarantine was released.</summary>
-    public static bool IsReleaseWaiting(Installation install) => ReadFile(install).Root?.Texts("clearQuarantine").Any() ?? false;
+    public static bool IsReleaseWaiting(Installation install) => WaitingReleases(install).Count > 0;
+
+    internal static List<string> WaitingReleases(Installation install) => ReadFile(install).Root?.Texts("clearQuarantine") ?? new List<string>();
 
     /// <summary>
     /// Asks the core to end a quarantine at the next start; it removes the entry after use. Any release also
@@ -90,7 +107,7 @@ public static class ModeSwitch
     public static void ReleaseQuarantine(Installation install, string mod, string changedBy) => Change(install, changedBy, root =>
     {
         if (root == null)
-            throw new EslException(ExitCode.InternalError, "„mode.json“ ist beschädigt. Bitte zuerst ein Profil wählen und dann noch einmal freigeben.");
+            throw new EslException(ExitCode.InternalError, "„mode.json“ ist beschädigt. Bitte zuerst ein Profil wählen und dann die Sperre noch einmal aufheben.");
         if (!root.Texts("clearQuarantine").Contains(mod))
             root.List("clearQuarantine").Add(mod);
         return root;

@@ -6,6 +6,7 @@
 
 #include "files.h"
 #include "log.h"
+#include "menu_note.h"
 
 namespace Esl
 {
@@ -231,7 +232,7 @@ namespace Esl
 
     void Host::Fail(Mod& mod, const char* where, DWORD code)
     {
-        SetState(mod, "failed", std::string("Der Mod ist ") + where + " abgestürzt (" +
+        SetState(mod, "failed", std::string("Die Mod ist ") + where + " abgestürzt (" +
                  (code == kCppException ? "C++-Fehler" : Hex(code)) + ") und wurde angehalten.");
     }
 
@@ -250,6 +251,15 @@ namespace Esl
         }
     }
 
+    std::string Host::MenuNoteText()
+    {
+        AcquireSRWLockShared(&m_lock);
+        const std::vector<ModStatus> mods = m_status.mods;
+        const int missing = m_status.missingMods;
+        ReleaseSRWLockShared(&m_lock);
+        return MenuText(mods, missing);
+    }
+
     // --- Main thread, before the game code ---
 
     void Host::LoadAdapter()
@@ -260,13 +270,13 @@ namespace Esl
         DWORD error = 0;
         if (!FileExists(path))
         {
-            m_adapterProblem = "esl_shroudtopia.dll fehlt. Bitte den Loader neu installieren.";
+            m_adapterProblem = "esl_shroudtopia.dll fehlt. Bitte den ESL Loader neu installieren.";
         }
         else if (const HMODULE module = LoadDll(path, error))
         {
             m_adapterOpen = reinterpret_cast<EslAdapterOpenFn>(GetProcAddress(module, ESL_ADAPTER_OPEN_NAME));
             if (m_adapterOpen == nullptr)
-                m_adapterProblem = "esl_shroudtopia.dll passt nicht zu diesem Loader. Bitte den Loader neu installieren.";
+                m_adapterProblem = "esl_shroudtopia.dll passt nicht zu diesem ESL Loader. Bitte den ESL Loader neu installieren.";
         }
         else
         {
@@ -278,7 +288,7 @@ namespace Esl
     void Host::LoadOne(Mod& mod)
     {
         if (GetModuleHandleW(mod.entryName.c_str()) != nullptr || (mod.autoloot && GetModuleHandleW(kAutolootCoop) != nullptr))
-            return SetState(mod, "conflict", "Eine andere Kopie dieses Mods oder AutolootCoop läuft schon im Spiel.");
+            return SetState(mod, "conflict", "Eine andere Kopie dieser Mod oder AutolootCoop läuft schon im Spiel.");
         if (!m_marker->Write("load", mod.package))
             return SetState(mod, "failed", "Der Ordner esl\\state ist nicht beschreibbar.");
         if (mod.package->manifest.adapter)
@@ -408,7 +418,7 @@ namespace Esl
         for (const Dependency& need : mod.package->manifest.needs)
             for (const Mod& other : m_mods)
                 if (other.id == need.id && !IsState(other, "active"))
-                    return SetState(mod, "missing_dep", "Der benötigte Mod \"" + need.id + "\" läuft nicht.");
+                    return SetState(mod, "missing_dep", "Die benötigte Mod \"" + need.id + "\" läuft nicht.");
         if (!m_marker->Write("start", mod.package))
             return SetState(mod, "failed", "Der Ordner esl\\state ist nicht beschreibbar.");
 
@@ -429,12 +439,12 @@ namespace Esl
             GaveUp(mod);
             return;
         case ESL_E_SIDE:
-            return SetState(mod, "wrong_side", m_status.server ? "Dieser Mod läuft nur im Spielclient."
-                                                               : "Dieser Mod läuft nur auf dem Server.");
+            return SetState(mod, "wrong_side", m_status.server ? "Diese Mod ist nur für das Spiel."
+                                                               : "Diese Mod ist nur für den Server.");
         case ESL_E_DUPLICATE:
-            return SetState(mod, "conflict", "Eine andere Kopie dieses Mods läuft schon im Spiel.");
+            return SetState(mod, "conflict", "Eine andere Kopie dieser Mod läuft schon im Spiel.");
         default:
-            return SetState(mod, "failed", "Der Mod konnte nicht starten (Fehler " + std::to_string(result) + ").");
+            return SetState(mod, "failed", "Die Mod konnte nicht starten (Fehler " + std::to_string(result) + ").");
         }
     }
 
@@ -446,7 +456,7 @@ namespace Esl
         const bool gaveUp = entry.status == ESL_STATUS_FAILED && (entry.state == "loaded" || entry.state == "active");
         ReleaseSRWLockShared(&m_lock);
         if (gaveUp)
-            SetState(mod, "failed", "Der Mod hat einen Fehler gemeldet und wurde angehalten.");
+            SetState(mod, "failed", "Die Mod hat einen Fehler gemeldet und wurde angehalten.");
         return gaveUp;
     }
 
@@ -464,7 +474,7 @@ namespace Esl
             Guarded([&] { mod.functions.stop(mod.functions.self); return ESL_OK; }, fault);
         if (fault != 0)
             return Fail(mod, "beim Anhalten", fault);
-        SetState(mod, "conflict", "Eine zweite Kopie dieses Mods oder AutolootCoop wurde geladen. Dieser Mod wurde angehalten.");
+        SetState(mod, "conflict", "Eine zweite Kopie dieser Mod oder AutolootCoop wurde geladen. Diese Mod wurde angehalten.");
     }
 
     void Host::TickDue(ULONGLONG now)

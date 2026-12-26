@@ -193,7 +193,7 @@
           },
           "id": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+            "pattern": "^[^\\u0000-\\u001f]{1,100}$"
           }
         },
         "required": [

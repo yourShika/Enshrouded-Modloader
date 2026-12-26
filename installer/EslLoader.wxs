@@ -1,0 +1,133 @@
+<!-- ESL Loader as an MSI (WiX 6), built by installer\build-msi.ps1. For the current user, without administrator
+     rights: everything lies in %LOCALAPPDATA%\Programs\ESL Loader. It knows nothing about the game folder and about
+     %LOCALAPPDATA%\EnshroudedModloader, so removing it leaves mods, settings and backups alone. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="ESL Loader" Manufacturer="yourShika" Version="$(Version)" Language="1031"
+           UpgradeCode="4D6E0C1B-7F52-4A8E-9B1D-2C93E5A7F046" Scope="perUser" Compressed="yes">
+    <SummaryInformation Description="ESL Loader $(Version)" Keywords="Installer" />
+    <!-- The old version goes inside the same transaction: if something fails, it is still there. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Es ist schon eine neuere Version von ESL Loader installiert." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- .NET 10 needs Windows 10 1607. VersionNT says 6.3 for all of them. -->
+    <Property Id="WINDOWSBUILD">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR WINDOWSBUILD &gt;= 14393" Message="ESL Loader braucht Windows 10 (Version 1607) oder neuer." />
+
+    <Icon Id="EslLoader.ico" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="EslLoader.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/yourShika/Enshrouded-Modloader" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/yourShika/Enshrouded-Modloader/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+
+    <!-- Desktop shortcut: on, unless this is an update and the user has deleted it.
+         Without a window: DESKTOPSHORTCUT=0 leaves it out. The default is not in the property itself: the second part
+         of the installation would start with it again and forget that the box was cleared. -->
+    <Property Id="DESKTOPSHORTCUT" Secure="yes" />
+    <Property Id="PREVIOUSFOLDER">
+      <RegistrySearch Id="PreviousFolder" Root="HKCU" Key="Software\yourShika\ESL Loader" Name="InstallFolder" Type="raw" />
+    </Property>
+    <Property Id="PREVIOUSSHORTCUT">
+      <DirectorySearch Id="Desktop" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Id="DesktopShortcut" Name="ESL Loader.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="first" Condition="NOT DESKTOPSHORTCUT AND (NOT PREVIOUSFOLDER OR PREVIOUSSHORTCUT)" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="ESL Loader">
+          <Directory Id="PackagesFolder" Name="pakete" />
+          <Directory Id="NoticesFolder" Name="licenses" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="ESL Loader" AllowAbsent="no">
+      <Files Directory="INSTALLFOLDER" Include="$(SourceDir)\*" />
+      <Files Directory="PackagesFolder" Include="$(SourceDir)\pakete\*" />
+      <Files Directory="NoticesFolder" Include="$(SourceDir)\licenses\*" />
+
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="StartMenu" Name="ESL Loader" Description="Mods für Enshrouded" Target="[INSTALLFOLDER]EslLoader.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\yourShika\ESL Loader" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RemoveFolder Id="RemovePackages" Directory="PackagesFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveNotices" Directory="NoticesFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemovePrograms" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Condition="DESKTOPSHORTCUT = &quot;1&quot;">
+        <Shortcut Id="Desktop" Name="ESL Loader" Description="Mods für Enshrouded" Target="[INSTALLFOLDER]EslLoader.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\yourShika\ESL Loader" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- Started as the user, after everything is finished. -->
+    <CustomAction Id="StartEslLoader" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]EslLoader.exe&quot;" Return="asyncNoWait" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Du findest ESL Loader im Startmenü." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="ESL Loader starten" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <WixVariable Id="WixUIDialogBmp" Value="$(PictureDir)\dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(PictureDir)\banner.bmp" />
+    <UIRef Id="EslUI" />
+  </Package>
+
+  <!-- One page, then it installs. The other pages are those of WiX, in German. If the program runs, the page
+       MsiRMFilesInUse names it and offers to close it. -->
+  <Fragment>
+    <UI Id="EslUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI Semibold" Size="13" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="ExitDialog" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+
+      <Dialog Id="EslStartDlg" Width="370" Height="270" Title="ESL Loader">
+        <Control Id="Picture" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="!(loc.WelcomeDlgBitmap)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="2" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="24" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Bigger}ESL Loader $(Version)" />
+        <Control Id="What" Type="Text" X="135" Y="50" Width="220" Height="36" Transparent="yes" NoPrefix="yes"
+                 Text="Mods für Enshrouded installieren, ein- und ausschalten und einen eigenen Server verwalten." />
+        <Control Id="Where" Type="Text" X="135" Y="92" Width="220" Height="46" Transparent="yes" NoPrefix="yes"
+                 Text="Das Programm wird nur für dich installiert und braucht keine Administratorrechte. Am Spiel ändert sich noch nichts." />
+        <Control Id="Shortcut" Type="CheckBox" X="135" Y="146" Width="220" Height="17" Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="&amp;Verknüpfung auf dem Desktop anlegen" />
+        <Control Id="License" Type="Text" X="135" Y="196" Width="220" Height="30" Transparent="yes" NoPrefix="yes"
+                 Text="Inoffizielles Fanprojekt, nicht mit Keen Games verbunden. Nur für nicht-kommerzielle Nutzung, siehe LICENSES.txt im Programmordner." />
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Installieren">
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Condition="OutOfDiskSpace = 1" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="StartEslLoader" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+
+      <InstallUISequence>
+        <Show Dialog="EslStartDlg" Before="ProgressDlg" Condition="NOT Installed" />
+      </InstallUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Fragment>
+</Wix>

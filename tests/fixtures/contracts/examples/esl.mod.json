@@ -6,7 +6,7 @@
   "authors": [
     "yourShika"
   ],
-  "license": "MIT",
+  "license": "LicenseRef-NonCommercial",
   "description": {
     "de": "Automatisches Sammeln mit vier Schaltern und eigener Ausschlussliste.",
     "en": "Auto-loot with four switches and an exclusion list."

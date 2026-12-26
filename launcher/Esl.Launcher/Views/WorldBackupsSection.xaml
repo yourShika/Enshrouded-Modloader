@@ -1,0 +1,50 @@
+<UserControl x:Class="Esl.Launcher.Views.WorldBackupsSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel x:Name="Section" Visibility="{Binding IsShown, Converter={StaticResource Visible}}">
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,24,0,8" Text="Spielstände" />
+        <Border Style="{StaticResource ListPanel}">
+            <StackPanel>
+                <Grid Margin="0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding Summary}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Explanation}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding RestoreHint}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center" Content="_Jetzt sichern" Command="{Binding BackUpCommand}" Visibility="{Binding HasWorld, Converter={StaticResource Visible}}" />
+                </Grid>
+                <!-- Every row has its line: the one to the text above, too. -->
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Row}" BorderThickness="0,1,0,0" Padding="0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Body}" Text="{Binding Title}" />
+                                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding Details}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" VerticalAlignment="Center" Content="Zurückholen …" Command="{Binding RestoreCommand}" IsEnabled="{Binding DataContext.CanRestore, ElementName=Section}"
+                                            AutomationProperties.Name="{Binding Title, StringFormat={}{0} zurückholen}" />
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="4,0,-8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" Content="&#xE74D;" Command="{Binding DeleteCommand}"
+                                            ToolTip="Diese Sicherung löschen …" AutomationProperties.Name="{Binding Title, StringFormat=Sicherung löschen: {0}}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8" Visibility="{Binding HasMore, Converter={StaticResource Visible}}">
+                    <Button Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="-8,0,0,0" Content="{Binding ShowAllText}" Command="{Binding ShowAllCommand}" />
+                </Border>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

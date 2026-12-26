@@ -14,7 +14,11 @@ public enum ProxyState
 /// <summary>Our entry file dinput8.dll. A foreign file of this name is never touched.</summary>
 public static class Proxy
 {
+    /// <summary>In the version resource of our DLLs. Old and new programs recognise our files by it, so it never changes.</summary>
     public const string ProductName = "Enshrouded Modloader";
+
+    /// <summary>The name that the user reads.</summary>
+    public const string DisplayName = "ESL Loader";
 
     public static ProxyState StateOf(Installation install)
     {
@@ -28,10 +32,19 @@ public static class Proxy
         Ledger.Read(install).HashOf(Installation.ProxyName) == Files.Sha256(path)
         || Files.VersionOf(path).ProductName == ProductName;
 
-    /// <summary>DLLs of other mods that our dinput8.dll starts, too (dinput8-chain.ini).</summary>
-    public static List<string> ChainedDlls(Installation install)
+    /// <summary>Version x.y.z of a dinput8.dll of ours.</summary>
+    internal static ModVersion VersionOf(string path)
     {
-        string path = Path.Combine(install.Root, "dinput8-chain.ini");
+        System.Diagnostics.FileVersionInfo info = Files.VersionOf(path);
+        return new ModVersion((ulong)info.FileMajorPart, (ulong)info.FileMinorPart, (ulong)info.FileBuildPart);
+    }
+
+    /// <summary>DLLs of other mods that our dinput8.dll starts, too (dinput8-chain.ini).</summary>
+    public static List<string> ChainedDlls(Installation install) => ChainedDlls(install.Root);
+
+    internal static List<string> ChainedDlls(string root)
+    {
+        string path = Path.Combine(root, "dinput8-chain.ini");
         List<string> dlls = new();
         if (!File.Exists(path))
             return dlls;

@@ -40,9 +40,10 @@ public static class Settings
                 files[file] = values = document.State == DocumentState.Missing && file == MenuFile && LegacyMenuKey(install) is string key
                     ? new JsonObject { ["menu_key"] = key } : document.Root;
             }
-            fields.Add(new SettingField(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
+            SettingField read = new(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
                 field["default"], ValueOf(mod, field, values), NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),
-                field.Flag("live"), field.Flag("advanced")));
+                field.Flag("live"), field.Flag("advanced"));
+            fields.Add(mod == ServerPermissions.ModId ? ServerPermissions.InPlainWords(read) : read);
         }
         return fields;
     }

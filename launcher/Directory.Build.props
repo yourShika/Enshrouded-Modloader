@@ -13,12 +13,14 @@
     <PathMap>$(MSBuildThisFileDirectory)=/launcher/</PathMap>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- The programs bring this runtime along. It has to lie in the NuGet folder of this PC: nothing is downloaded. -->
+    <RuntimeFrameworkVersion>10.0.9</RuntimeFrameworkVersion>
     <!-- One version for loader, launcher and CLI: version.txt in the root of the repository. -->
     <EslVersionFile>$(MSBuildThisFileDirectory)../version.txt</EslVersionFile>
     <Version Condition="Exists('$(EslVersionFile)')">$([System.IO.File]::ReadAllText('$(EslVersionFile)').Trim())</Version>
-    <Version Condition="'$(Version)' == ''">0.9.0</Version>
-    <Product>Enshrouded Modloader</Product>
+    <Version Condition="'$(Version)' == ''">0.11.0</Version>
+    <Product>ESL Loader</Product>
     <Company>yourShika</Company>
-    <Copyright>MIT, yourShika</Copyright>
+    <Copyright>(c) 2026 yourShika, non-commercial license</Copyright>
   </PropertyGroup>
 </Project>

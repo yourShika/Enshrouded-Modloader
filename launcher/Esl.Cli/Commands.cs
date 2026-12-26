@@ -4,46 +4,58 @@ using Esl.Core;
 namespace Esl.Cli;
 
 /// <summary>The commands of "esl". Each one only reads its arguments, calls Esl.Core and words the result.</summary>
-internal sealed class Commands
+internal sealed partial class Commands
 {
     private const string ChangedBy = "cli";
     private const string AskForeignEdit = "Es wurde nichts geändert. Zum Bestätigen den Befehl mit --allow-foreign-edit wiederholen.";
 
     private const string Help = """
-        esl - Enshrouded Modloader
+        esl - ESL Loader
 
         Ziel:  --install <Ordner>  oder  --side client|server (sucht über Steam, Vorgabe: client)
                --json gibt das Ergebnis maschinenlesbar aus.
 
         detect                                Gefundene Installationen
         status                                Loader, Profil und Mods
-        profile list | use <id> | create <Name> [--template <id>] | copy <id> <Name>
-                | rename <id> <Name> | reset <id>
+        mods on|off                           Alle Mods ein- oder ausschalten
+        profile list | use <id> | create <Name> [--mods a,b] [--settings-from <id>] | copy <id> <Name>
+                | rename <id> <Name> | reset <id> [--mod <id>] | delete <id>
         mod list | enable <id> | disable <id> [--profile <id>]
         mod settings <id> | set <id> <Schlüssel> <Wert> [--profile <id>]
-        install <zip> [--dry-run]             Paket prüfen und installieren
+        install <zip> [--dry-run] [--older]   Paket prüfen und installieren; --older auch eine ältere Version
         uninstall <id>|loader [--dry-run]     Eigene Dateien entfernen
         rollback [<id>|loader]                Letzte Änderung zurücknehmen
         verify                                Installierte Dateien prüfen
         import <id>                           Einstellungen der alten Installation übernehmen
         export-legacy minimap_mod --allow-foreign-edit
-        foreign list | shroudtopia-off | undo [--allow-foreign-edit]
+        foreign list                          Andere Loader, ihre Mods und Einstellungen
+        foreign on|off <Loader> | mod-on|mod-off <Loader> <Mod>
+                | set <Loader> <Mod> <Schlüssel> <Wert> [--section <Abschnitt>] [--file <Datei>]
+                | undo      (alle mit --allow-foreign-edit, sonst nur Vorschau)
+                | undo --forget               Letzte Änderung vergessen, ohne sie zurückzunehmen
         start [--profile <id> | --no-mods]
-        stop [--timeout <Sekunden>] | restart | kill --confirm      (nur Dedicated Server)
+        stop [--timeout <Sekunden>] | restart | kill --confirm      (nur Server)
         exclusions list | add <Nummer|Name> [--all-with-name] | remove <Nummer> | reset [--profile <id>]
-                (nur Spielclient)
+                (nur Spiel)
         players list | validate | enable <Schlüssel> --confirmed-by-player [--categories a,b]
                 | disable <Schlüssel> | set <Schlüssel> [--categories a,b] [--radius <Kategorie>=<Meter>,..]
                 [--label <Text>] | exclude <Schlüssel> add|remove <Nummer>
                 | limits [--enabled on|off] [--observe-only on|off] [--categories a,b] [--max-radius <Meter>]
+        server info | config list | config set <Schlüssel> <Wert> | config create <Name>       (nur Server)
+                | role list [--show-passwords] | role add admin|friend|guest|visitor|own
+                | role set <Name> [--name <Neu>] [--password-stdin | --new-password] [--reserved <Zahl>]
+                  [--kick-ban on|off] [--inventories on|off] [--world on|off] [--base on|off] [--altars on|off]
+                | role move <Name> up|down | role remove <Name> | ban list | ban remove <Nummer>
+                | backup list | backup create | backup restore <id> --confirm
         quarantine list | release <id>
-        diag <zip>                            Diagnosebericht ohne persönliche Daten
+        diag <zip>                            Bericht für die Fehlersuche, ohne persönliche Daten
         """;
 
     private readonly Arguments arguments;
     private readonly Output output;
     private readonly string? steamPath;
     private readonly Lazy<Installation> target;
+    private readonly bool isByFolder;
 
     public Commands(Arguments arguments, Output output)
     {
@@ -51,7 +63,8 @@ internal sealed class Commands
         this.output = output;
         steamPath = arguments.Option("--steam-path") ?? Steam.InstalledPath;
         string? folder = arguments.Option("--install");
-        string side = arguments.Option("--side") ?? "client";
+        isByFolder = folder != null;
+        string side = arguments.Option("--side") ?? (arguments.IsNext("server") ? "server" : "client");
         if (side is not ("client" or "server"))
             throw new EslException(ExitCode.Usage, "--side erwartet client oder server.");
         target = new Lazy<Installation>(() => CleanedUp(Installation.Open(folder
@@ -63,7 +76,7 @@ internal sealed class Commands
     private Installation CleanedUp(Installation install)
     {
         CutOffOperation found = Operation.CleanUp(install);
-        foreach ((string key, string text) in new[] { ("recovered", found.Recovered), ("pending", found.Pending) })
+        foreach ((string key, string text) in new[] { ("recovered", found.Recovered), ("pending", found.Pending), ("oldProfiles", WithoutTemplates(install)) })
         {
             if (text.Length == 0)
                 continue;
@@ -73,7 +86,23 @@ internal sealed class Commands
         return install;
     }
 
+    // The ready-made profiles of old versions. If that is not possible right now, the next command tries it again.
+    private static string WithoutTemplates(Installation install)
+    {
+        try
+        {
+            return Profiles.RemoveTemplates(install, ChangedBy);
+        }
+        catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
     private Installation Target => target.Value;
+
+    /// <summary>The options that lead to the same server again, named the way the user did it.</summary>
+    private string ServerOptions => isByFolder ? $"--install \"{Target.Root}\"" : "--side server";
 
     public void Run()
     {
@@ -87,7 +116,8 @@ internal sealed class Commands
         {
             case "detect": Detect(); break;
             case "status": Status(); break;
-            case "profile": ProfileCommand(arguments.Word("list, use, create, copy, rename oder reset")); break;
+            case "profile": ProfileCommand(arguments.Word("list, use, create, copy, rename, reset oder delete")); break;
+            case "mods": SwitchAll(arguments.Word("on oder off")); break;
             case "mod": Mod(arguments.Word("list, enable, disable, settings oder set")); break;
             case "install": Install(); break;
             case "uninstall": Uninstall(); break;
@@ -95,13 +125,14 @@ internal sealed class Commands
             case "verify": Verify(); break;
             case "import": Import(); break;
             case "export-legacy": ExportLegacy(); break;
-            case "foreign": Foreign(arguments.Word("list, shroudtopia-off oder undo")); break;
+            case "foreign": Foreign(arguments.Word("list, on, off, mod-on, mod-off, set oder undo")); break;
             case "start": Start(); break;
             case "stop": Stop(); break;
             case "restart": Restart(); break;
             case "kill": Kill(); break;
             case "exclusions": ExclusionCommand(arguments.Word("list, add, remove oder reset")); break;
             case "players": Players(arguments.Word("list, validate, enable, disable, set, exclude oder limits")); break;
+            case "server": Server(arguments.Word("info, config, role, ban oder backup")); break;
             case "quarantine": QuarantineCommand(arguments.Word("list oder release")); break;
             case "diag": Diag(); break;
             default: throw Unknown(command);
@@ -148,21 +179,22 @@ internal sealed class Commands
         output.Data["running"] = Processes.IsRunning(Target.ExePath);
         output.Data["mode"] = status.Mode;
         output.Data["fallbackReason"] = status.FallbackReason;
+        output.Data["changed"] = status.IsChanged;
         if (phase != null)
             output.Data["server"] = phase.ToString()!.ToLowerInvariant();
         output.Data["mods"] = Array(status.Mods.Select(m => new JsonObject
         {
-            ["id"] = m.Id, ["version"] = m.Version, ["status"] = m.Text, ["detail"] = m.Detail, ["remedy"] = m.Remedy, ["untested"] = m.IsUntested,
+            ["id"] = m.Id, ["version"] = m.Version, ["kind"] = m.Kind.ToString(), ["status"] = m.Text, ["detail"] = m.Detail, ["remedy"] = m.Remedy, ["untested"] = m.IsUntested,
         }));
 
         output.Line($"{Target.Side.Title()}, Build {Target.BuildText}");
         output.Line(proxy switch
         {
-            _ when isIncomplete => "Modloader: unvollständig, esl/loader/esl_core.dll fehlt. Bitte den Modloader neu installieren.",
-            ProxyState.Ours => $"Modloader: installiert, {(mode.On ? "an" : "aus")}",
-            ProxyState.Off => "Modloader: installiert, abgeschaltet",
-            ProxyState.Foreign => "Modloader: „dinput8.dll“ gehört einem anderen Programm",
-            _ => "Modloader: nicht installiert",
+            _ when isIncomplete => "ESL Loader: unvollständig, esl/loader/esl_core.dll fehlt. Bitte den ESL Loader neu einrichten.",
+            ProxyState.Ours when mode.On => "ESL Loader: eingerichtet",
+            ProxyState.Ours or ProxyState.Off => "ESL Loader: eingerichtet, Mods insgesamt ausgeschaltet („esl mods on“ schaltet sie ein)",
+            ProxyState.Foreign => "ESL Loader: „dinput8.dll“ gehört einem anderen Programm",
+            _ => "ESL Loader: noch nicht eingerichtet",
         });
         if (ledgerProblem.Length > 0)
             output.Line(ledgerProblem);
@@ -170,6 +202,8 @@ internal sealed class Commands
             output.Line($"Profil: {status.Profile}");
         if (status.FallbackReason.Length > 0)
             output.Line($"Hinweis vom Loader: {status.FallbackReason}");
+        if (status.IsChanged)
+            output.Line("Nach dem Start geändert. Die Änderung gilt ab dem nächsten Start.");
         if (phase != null)
         {
             output.Line("Server: " + phase switch
@@ -183,7 +217,7 @@ internal sealed class Commands
         }
         foreach (ModStatus mod in status.Mods)
             output.Line($"{mod.Name} {mod.Version} [{mod.Id}]: {string.Join(" ", new[] { mod.Text + (mod.IsUntested ? ", nicht geprüft" : "") + ".", mod.Detail, mod.Remedy }.Where(t => t.Length > 0))}");
-        output.Lines(ForeignScanner.Scan(Target).StillActive().Select(f => $"Außerdem im Spielordner: {f}"));
+        output.Lines(ForeignScanner.Scan(Target).StillActive().Select(f => $"Außerdem im {Target.Side.FolderTitle()}: {f}"));
     }
 
     private void ProfileCommand(string action)
@@ -220,8 +254,12 @@ internal sealed class Commands
             }
             case "create":
             {
-                string? template = arguments.Option("--template");
-                Created(name => Profiles.Create(Target, name, template));
+                // Without options like the button in the window: the same mods and settings as in the active profile.
+                string[]? mods = arguments.List("--mods");
+                string? from = arguments.Option("--settings-from");
+                Profile? active = Profiles.Active(Target);
+                mods ??= active?.EnabledMods.Except(active.MissingMods(ModStore.Load(Target))).ToArray() ?? System.Array.Empty<string>();
+                Created(name => Profiles.Create(Target, name, mods, from ?? active?.Id));
                 break;
             }
             case "copy":
@@ -242,9 +280,24 @@ internal sealed class Commands
             case "reset":
             {
                 string id = arguments.Word("die ID des Profils");
+                string? mod = arguments.Option("--mod");
                 arguments.End();
-                output.Data["backup"] = Profiles.Reset(Target, id);
-                Done("Das Profil ist zurückgesetzt. Die alten Einstellungen liegen in der Sicherung.");
+                string backup = Profiles.Reset(Target, id, mod);
+                output.Data["backup"] = backup;
+                Done($"Die Einstellungen {(mod == null ? "aller Mods" : $"von „{mod}“")} stehen wieder auf der Vorgabe. Die alten liegen in der Sicherung {backup}.");
+                break;
+            }
+            case "delete":
+            {
+                string id = arguments.Word("die ID des Profils");
+                arguments.End();
+                Profile gone = Profiles.Require(Target, id);
+                string? before = Profiles.Active(Target)?.Id;
+                string backup = Profiles.Delete(Target, id, ChangedBy);
+                output.Data["backup"] = backup;
+                Profile active = Profiles.Select(Target, null);
+                output.Data["active"] = active.Id;
+                output.Line($"Das Profil „{gone.Name}“ ist gelöscht und liegt in der Sicherung {backup}.{(before == id ? $" Jetzt gilt „{active.Name}“." : "")}");
                 break;
             }
             default:
@@ -258,6 +311,29 @@ internal sealed class Commands
             Profile profile = create(name);
             output.Data["id"] = profile.Id;
             output.Line($"Profil „{profile.Name}“ wurde angelegt (ID {profile.Id}).");
+        }
+    }
+
+    private void SwitchAll(string action)
+    {
+        arguments.End();
+        switch (action)
+        {
+            case "on":
+            {
+                Profile profile = Profiles.Select(Target, null);
+                ModeSwitch.UseProfile(Target, profile.Id, ChangedBy);
+                Done($"Mods sind eingeschaltet, Profil „{profile.Name}“. Das gilt ab dem nächsten Start.");
+                break;
+            }
+            case "off":
+                if (!Directory.Exists(Target.EslDirectory))
+                    throw new EslException(ExitCode.InstallNotFound, "Der ESL Loader ist hier noch nicht eingerichtet.");
+                ModeSwitch.SwitchOff(Target, ChangedBy);
+                Done("Alle Mods des ESL Loaders sind ab dem nächsten Start ausgeschaltet. Die Schalter der einzelnen Mods bleiben, wie sie sind.");
+                break;
+            default:
+                throw Unknown("mods " + action);
         }
     }
 
@@ -288,7 +364,8 @@ internal sealed class Commands
                 Profile profile = SelectedProfile();
                 arguments.End();
                 Profiles.SetEnabled(Target, profile.Id, id, action == "enable");
-                Done($"„{id}“ ist im Profil „{profile.Name}“ {(action == "enable" ? "eingeschaltet" : "ausgeschaltet")}.");
+                Done($"„{id}“ ist im Profil „{profile.Name}“ {(action == "enable" ? "eingeschaltet" : "ausgeschaltet")}."
+                    + (action == "enable" && !ModeSwitch.Read(Target).On ? " Mods sind aber insgesamt ausgeschaltet. „esl mods on“ schaltet sie ein." : ""));
                 break;
             }
             case "settings":
@@ -302,6 +379,8 @@ internal sealed class Commands
                     ["key"] = f.Key, ["type"] = f.Type, ["label"] = f.Label, ["value"] = (f.Value ?? f.Default)?.DeepClone(), ["default"] = f.Default?.DeepClone(), ["live"] = f.Live,
                 }));
                 output.Lines(fields.Select(f => $"{f.Key} = {f.ValueText}  ({f.Label}{(f.Live ? "" : ", gilt nach Neustart")})"));
+                if (id == ServerPermissions.ModId && fields.Any(f => f.Key == "observe_only" && f.ValueText == "true"))
+                    output.Line(new ServerPermissions(Target, profile.Id).ObserveOnlyNote(ServerOptions));
                 break;
             }
             case "set":
@@ -327,9 +406,11 @@ internal sealed class Commands
     private void Install()
     {
         string zip = arguments.Word("die Paketdatei");
-        bool dryRun = arguments.Flag("--dry-run");
+        bool dryRun = arguments.Flag("--dry-run"), allowOlder = arguments.Flag("--older");
         arguments.End();
-        Report(dryRun ? Installer.PreviewInstall(Target, zip) : Installer.Install(Target, zip), dryRun);
+        if (!dryRun && !allowOlder && Installer.PreviewInstall(Target, zip) is { IsOlder: true } older)
+            throw new EslException(ExitCode.Usage, $"Installiert ist die neuere Version {older.OldVersion}, das Paket ist {older.NewVersion}. Es wurde nichts geändert. Zum Bestätigen den Befehl mit --older wiederholen.");
+        Report(dryRun ? Installer.PreviewInstall(Target, zip) : Installer.Install(Target, zip, changedBy: ChangedBy, allowOlder: allowOlder), dryRun);
     }
 
     private void Uninstall()
@@ -411,42 +492,149 @@ internal sealed class Commands
 
     private void Foreign(string action)
     {
+        const string backup = ". Vorher wird eine Sicherung angelegt.";
         bool isAllowed = arguments.Flag("--allow-foreign-edit");
-        arguments.End();
         switch (action)
         {
             case "list":
+                arguments.End();
+                ListForeign();
+                break;
+            // The guides of 0.9.0 name it "shroudtopia-off".
+            case "on" or "off" or "shroudtopia-off":
             {
-                ForeignReport report = ForeignScanner.Scan(Target);
-                output.Data["hits"] = Array(report.Hits.Select(h => new JsonObject { ["id"] = h.Id, ["name"] = h.Name, ["file"] = h.File, ["active"] = h.Active }));
-                output.Data["shroudtopiaMods"] = Array(report.ShroudtopiaMods.Order());
-                output.Data["unknown"] = Array(report.UnknownProxies);
-                output.Lines(report.Hits.Select(h => ForeignScanner.IsIdleShroudtopia(Target.Root, h) ? $"{h.Name} ({h.File}), lädt keine Mods: {ForeignScanner.IdleShroudtopia}"
-                    : $"{h.Name} ({h.File}){(h.Active ? "" : ", ausgeschaltet")}: {h.Remedy}"));
-                output.Lines(report.UnknownProxies.Select(p => $"{p}: unbekannte Datei, nicht verwaltet"));
-                if (report.ShroudtopiaMods.Count > 0)
-                    output.Line($"Shroudtopia lädt: {string.Join(", ", report.ShroudtopiaMods.Order())}");
-                if (report.Hits.Count + report.UnknownProxies.Count == 0)
-                    output.Line("Keine anderen Loader oder bekannten Mods gefunden.");
+                OtherLoader loader = OtherLoaderOf(action == "shroudtopia-off" ? OtherLoaders.Shroudtopia : arguments.Word("die ID des Loaders"));
+                arguments.End();
+                if (action == "on" && !loader.IsOn && loader.Warning.Length > 0)
+                    output.Line(loader.Warning);
+                Edit(loader.IsOn == (action == "on"), $"„{loader.Name}“ {(action == "on" ? "einschalten" : "ausschalten")}{backup}", () => OtherLoaders.SwitchLoader(Target, loader.Id, action == "on"));
                 break;
             }
-            case "shroudtopia-off":
-                output.Line(ForeignEdits.DescribeSwitchOff(Target) ?? throw new EslException(ExitCode.Usage, "Shroudtopia ist hier nicht aktiv."));
-                if (!isAllowed)
-                    throw new EslException(ExitCode.Usage, AskForeignEdit);
-                ForeignEdits.SwitchShroudtopiaOff(Target);
-                output.Line("Erledigt. „esl foreign undo --allow-foreign-edit“ nimmt es zurück.");
+            case "mod-on" or "mod-off":
+            {
+                (OtherLoader loader, OtherMod? found) = OtherModOf();
+                OtherMod mod = found!;
+                arguments.End();
+                bool on = action == "mod-on";
+                Edit(mod.IsOn == on, $"„{mod.Name}“ ({loader.Name}) {(on ? "einschalten" : "ausschalten")}{backup}", () => OtherLoaders.SwitchMod(Target, loader.Id, mod.Id, on));
                 break;
+            }
+            case "set":
+            {
+                // The loader itself has settings, too: „esl foreign set shroudtopia - bootDelay 5“.
+                (OtherLoader loader, OtherMod? mod) = OtherModOf(allowNone: true);
+                string name = mod?.Name ?? loader.Name;
+                string key = arguments.Word("der Schlüssel"), value = arguments.Word("der Wert");
+                string? section = arguments.Option("--section"), file = arguments.Option("--file");
+                arguments.End();
+                List<OtherSetting> found = (mod?.Settings ?? loader.Settings).Where(s => s.Key == key && (section == null || s.Section == section) && (file == null || s.File == file)).ToList();
+                if (found.Count == 0)
+                    throw new EslException(ExitCode.Usage, $"Die Einstellung „{key}“ gibt es bei „{name}“ nicht.");
+                if (found.Count > 1)
+                    throw new EslException(ExitCode.Usage, $"„{key}“ gibt es mehrmals. Bitte mit --section oder --file angeben, welche gemeint ist: {string.Join(", ", found.Select(s => $"{s.File} [{s.Section}]"))}.");
+                string written = OtherLoaders.ToWritten(found[0], value);
+                Edit(found[0].Written == written, $"{found[0].File}: „{key}“ von „{found[0].Written}“ auf „{written}“ ändern{backup}", () => OtherLoaders.Set(Target, loader.Id, mod?.Id ?? "", found[0], value));
+                break;
+            }
             case "undo":
-                List<string> restored = isAllowed ? ForeignEdits.Undo(Target) : ForeignEdits.PlanUndo(Target);
-                output.Data[isAllowed ? "restored" : "files"] = Array(restored);
-                output.Line(restored.Count > 0 ? $"{(isAllowed ? "Zurückgenommen" : "Wird zurückgenommen")}: {string.Join(", ", restored)}" : "Die Dateien wurden inzwischen von einem anderen Programm geändert und bleiben, wie sie sind.");
-                if (!isAllowed)
-                    throw new EslException(ExitCode.Usage, AskForeignEdit);
+                Undo(arguments.Flag("--forget"));
                 break;
             default:
                 throw Unknown("foreign " + action);
         }
+
+        void Edit(bool isDone, string what, Action change)
+        {
+            if (isDone)
+            {
+                output.Line("Das ist schon so. Es wurde nichts geändert.");
+                return;
+            }
+            output.Line(what);
+            if (!isAllowed)
+                throw new EslException(ExitCode.Usage, AskForeignEdit);
+            change();
+            output.Line("Erledigt. „esl foreign undo --allow-foreign-edit“ nimmt es zurück.");
+        }
+
+        void Undo(bool forgets)
+        {
+            arguments.End();
+            string change = OtherLoaders.LastChange(Target) ?? throw new EslException(ExitCode.Usage, "Es gibt keine Änderung an fremden Dateien, die zurückgenommen werden kann.");
+            if (forgets)
+            {
+                // Only our own note goes.
+                OtherLoaders.Forget(Target);
+                output.Line($"Vergessen: {change}. Die Dateien bleiben, wie sie sind.");
+                return;
+            }
+            List<string> restored;
+            try
+            {
+                restored = isAllowed ? OtherLoaders.Undo(Target) : ForeignEdits.PlanUndo(Target);
+            }
+            catch (EslException e) when (e.Code == ExitCode.ForeignFileInTheWay)
+            {
+                throw new EslException(e.Code, $"{e.Message} Soll alles bleiben, wie es ist: „esl foreign undo --forget“.", e);
+            }
+            output.Data[isAllowed ? "restored" : "files"] = Array(restored);
+            output.Line($"{(isAllowed ? "Zurückgenommen" : "Wird zurückgenommen")}: {change} ({(restored.Count > 0 ? string.Join(", ", restored) : "die Dateien sind schon wie vorher")})");
+            if (!isAllowed)
+                throw new EslException(ExitCode.Usage, AskForeignEdit);
+        }
+    }
+
+    private OtherLoader OtherLoaderOf(string id) => OtherLoaders.Read(Target).FirstOrDefault(l => l.Id == id)
+        ?? throw new EslException(ExitCode.Usage, $"Den Loader „{id}“ gibt es in diesem Ordner nicht. „esl foreign list“ zeigt alle.");
+
+    /// <summary>allowNone: "-" in place of a mod means the loader itself.</summary>
+    private (OtherLoader Loader, OtherMod? Mod) OtherModOf(bool allowNone = false)
+    {
+        OtherLoader loader = OtherLoaderOf(arguments.Word("die ID des Loaders"));
+        string id = arguments.Word("die ID der Mod");
+        if (allowNone && id == "-")
+            return (loader, null);
+        return (loader, loader.Mods.FirstOrDefault(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new EslException(ExitCode.Usage, $"Die Mod „{id}“ gibt es bei „{loader.Name}“ nicht."));
+    }
+
+    private void ListForeign()
+    {
+        ForeignReport report = ForeignScanner.Scan(Target);
+        IReadOnlyList<OtherLoader> loaders = OtherLoaders.Read(Target);
+        output.Data["hits"] = Array(report.Hits.Select(h => new JsonObject { ["id"] = h.Id, ["name"] = h.Name, ["file"] = h.File, ["active"] = h.Active }));
+        output.Data["shroudtopiaMods"] = Array(report.ShroudtopiaMods.Order());
+        output.Data["unknown"] = Array(report.UnknownProxies);
+        output.Data["canUndo"] = OtherLoaders.CanUndo(Target);
+        output.Data["loaders"] = Array(loaders.Select(l => new JsonObject
+        {
+            ["id"] = l.Id, ["name"] = l.Name, ["on"] = l.IsOn, ["canSwitch"] = l.CanSwitch, ["about"] = l.About, ["note"] = l.Note, ["warning"] = l.Warning, ["settings"] = SettingsOf(l.Settings),
+            ["mods"] = Array(l.Mods.Select(m => new JsonObject
+            {
+                ["id"] = m.Id, ["name"] = m.Name, ["version"] = m.Version, ["description"] = m.Description, ["on"] = m.IsOn, ["canSwitch"] = m.CanSwitch, ["note"] = m.Note,
+                ["settings"] = SettingsOf(m.Settings),
+            })),
+        }));
+        foreach (OtherLoader loader in loaders)
+        {
+            output.Line($"{loader.Name} ({loader.Id}): {(loader.IsOn ? "an" : "aus")}{(loader.CanSwitch ? "" : ", nicht umschaltbar")}. {string.Join(" ", new[] { loader.About, loader.Note, loader.Warning }.Where(t => t.Length > 0))}".TrimEnd());
+            output.Lines(LinesOf(loader.Settings));
+            foreach (OtherMod mod in loader.Mods)
+            {
+                output.Line($"  {mod.Name} {mod.Version} ({mod.Id}): {(mod.IsOn ? "an" : "aus")}{(mod.CanSwitch ? "" : ", nicht umschaltbar")}{(mod.Note.Length == 0 ? "" : ". " + mod.Note)}");
+                output.Lines(LinesOf(mod.Settings));
+            }
+        }
+        if (loaders.Count == 0)
+            output.Line("Keine anderen Loader oder bekannten Mods gefunden.");
+
+        static JsonArray SettingsOf(IReadOnlyList<OtherSetting> settings) => Array(settings.Select(s => new JsonObject
+        {
+            ["file"] = s.File, ["section"] = s.Section, ["key"] = s.Key, ["kind"] = s.Kind, ["value"] = s.Value, ["help"] = s.Help,
+        }));
+
+        static IEnumerable<string> LinesOf(IReadOnlyList<OtherSetting> settings) =>
+            settings.Select(s => $"    {(s.Section.Length == 0 ? "" : $"[{s.Section}] ")}{s.Key} = {s.Written}");
     }
 
     private void Start()
@@ -485,6 +673,7 @@ internal sealed class Commands
         arguments.End();
         ServerControl server = new(Target);
         server.Stop(timeout);
+        output.Lines(GameStart.BeforeServerStart(Target));
         server.Start();
         output.Line("Der Server startet neu.");
     }
@@ -575,7 +764,7 @@ internal sealed class Commands
                 output.Lines(problems);
                 if (problems.Count > 0)
                     throw new EslException(ExitCode.Usage, "Die Datei ist ungültig.");
-                output.Line("Die Freigaben sind gültig.");
+                output.Line("Die Datei ist gültig.");
                 break;
             }
             case "enable":
@@ -585,10 +774,10 @@ internal sealed class Commands
                 string[]? categories = arguments.List("--categories");
                 arguments.End();
                 if (!isConfirmed)
-                    throw new EslException(ExitCode.Usage, "Ein Spieler wird nur freigegeben, wenn er zugestimmt hat. Zum Bestätigen --confirmed-by-player anhängen.");
+                    throw new EslException(ExitCode.Usage, "Ein Spieler wird nur eingeschaltet, wenn er zugestimmt hat. Zum Bestätigen --confirmed-by-player anhängen.");
                 permissions.Enable(key, isConfirmed, categories);
-                string obstacle = permissions.WhyNothingIsCollected();
-                output.Line($"Der Spieler ist freigegeben. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
+                string obstacle = permissions.WhyNothingIsCollected(ServerOptions);
+                output.Line($"Der Spieler ist eingeschaltet. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
                 // Without --categories the player has those of the server or his old ones.
                 NoteWithoutEffect(permissions.Players().First(p => p.Key == ServerPermissions.RequireKey(key)).Categories);
                 break;
@@ -598,7 +787,7 @@ internal sealed class Commands
                 string key = arguments.Word("der Schlüssel des Spielers");
                 arguments.End();
                 permissions.Disable(key);
-                output.Line("Der Spieler ist ausgeschaltet.");
+                output.Line($"Der Spieler ist ausgeschaltet. {ServerPermissions.AppliesWhen}");
                 break;
             }
             case "set":
@@ -637,7 +826,7 @@ internal sealed class Commands
                 arguments.End();
                 if (enabled != null || observeOnly != null || categories != null || radius != null)
                     permissions.SetLimits(enabled, observeOnly, categories, radius);
-                ListLimits(permissions.Limits());
+                ListLimits(permissions);
                 break;
             }
             default:
@@ -663,18 +852,21 @@ internal sealed class Commands
     private static string CategoryList(IEnumerable<string> categories) =>
         string.Join(", ", categories.Select(c => c == ServerPermissions.WithoutEffect ? c + " (ohne Wirkung)" : c));
 
-    private void ListLimits(ServerLimits limits)
+    private void ListLimits(ServerPermissions permissions)
     {
+        ServerLimits limits = permissions.Limits();
         output.Data["limits"] = new JsonObject
         {
             ["enabled"] = limits.Enabled, ["observeOnly"] = limits.ObserveOnly, ["categories"] = Array(limits.Categories), ["maxRadius"] = limits.MaxRadius,
         };
-        output.Line($"Server-Teil: {(limits.Enabled ? "an" : "aus")}{(limits.ObserveOnly ? ", nur beobachten" : "")}. Erlaubt: {CategoryList(limits.Categories)}, höchstens {limits.MaxRadius:0.0} m.");
+        output.Line($"Server-Teil: {(limits.Enabled ? "an" : "aus")}. Erlaubt: {CategoryList(limits.Categories)}, höchstens {limits.MaxRadius:0.0} m.");
+        if (limits.ObserveOnly)
+            output.Line(permissions.ObserveOnlyNote(ServerOptions));
     }
 
     private void ListPlayers(ServerPermissions permissions)
     {
-        ListLimits(permissions.Limits());
+        ListLimits(permissions);
         List<PlayerPermission> players = permissions.Players();
         List<SeenPlayer> seen = permissions.Seen();
         output.Data["players"] = Array(players.Select(p => new JsonObject
@@ -683,10 +875,10 @@ internal sealed class Commands
             ["radius"] = new JsonObject(p.Radii.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
         }));
         output.Data["seen"] = Array(seen.Select(s => new JsonObject { ["key"] = s.Key, ["slot"] = s.Slot, ["last"] = s.Last, ["online"] = s.Online, ["mayOpenInventories"] = s.MayOpenInventories }));
-        output.Lines(players.Select(p => $"{p.Key} {p.Label}: {(p.IsActive ? "freigegeben für " + CategoryList(p.Categories) : "aus")}"
+        output.Lines(players.Select(p => $"{p.Key} {p.Label}: {(p.IsActive ? "eingeschaltet für " + CategoryList(p.Categories) : "aus")}"
             + (p.Radii.Count > 0 ? $"; Radius {string.Join(", ", p.Radii.Select(r => $"{r.Key}={r.Value:0.##} m"))}" : "")
             + (p.Exclude.Count > 0 ? $"; ausgenommene Gegenstände: {p.Exclude.Count}" : "")));
-        output.Lines(seen.Where(s => players.All(p => p.Key != s.Key)).Select(s => $"{s.Key} gesehen am {s.Last}, Platz {s.Slot}{(s.Online ? ", online" : "")}: nicht freigegeben"));
+        output.Lines(seen.Where(s => players.All(p => p.Key != s.Key)).Select(s => $"{s.Key} gesehen am {s.Last}, Platz {s.Slot}{(s.Online ? ", online" : "")}: nicht eingeschaltet"));
         output.Lines(seen.Where(s => !s.MayOpenInventories).Select(s => $"{s.Key}: Die Rechte seiner Gruppe reichen nicht für Gegner, Truhen und Pflanzen."));
     }
 

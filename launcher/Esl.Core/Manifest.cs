@@ -12,7 +12,17 @@ public static class SideNames
 {
     public static string Id(this Side side) => side == Side.Client ? "client" : "server";
 
-    public static string Title(this Side side) => side == Side.Client ? "Spielclient" : "Dedicated Server";
+    public static string Title(this Side side) => side == Side.Client ? "Spiel" : "Server";
+
+    /// <summary>The program at the beginning of a sentence.</summary>
+    public static string Subject(this Side side) => side == Side.Client ? "Das Spiel" : "Der Server";
+
+    /// <summary>The program after "für" or "auf".</summary>
+    public static string Object(this Side side) => side == Side.Client ? "das Spiel" : "den Server";
+
+    public static string FolderTitle(this Side side) => side == Side.Client ? "Spielordner" : "Serverordner";
+
+    public static Side Other(this Side side) => side == Side.Client ? Side.Server : Side.Client;
 }
 
 public sealed record ModReference(string Id, VersionRange? Range, string Reason)
@@ -35,6 +45,7 @@ public sealed class Manifest
         Root = root;
         Id = root.Text("id");
         Name = root.Text("name");
+        Authors = root.Texts("authors");
         Version = ModVersion.Parse(root.Text("version"));
         Sides = root.Texts("sides").Select(s => s == "client" ? Side.Client : Side.Server).ToHashSet();
         JsonObject entry = root.Object("entry")!;
@@ -64,6 +75,8 @@ public sealed class Manifest
     public JsonObject Root { get; }
     public string Id { get; }
     public string Name { get; }
+    /// <summary>Can be empty.</summary>
+    public IReadOnlyList<string> Authors { get; }
     public ModVersion Version { get; }
     public IReadOnlySet<Side> Sides { get; }
     public string EntryType { get; }
@@ -93,7 +106,7 @@ public sealed class Manifest
     {
         Document document = Documents.Classify(root, SchemaName);
         problem = document.State == DocumentState.Newer
-            ? "Die Paketbeschreibung ist für eine neuere Version des Modloaders."
+            ? "Die Paketbeschreibung ist für eine neuere Version von ESL Loader."
             : document.Problem;
         if (!document.IsValid)
             return null;

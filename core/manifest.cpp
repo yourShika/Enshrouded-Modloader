@@ -136,12 +136,18 @@ namespace Esl
             });
         }
 
+        // Shroudtopia takes any text as the id of a mod, for example "Flight Mod". It is only compared.
+        bool IsForeignId(const std::string& text)
+        {
+            return !text.empty() && text.size() <= 100 && std::none_of(text.begin(), text.end(), [](unsigned char c) { return c < 0x20; });
+        }
+
         bool ReadReplaces(const Json& value, std::vector<std::string>& out)
         {
             return AllItems(value, [&](const Json& item) {
                 const std::string* loader = item.FindString("loader");
                 const std::string* id = item.FindString("id");
-                if (loader == nullptr || *loader != "shroudtopia" || id == nullptr || !IsId(*id))
+                if (loader == nullptr || *loader != "shroudtopia" || id == nullptr || !IsForeignId(*id))
                     return false;
                 out.push_back(*id);
                 return true;

@@ -100,6 +100,8 @@ namespace Esl
             return false;
         out.clean = !ended.empty();
         TakeText(json, "currentSha256", out.currentSha256);
+        if (const Json* note = json.Find("menuNote"))
+            out.menuNote = note->IsBool(true);
         if (const Json* list = json.Find("failedOnce"))
             for (const Json& item : list->items)
                 out.failedOnce.push_back(item.text);
@@ -129,6 +131,7 @@ namespace Esl
         for (const std::string& snapshot : session.failedOnce)
             failed.items.push_back(Json::String(snapshot));
         json.Set("failedOnce", std::move(failed));
+        json.Set("menuNote", Json::Bool(session.menuNote));
         if (session.clean && session.earlyEnd.count != 0)
         {
             Json early = ModJson(session.earlyEnd.mod.id, session.earlyEnd.mod.sha256);
@@ -175,6 +178,13 @@ namespace Esl
         if (stillRunning)
         {
             verdict.ownMarker = false;
+            return verdict;
+        }
+        // The mods or the overlay: the next start leaves out only the overlay. If it breaks too, the marker has
+        // no menuNote and the rules for the mods apply.
+        if (last.menuNote && last.currentMod.empty() && (last.stage == "start" || last.stage == "warmup"))
+        {
+            verdict.menuNoteSuspect = true;
             return verdict;
         }
         if (last.stage == "resolve" || (last.currentMod.empty() && (last.stage == "load" || last.stage == "start")))

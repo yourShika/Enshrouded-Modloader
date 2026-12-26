@@ -11,7 +11,7 @@ public sealed class DiagnosisViewModel : PageViewModel
     private string verifyText = "";
     private string shownFor = "";
 
-    internal DiagnosisViewModel(ShellViewModel shell) : base(shell, "Diagnose")
+    internal DiagnosisViewModel(ShellViewModel shell) : base(shell, "Bericht")
     {
         ExportCommand = new Command(Export);
         ShowReportCommand = new Command(() => Shell.Desktop.ShowFolder(Path.GetDirectoryName(ReportPath)!));
@@ -43,6 +43,7 @@ public sealed class DiagnosisViewModel : PageViewModel
 
     internal override Action Read(TargetState state) => () =>
     {
+        NotReady = "";
         // Results belong to one installation.
         if (shownFor == state.Install.Root)
             return;

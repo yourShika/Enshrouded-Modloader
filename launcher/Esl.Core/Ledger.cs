@@ -39,13 +39,13 @@ public sealed class Ledger
             case DocumentState.Valid:
                 return new Ledger(install, document.Root!);
             case DocumentState.Newer:
-                return new Ledger(install, document.Root!, "Die Liste der installierten Dateien (ledger.json) stammt von einer neueren Version. Sie wird nur gelesen, installieren und entfernen geht nicht.", isNewer: true);
+                return new Ledger(install, document.Root!, "Die Liste der installierten Dateien stammt von einem neueren ESL Loader. Bitte aktualisiere dieses Programm. Bis dahin kannst du hier nichts installieren oder entfernen.", isNewer: true);
             case DocumentState.Missing:
                 return new Ledger(install, NewRoot());
         }
         return Documents.Read(CopyOf(install), SchemaName) is { IsValid: true } copy
-            ? new Ledger(install, copy.Root!, "Die Liste der installierten Dateien (ledger.json) ist beschädigt. Es gilt die letzte gute Fassung, die nächste Installation repariert die Datei.")
-            : new Ledger(install, NewRoot(), "Die Liste der installierten Dateien (ledger.json) ist beschädigt. Bitte installiere den Modloader und die Mods noch einmal. Einstellungen und Nutzerdaten bleiben.");
+            ? new Ledger(install, copy.Root!, "Die Liste der installierten Dateien ist beschädigt. ESL Loader nimmt die letzte gute Fassung und repariert die Datei beim nächsten Installieren.")
+            : new Ledger(install, NewRoot(), "Die Liste der installierten Dateien ist beschädigt. Bitte richte ESL Loader neu ein und installiere deine Mods noch einmal. Deine Einstellungen bleiben erhalten.");
     }
 
     private static JsonObject NewRoot() => new() { ["schema"] = 1, ["files"] = new JsonArray(), ["imports"] = new JsonArray(), ["foreignEdits"] = new JsonArray() };
