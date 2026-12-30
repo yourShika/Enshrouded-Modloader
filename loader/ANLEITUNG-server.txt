@@ -1,69 +1,107 @@
 ESL Loader v@VERSION@ für den Dedicated Server, von Hand
 =======================================================
 
-Startet Mods zusammen mit enshrouded_server.exe. Ohne Mods und ohne Einrichtung
-ändert er nichts am Server.
+Startet Mods zusammen mit enshrouded_server.exe. Für jeden Server ohne das Fenster
+von ESL Loader: in AMP, gemietet oder auf einem anderen PC. Zwei Zips entpacken,
+den Server starten, fertig. Profile oder andere Dateien musst du nicht anlegen.
 
-Voraussetzungen
-  - Windows (x64), Enshrouded Dedicated Server
-  - Linux, Wine, Proton und AMP: NICHT GETESTET. Wine lädt eine eigene dinput8.dll
-    nur mit WINEDLLOVERRIDES="dinput8=n,b".
+Läuft der Server auf diesem PC?
+  Dann nimm lieber das Programm ESL Loader (Datei ESL-Loader-v@VERSION@-x64.msi). Es
+  richtet alles ein, startet und stoppt den Server und sichert die Welt.
 
-Einfacher Weg
-  Läuft der Server auf diesem PC, nimm das Programm ESL Loader (Datei
-  ESL-Loader-v@VERSION@-x64.msi). Es richtet den Server ein, startet und stoppt ihn.
-  Für einen Server woanders, zum Beispiel in AMP, gibt es
-  ESL-Loader-v@VERSION@-server-loot-magnet.zip: Darin ist Loot Magnet schon
-  eingerichtet. Für beides brauchst du diese Zip nicht.
+Getestet
+  - Am 30.12.2026 liefen ESL Loader 0.12.0 und Loot Magnet Server 2.1.0 auf einem
+    echten Server in AMP (Linux mit Wine); laut Betreiber funktioniert es
+    dort. Ein Server mit vielen Spielern ist nicht getestet.
+  Mach deshalb vorher ein Backup.
 
-Von Hand
-  1. Den Server beenden und seinen Ordner sichern.
-  2. Gibt es im Serverordner (dort liegt enshrouded_server.exe) schon eine
-     dinput8.dll? Liegt daneben auch der Ordner esl\loader, ist sie von uns, aus
-     einer früheren Version: überschreiben. Sonst NICHT überschreiben, sie gehört
-     zu einer anderen Mod. Willst du beide benutzen, benenne sie um, zum Beispiel in
-     andere.dll, und lege daneben die Textdatei dinput8-chain.ini mit diesen zwei
-     Zeilen an:
+Einrichten
+  1. Den Server beenden. Den Ordner "savegame" sichern, in AMP am besten ein Backup
+     der Instanz machen.
+  2. Gibt es im Serverordner (dort liegt enshrouded_server.exe, in AMP meistens
+     enshrouded/2278520) schon eine dinput8.dll? Liegt daneben auch der Ordner
+     esl/loader, ist sie von uns: überschreiben, siehe auch "Aktualisieren". Sonst
+     NICHT überschreiben, sie gehört zu einer anderen Mod. Willst du beide benutzen,
+     benenne sie um, zum Beispiel in andere.dll, und lege daneben die Textdatei
+     dinput8-chain.ini mit diesen zwei Zeilen an:
        [Chain]
        andere.dll
      Ob die andere Mod das verträgt, ist nicht geprüft.
-  3. dinput8.dll und den Ordner esl aus dieser Zip in den Serverordner kopieren.
-  4. Die Zip der Server-Mod in einen Ordner mit ihrer Kennung entpacken. Es muss
-     die mit "Server" im Namen und "-esl.zip" am Ende sein:
-       Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip   nach esl\mods\loot_mod_server\
-     Die Datei esl.mod.json liegt dann direkt darin.
-  5. Zwei Textdateien anlegen (UTF-8). Hast du sie schon von einer früheren Version,
-     bleiben sie, wie sie sind:
-
-     esl\profiles\standard.json
-       { "schema": 1, "id": "standard", "name": "Standard", "side": "server",
-         "mods": { "loot_mod_server": { "enabled": true } } }
-
-     esl\state\mode.json
-       { "schema": 1, "mode": "profile", "profile": "standard",
-         "changedAt": "2026-01-01T00:00:00Z", "changedBy": "manual" }
-
-  6. Den Server wie immer starten.
-  Loot Magnet Server sammelt danach noch für niemanden. Wie du Spieler einträgst,
-  steht in der ANLEITUNG.txt in seiner Zip.
+  3. Diese Zip im Serverordner entpacken. Neben enshrouded_server.exe liegen dann
+     dinput8.dll und der Ordner esl.
+  4. Nur unter Linux, auch in AMP: Wine nimmt sonst seine eigene dinput8.dll. Bei
+     beendetem Server die Datei .wine/user.reg kopieren, dann öffnen (in AMP:
+     enshrouded/.wine/user.reg) und ganz unten anfügen:
+       [Software\\Wine\\DllOverrides]
+       "dinput8"="native,builtin"
+     Gibt es den Abschnitt schon, nur die zweite Zeile darunter setzen.
+  5. Die Zip der Mod auch im Serverordner entpacken. Es muss die mit "Server" im
+     Namen und "-esl.zip" am Ende sein:
+       Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip
+     Die Mod liegt dann in esl/mods/loot_mod_server.
+     Andere Mods ohne eigenen Ordner esl in der Zip entpackst du nach
+     esl/mods/<Kennung>. Die Kennung steht in ihrer esl.mod.json bei "id".
+  6. Den Server starten.
+  Jede Mod für den Server, die in esl/mods liegt, ist damit an. Loot Magnet sammelt
+  ab Version 2.1.0 von selbst für alle Spieler. Die Mitspieler installieren nichts.
 
 Läuft es?
-  esl\logs\esl-server.log zeigt jeden Schritt, esl\state\status.json den Zustand
-  jeder Mod. "state": "active" heißt: Die Mod läuft.
+  In der Konsole des Servers, auch in der von AMP, stehen beim Start Zeilen wie
+  diese:
+       [ESL Loader] Version @VERSION@, server build 27410843
+       [ESL Loader] mode profile, profile "standard", no mode.json: all mods
+                    for the server are on
+       [ESL Loader] loot_mod_server 2.1.0 ... chosen
+       [ESL Loader] loot_mod_server: loaded
+       [ESL Loader] loot_mod_server: Sammelt für alle Spieler.
+       [ESL Loader] loot_mod_server: active
+  "active" heißt: Die Mod läuft. Zeilen mit WARN oder ERROR nennen, was nicht geht.
+  Mehr Einzelheiten stehen in esl/logs/esl-server.log. Gibt es diese Datei nicht,
+  wurde der ESL Loader nicht geladen: unter Linux Schritt 4 prüfen.
 
-Ohne Mods starten
-  In esl\state\mode.json "mode": "profile" durch "mode": "off" ersetzen.
+Einstellungen
+  Sie liegen in esl/config/standard, für jede Mod in einem eigenen Ordner. Was du bei
+  Loot Magnet ändern kannst, zum Beispiel für einzelne Spieler, steht hier:
+  https://github.com/yourShika/Enshrouded-Loot-Magnet/blob/main/docs/server.md
+
+Aktualisieren
+  Den Server beenden und die neue Zip im Serverordner über die alte entpacken. Das
+  gilt für den ESL Loader und für Loot Magnet ab 2.1.0. In beiden sind keine
+  Einstellungen, deine bleiben also.
+
+Vom fertigen Paket mit Loot Magnet (bis 0.11.0)
+  Die Zip mit "server-loot-magnet" im Namen gibt es nicht mehr. Den Server beenden
+  und diese Zip und die der Mod darüber entpacken. Die alte ANLEITUNG.txt im
+  Serverordner kannst du löschen, sie gilt nicht mehr. Profil, Zustand und
+  Einstellungen bleiben und gelten weiter. Loot Magnet sammelt also nur für die
+  Spieler, die du eingetragen hast. Soll es für alle sammeln, lösche bei beendetem
+  Server
+       esl/config/standard/loot_mod_server/loot_server_settings.json
+  Die Mod legt die Datei beim nächsten Start neu an. Deine Einträge sind dann weg.
+
+Ausschalten
+  Eine Mod: den Server beenden und ihren Ordner aus esl/mods herausnehmen.
+  Alle Mods: den Server beenden und diese Textdatei anlegen. Gibt es sie schon, darin
+  nur "mode": "profile" durch "mode": "off" ersetzen.
+
+     esl/state/mode.json
+       { "schema": 1, "mode": "off" }
+
+  Zum Einschalten die Datei wieder löschen. Nur wenn es sie vorher schon gab: "off"
+  zurück auf "profile" ändern.
 
 Entfernen
-  Den Server beenden, dann dinput8.dll und den Ordner esl löschen. In esl\config und
-  esl\data liegen die Einstellungen und Daten der Mods.
-  ACHTUNG: In esl\backups\welten liegen die Sicherungen eurer Welt, wenn du den
-  Server mit dem Programm ESL Loader gestartet hast. Kopiere esl\backups vorher an
-  einen anderen Ort. Die Welt selbst (savegame) bleibt.
+  Den Server beenden, dann dinput8.dll und den Ordner esl löschen. Der Eintrag in
+  user.reg stört nicht. In esl/config und esl/data liegen die Einstellungen und Daten
+  der Mods. Die Welt selbst (savegame) bleibt.
+  ACHTUNG: Gibt es den Ordner esl/backups, liegen darin Sicherungen eurer Welt.
+  Kopiere ihn vorher an einen anderen Ort.
 
 Stürzt der Server beim Start ab?
-  Noch einmal starten. ESL Loader lässt die Mod weg, die gerade gestartet
-  wurde. Der Grund steht in esl\state\status.json.
-  Soll die Mod wieder laufen: in esl\state\mode.json diese Zeile ergänzen, davor
-  ein Komma. ESL Loader entfernt sie nach dem nächsten Start.
-         "clearQuarantine": ["loot_mod_server"]
+  Noch einmal starten. ESL Loader lässt die Mod weg, die gerade gestartet wurde. Der
+  Grund steht in der Konsole und in esl/state/status.json.
+  Soll die Mod wieder laufen: den Server beenden und esl/state/quarantine.json
+  löschen.
+
+Inoffizielles Fanprojekt, nicht mit Keen Games verbunden. Lizenz: nur
+nicht-kommerzielle Nutzung, siehe esl/loader/LICENSES.txt. Nutzung auf eigene Gefahr.

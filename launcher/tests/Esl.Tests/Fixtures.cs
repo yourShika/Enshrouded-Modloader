@@ -76,19 +76,29 @@ internal static class Packages
             .Append(new ZipItem("esl.settings.json", settings)).Append(new ZipItem(Manifest.FileName, Documents.ToBytes(manifest))).ToList();
     }
 
-    /// <summary>The server part with its own settings page.</summary>
-    public static List<ZipItem> ServerMod() => WithSettings(FromExample("esl.mod.server.json"), Text("""
-        {"schema": 1, "fields": [
-          {"file": "loot_server_settings.json", "key": "enabled", "type": "bool", "label": {"de": "Automatisches Sammeln auf diesem Server"},
-           "help": {"de": "Gilt nur für Spieler, die du unter „Für wen?“ auf ihren Wunsch eingeschaltet hast."}, "default": false, "live": true},
-          {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur prüfen, nichts einsammeln"}, "default": false, "live": true}]}
-        """));
+    /// <summary>The server part with its own settings page. Before 2.1.0 it did not know "everyone".</summary>
+    public static List<ZipItem> ServerMod(string version = "2.1.0")
+    {
+        List<ZipItem> files = WithSettings(FromExample("esl.mod.server.json"), Text("""
+            {"schema": 1, "fields": [
+              {"file": "loot_server_settings.json", "key": "enabled", "type": "bool", "label": {"de": "Automatisches Sammeln auf diesem Server"},
+               "help": {"de": "Gilt nur für Spieler, die du unter „Für wen?“ eingeschaltet hast."}, "default": false, "live": true},
+              {"file": "loot_server_settings.json", "key": "observe_only", "type": "bool", "label": {"de": "Nur prüfen, nichts einsammeln"}, "default": false, "live": true}]}
+            """));
+        JsonObject manifest = Documents.ParseObject(files[^1].Data);
+        manifest["version"] = version;
+        files[^1] = new ZipItem(Manifest.FileName, Documents.ToBytes(manifest));
+        return files;
+    }
+
+    /// <summary>The same files as they lie in a server folder, to be extracted there.</summary>
+    public static List<ZipItem> InPlace(List<ZipItem> package, string id) => package.Select(f => f with { Name = $"esl/mods/{id}/{f.Name}" }).ToList();
 
     /// <summary>A loader from 0.11.0 on: only the one for the game has the overlay.</summary>
-    public static List<ZipItem> NewLoader(Side side)
+    public static List<ZipItem> NewLoader(Side side, ushort minor = 11)
     {
         List<ZipItem> files = Loader(0).Where(f => !f.Name.EndsWith(".sha256.txt", StringComparison.Ordinal) && f.Name != "dinput8.dll").ToList();
-        files.Add(new ZipItem("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "", true, Proxy.ProductName, (0, 11, 0))));
+        files.Add(new ZipItem("dinput8.dll", FakeDll.Build(new[] { "DirectInput8Create" }, "", true, Proxy.ProductName, (0, minor, 0))));
         if (side == Side.Client)
             files.Add(new ZipItem("esl/loader/overlay/esl_overlay.dll", FakeDll.Build(new[] { "EslOverlaySet1" }, "overlay")));
         return files;

@@ -25,7 +25,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, 'build', 'bin')
 TESTS = os.path.join(ROOT, 'build', 'tests')
 RUN = os.path.join(TESTS, 'run')
-SERVER_SET = os.path.join(ROOT, 'installer', 'server-loot-magnet')
 SCHEMAS = os.path.join(ROOT, 'tests', 'fixtures', 'contracts', 'schemas')
 with open(os.path.join(ROOT, 'version.txt'), encoding='ascii') as version_file:
     VERSION = version_file.read().strip()
@@ -211,15 +210,15 @@ class Game:
                                               'stage': stage, 'currentMod': mod, 'ended': '', **changes})
         return self
 
-    def start(self, *arguments, **options):
+    def start(self, *arguments, popen=None, **options):
         log = self.path('fakegame.log')
         if os.path.exists(log):
             os.remove(log)
         environment = {key: value for key, value in os.environ.items() if not key.startswith('FAKE_')}
         environment.update({'FAKE_' + key: value for key, value in options.items()})
+        quiet = {'creationflags': NO_WINDOW, 'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
         return subprocess.Popen([self.path(self.exe), '--exit', str(CODE)] + [str(argument) for argument in arguments],
-                                cwd=self.dir, env=environment, creationflags=NO_WINDOW,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                cwd=self.dir, env=environment, **{**quiet, **(popen or {})})
 
     def watch(self, process, limit=30):
         """Reads status.json and session.json until the process ends. Each version must fit its schema."""
@@ -401,12 +400,13 @@ def test_locked_mode_file():
 
 def test_guides_name_the_packages():
     """The other package of each mod is for Shroudtopia. With it nothing of the guides would work."""
-    client = 'Enshrouded-Minimap-Plus-v2.0.0-esl.zip', 'Enshrouded-Loot-Magnet-v2.0.0-esl.zip'
-    for path, names in (('README.md', client), ('loader/ANLEITUNG-launcher.txt', client), ('loader/ANLEITUNG-client.txt', client),
-                        ('loader/ANLEITUNG-server.txt', ('Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip',))):
+    client = {'Enshrouded-Minimap-Plus-v2.0.0-esl.zip', 'Enshrouded-Loot-Magnet-v2.1.0-esl.zip'}
+    server = {'Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip'}
+    for path, names in (('README.md', client | server), ('README.de.md', client | server), ('loader/ANLEITUNG-launcher.txt', client | server),
+                        ('loader/ANLEITUNG-client.txt', client), ('loader/ANLEITUNG-server.txt', server)):
         with open(os.path.join(ROOT, path), encoding='utf-8') as file:
-            text = file.read()
-        assert all(name in text for name in names), path
+            found = set(re.findall(r'Enshrouded-[\w.-]+-esl\.zip', file.read()))
+        assert found == names, (path, found)
 
 
 def test_locked_quarantine_file():
@@ -1088,12 +1088,16 @@ def test_unfinished_installation():
 # --- The install guides ---
 
 def test_examples_in_the_guides():
-    for side in 'client', 'server':
+    """The client needs two files. The server needs none, its guide shows how to switch off."""
+    for side, count in ('client', 2), ('server', 1):
         with open(os.path.join(ROOT, 'loader', 'ANLEITUNG-%s.txt' % side), encoding='utf-8') as file:
             text = file.read()
-        found = re.findall(r'^     (esl\\\S+\.json)\n(       \{.*?)\n\n', text, re.S | re.M)
-        assert len(found) == 2, found
+        found = re.findall(r'^     (esl[\\/]\S+\.json)\n(       \{.*?)\n\n', text, re.S | re.M)
+        assert len(found) == count, found
+        # The old package with Loot Magnet left its own guide behind.
+        assert side == 'client' or 'Die alte ANLEITUNG.txt im Serverordner kannst du l\xf6schen, sie gilt nicht mehr.' in ' '.join(text.split())
         game = Game('guide-' + side, side=side)
+        mods = ['loot_mod_server']
         for path, content in found:
             value = json.loads(content)
             errors = validate(schema('profile' if 'profiles' in path else 'mode'), value)
@@ -1102,30 +1106,223 @@ def test_examples_in_the_guides():
             mods = list(value.get('mods', {})) or mods
         for mod in mods:
             game.add_mod(mod)
-        assert game.run(*SHORT).states() == {mod: 'active' for mod in mods}
+        result = game.run(*SHORT)
+        if side == 'server':
+            assert result.status['mode'] == 'off' and result.status['mods'] == [], result.status
+            # This file names no profile. So "profile" in it would not be enough, and the guide says to delete it.
+            game.write('esl/state/mode.json', content.replace('off', 'profile'))
+            assert game.run(*SHORT).status['mode'] == 'off' and 'Zum Einschalten die Datei wieder l\xf6schen.' in text
+            os.remove(game.path('esl/state/mode.json'))
+            result = game.run(*SHORT)
+        assert result.states() == {mod: 'active' for mod in mods}
 
 
-def test_server_set():
-    """The files that the package server-loot-magnet brings: the mod starts, and nobody is on. The guide shows how to change that."""
-    game = Game('server-set', side='server')
+# --- A server without the window ---
+
+def server(name, *mods):
+    """As after unpacking the loader and the mods: no profile, no mode.json."""
+    game = Game(name, side='server')
+    for mod in mods:
+        game.add_mod(mod)
+    return game
+
+
+def shown(output):
+    """The lines of the loader in the output of the server, UTF-8."""
+    assert output.count(b'\r\n') == output.count(b'\n'), output
+    return [line[13:] for line in output.decode('utf-8').splitlines() if line.startswith('[ESL Loader] ')]
+
+
+def started(*mods):
+    """What a server without mode.json shows at least."""
+    return ['Version %s, server build unknown' % VERSION,
+            'mode profile, profile "standard", no mode.json: all mods for the server are on'] + [mod + ': active' for mod in mods]
+
+
+def test_server_without_mode_file():
+    """Two zips are enough. Nothing is written that a later choice would have to know."""
+    game = server('no-mode-server', 'alpha', 'beta').add_mod('gamma', sides=['client'])
+    game.write('esl/mods/broken/esl.mod.json', '{')
+    states = {'alpha': 'active', 'beta': 'active', 'broken': 'bad_manifest', 'gamma': 'wrong_side'}
+    for _ in range(2):
+        result = game.run(*SHORT)
+        assert result.states() == states, result.status
+        assert (result.status['mode'], result.status['profile'], result.status['fallbackReason']) == ('profile', 'standard', ''), result.status
+    assert not os.path.exists(game.path('esl/state/mode.json')) and not os.path.exists(game.path('esl/profiles'))
+    assert os.path.exists(game.path('esl/config/standard/alpha/written-by-mod.txt'))
+    # The safe start works as with a profile. The guide says how to go on without the window.
+    game.run(*SHORT, code=KILLED, alpha='kill_start')
+    assert game.run(*SHORT).states() == {**states, 'alpha': 'quarantined'}
+    os.remove(game.path('esl/state/quarantine.json'))
+    assert game.run(*SHORT).states() == states
+    # Every file that is there keeps its meaning.
+    for text, mode in ('{"schema": 1, "mode": "off"}', 'off'), ('{', 'off'), ('{"schema": 1, "mode": "profile", "profile": "standard"}', 'safe'):
+        game.write('esl/state/mode.json', text)
+        result = game.run(*SHORT)
+        assert result.status['mode'] == mode and not result.find('alpha'), result.status
+    game.write('esl/profiles/standard.json', {'schema': 1, 'id': 'standard', 'name': 'Standard', 'side': 'server', 'mods': {'beta': {'enabled': True}}})
+    assert game.run(*SHORT).states() == {'alpha': 'disabled', 'beta': 'active', 'broken': 'disabled', 'gamma': 'disabled'}
+    assert server('no-mode-empty').run(*SHORT).status['mods'] == []
+
+
+def test_server_from_the_old_package():
+    """Up to 0.11.0 a package with loader, mod and settings brought these files. They stay and count."""
+    game = server('old-package', 'loot_mod_server', 'other')
     settings = 'esl/config/standard/loot_mod_server/loot_server_settings.json'
-    for path, kind in (('esl/profiles/standard.json', 'profile'), ('esl/state/mode.json', 'mode'), (settings, 'loot_server_settings')):
-        with open(os.path.join(SERVER_SET, path), encoding='utf-8') as file:
-            content = file.read()
-        errors = validate(schema(kind), json.loads(content))
-        assert not errors, errors
+    files = {'esl/profiles/standard.json': {'schema': 1, 'id': 'standard', 'name': 'Standard', 'side': 'server',
+                                            'mods': {'loot_mod_server': {'enabled': True}}},
+             'esl/state/mode.json': {'schema': 1, 'mode': 'profile', 'profile': 'standard', 'changedAt': '2026-01-01T00:00:00Z',
+                                     'changedBy': 'manual'},
+             settings: {'schema': 1, 'revision': 3, 'enabled': True, 'players': {}}}
+    for path, content in files.items():
         game.write(path, content)
-    assert sum(len(files) for _, _, files in os.walk(SERVER_SET)) == 3
-    assert game.json(settings)['players'] == {} and not game.json(settings)['enabled']
-    game.add_mod('loot_mod_server')
-    assert game.run(*SHORT).states() == {'loot_mod_server': 'active'}
+    assert game.run(*SHORT).states() == {'loot_mod_server': 'active', 'other': 'disabled'}
+    assert {path: game.json(path) for path in files} == files
 
-    with open(os.path.join(ROOT, 'loader', 'ANLEITUNG-server-loot-magnet.txt'), encoding='utf-8') as file:
-        guide = file.read()
-    example = json.loads(re.search(r'^\{\n.*?^\}\n', guide, re.S | re.M).group())
-    errors = validate(schema('loot_server_settings'), example)
-    assert not errors, errors
-    assert settings in guide and example['enabled'] and all(player['enabled'] for player in example['players'].values())
+
+def test_console_pipe_and_file():
+    game = server('console-pipe', 'alpha', 'beta')
+    process = game.start(*SHORT, '--print', 50, popen={'stdout': subprocess.PIPE}, alpha='status=1,warn', beta='start=4')
+    output, _ = process.communicate(timeout=30)
+    lines = shown(output)
+    print('      ' + '\n      '.join(lines))
+    assert process.returncode == CODE and set(started('alpha')) <= set(lines), lines
+    for line in ('alpha: loaded', 'alpha: Text vom Mod \xe4', 'WARN alpha: careful \xfc key 0x... code 0xC0000005',
+                 'ERROR beta: failed, Die Mod konnte nicht starten (Fehler 4).'):
+        assert lines.count(line) == 1, (line, lines)
+    assert any(line.startswith('alpha 1.0.0 ') and 'chosen' in line for line in lines), lines
+    assert 'second line' in game.log() and not any('second line' in line or 'decided' in line for line in lines), lines
+    assert b'0123456789abcdef' not in output and output.endswith(b'.' * 49 + b'\r\n'), output
+
+    game = server('console-file', 'alpha')
+    with open(game.path('out.txt'), 'wb') as file:
+        file.write(b'before\r\n')
+        file.flush()
+        game.run(*SHORT, '--print', 50, popen={'stdout': file})
+    with open(game.path('out.txt'), 'rb') as file:
+        output = file.read()
+    assert output.startswith(b'before\r\n') and output.endswith(b'.' * 49 + b'\r\n'), output
+    assert set(started('alpha')) <= set(shown(output)), output
+
+    game = two_mods('console-client')
+    process = game.start(*SHORT, popen={'stdout': subprocess.PIPE})
+    assert process.communicate(timeout=30)[0] == b'' and process.returncode == CODE, 'nothing on the side of the game'
+
+
+def test_console_window():
+    """A real console, without a window. Its code page stays what it was."""
+    game = server('console-window', 'alpha')
+    result = game.run(*SHORT, '--screen', popen={'stdin': None, 'stdout': None, 'stderr': None}, alpha='status=1')
+    lines = ''.join(event[3][7:].ljust(1) for event in result.find('screen '))
+    for text in started('alpha') + ['alpha: Text vom Mod \xe4']:
+        assert '[ESL Loader] ' + text in lines, (text, result.find('screen'))
+
+
+def test_console_missing_or_invalid():
+    """No output at all, or a number that is none: a closed handle, the process itself, something that cannot be written."""
+    def handles(value):
+        value %= 1 << 64
+        return {'stdin': None, 'stdout': None, 'stderr': None, 'startupinfo': subprocess.STARTUPINFO(
+            dwFlags=subprocess.STARTF_USESTDHANDLES, hStdInput=value, hStdOutput=value, hStdError=value)}
+    detached = {'stdin': None, 'stdout': None, 'stderr': None, 'creationflags': 0x00000008}
+    cases = {'detached': detached, 'none': handles(0), 'minus': handles(-1), 'thread': handles(-2), 'closed': handles(0x7FF0)}
+    cases.update(('small-%d' % value, handles(value)) for value in range(4, 100, 16))    # what the child happens to have there
+    for name, popen in cases.items():
+        game = server('console-' + name, 'alpha')
+        assert game.run(*SHORT, popen=popen).states() == {'alpha': 'active'}, name
+    with open(os.path.join(ROOT, 'version.txt'), 'rb') as file:
+        assert server('console-read-only', 'alpha').run(*SHORT, popen={'stdout': file}).states() == {'alpha': 'active'}
+    end, out = os.pipe()
+    os.close(end)
+    assert server('console-broken', 'alpha').run(*SHORT, popen={'stdout': out}, alpha='flood=2000').states() == {'alpha': 'active'}
+    os.close(out)
+
+
+def test_console_that_nobody_reads():
+    """The server goes on, its log is complete and it ends at once. The pipe keeps room for its own output, also while the loader tries again."""
+    for name, before in ('fresh', 0), ('full', 4096), ('almost', 4000):
+        end, out = os.pipe()                    # 4096 bytes
+        assert os.write(out, b'x' * before) == before
+        game = server('unread-' + name, 'alpha')
+        printed = 0 if before else 1000
+        result = game.run('--winmm', 20, '--run', 700 if before else 3500, '--print', printed, popen={'stdout': out}, alpha='flood=3000,warn')
+        os.close(out)
+        assert result.states() == {'alpha': 'active'} and result.mod('alpha')['modText'] == 'Text 1', result.status
+        assert len(result.find('exe printed')) == (printed > 0), result.names()
+        assert result.first('exe end')[0] < 5000 and 'alpha: active' in game.log() and 'careful' in game.log(), result.events
+        output = b''
+        while data := os.read(end, 65536):
+            output += data
+        os.close(end)
+        assert len(output) <= 4096 and output.startswith(b'x' * before), len(output)
+        if not before:
+            assert shown(output)[:2] == started() and output.endswith(b'.' * 999 + b'\r\n'), output
+    # The mod ends the server while the thread waits for the full pipe.
+    end, out = os.pipe()
+    os.write(out, b'x' * 4096)
+    begin = time.time()
+    server('unread-exit', 'alpha').run(*SHORT, popen={'stdout': out}, alpha='flood=3000,exit_start,code=5', code=5)
+    assert time.time() - begin < 10
+    # A server that ends itself before the program has run.
+    server('unread-early', 'alpha').run(*SHORT, popen={'stdout': out}, alpha='exit_attach,code=5', code=5)
+    # Read late: the lines that waited come after all.
+    game = server('unread-late', 'alpha')
+    process = game.start('--winmm', 20, '--run', 4000, popen={'stdout': out})
+    os.close(out)
+    time.sleep(1.5)
+    output = b''
+    while data := os.read(end, 65536):
+        output += data
+    os.close(end)
+    assert process.wait(30) == CODE and set(started('alpha')) <= set(shown(output[4096:])), output[4096:]
+
+
+def test_console_with_a_waiting_reader():
+    """Windows takes a waiting read off the free room of the pipe. The lines come all the same, while the server itself is quiet."""
+    # Bytes per read of a pipe with 4096, seconds until the first one. Late: what is written before that lies unread.
+    for size, late in (1024, 0), (3500, 0), (4095, 0), (4096, 0), (8192, 0), (3500, 1.6):
+        end, out = os.pipe()
+        output = []
+
+        def read():
+            time.sleep(late)
+            while data := os.read(end, size):
+                output.append(data)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        time.sleep(0 if late else 0.2)
+        process = server('reader-%d-%d' % (size, late > 0), 'alpha').start('--winmm', 20, '--run', 6000, popen={'stdout': out}, alpha='flood=100')
+        os.close(out)
+        time.sleep(5)
+        quiet, running = b''.join(output), process.poll() is None
+        assert process.wait(30) == CODE
+        reader.join(10)
+        os.close(end)
+        assert running and set(started('alpha') + ['alpha: Text 1']) <= set(shown(quiet)), (size, late, len(quiet), quiet[-200:])
+
+
+def test_console_reader_that_comes_late():
+    """The pause between the tries got long while nobody read. As soon as the pipe has room again it is short."""
+    end, out = os.pipe()
+    output, late = [], 8                        # tries after 1, 3 and 7 s, the next one would be after 15 s
+
+    def read():
+        time.sleep(late)
+        while sum(map(len, output)) < 1000:
+            output.append(os.read(end, 512))
+        time.sleep(0.6)                         # half of the pipe is full again
+        while data := os.read(end, 3500):       # takes more than half of the free room while it waits
+            output.append(data)
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    process = server('reader-pause', 'alpha').start('--winmm', 20, '--run', 17000, popen={'stdout': out}, alpha='flood=200')
+    os.close(out)
+    time.sleep(late + 4)
+    quiet, running = b''.join(output), process.poll() is None
+    assert process.wait(30) == CODE
+    reader.join(10)
+    os.close(end)
+    assert running and 'alpha: Text 1' in shown(quiet), (len(quiet), quiet[-200:])
 
 
 # --- The real 60 seconds, next to the other tests ---

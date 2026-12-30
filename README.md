@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-D09C4E"></a>
+  <a href="https://github.com/yourShika/Enshrouded-Modloader/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/yourShika/Enshrouded-Modloader?label=release&color=D09C4E"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-3F8579">
-  <img alt="Game build 27410447" src="https://img.shields.io/badge/game%20build-27410447-3F8579">
+  <img alt="Enshrouded build 27410447" src="https://img.shields.io/badge/Enshrouded%20build-27410447-3F8579">
   <img alt="Server build 27410843" src="https://img.shields.io/badge/server%20build-27410843-3F8579">
   <a href="LICENSE"><img alt="Non-commercial license" src="https://img.shields.io/badge/license-non--commercial-15211F"></a>
 </p>
@@ -26,9 +26,10 @@
 ---
 
 > [!NOTE]
-> **How far 0.11.0 is tested:** the game was played with it for several hours alone in a world, with both mods. The server part
-> never ran with real players. Linux, Wine, Proton and AMP are not tested. ESL Loader was called "Enshrouded Modloader" up to
-> version 0.9.0.
+> **How far it is tested:** On 30 December 2026, ESL Loader 0.12.0 and Loot Magnet Server 2.1.0 ran on a real server in AMP
+> (Linux with Wine); its owner reports that it works there. A server with many players is not tested. The window of
+> 0.12.0 is only tested offline. With 0.11.0 the game was played for several hours alone in a world, with both mods. The game on
+> Linux is not tested. ESL Loader was called "Enshrouded Modloader" up to version 0.9.0.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mods-dunkel.png"><img src="docs/images/mods.png" width="49%" alt="Page Mods: Loot Magnet and Minimap Plus are switched on and start with the game"></picture>
@@ -73,7 +74,7 @@ leaves a mod out next time if the game crashed with it.
 - **Shroudtopia, Greeneye Loader and others.** They are recognised with their mods. On one page you switch them on and off,
   change their settings and take the last change back. No mod is started twice.
 - **Mods for Shroudtopia 0.1.1** can be loaded too, that part is experimental. What gets along with what:
-  [compatibility list](docs/kompatibilitaet.md) (German).
+  [compatibility list](docs/compatibility.md) (German).
 - **Another `dinput8.dll`** is never overwritten. There is [a way to run both](docs/loader.md#andere-mods-mit-dinput8dll)
   (German).
 
@@ -97,15 +98,15 @@ leaves a mod out next time if the game crashed with it.
 You need Windows 10 (version 1607 or newer) or 11, x64, Enshrouded from Steam, and for the mods the current Microsoft Visual
 C++ 2015-2022 Redistributable (x64). You do not need .NET.
 
-1. Get `ESL-Loader-v0.11.0-x64.msi` from the [latest release](https://github.com/yourShika/Enshrouded-Modloader/releases/latest),
+1. Get `ESL-Loader-v0.12.0-x64.msi` from the [latest release](https://github.com/yourShika/Enshrouded-Modloader/releases/latest),
    double-click it and press **Installieren**. ESL Loader is then in the start menu.
-   Without an installation: extract `ESL-Loader-v0.11.0-portable.zip` into a folder of its own, not into the game folder, and
+   Without an installation: extract `ESL-Loader-v0.12.0-portable.zip` into a folder of its own, not into the game folder, and
    start `EslLoader.exe`.
 2. Close Enshrouded. On the page **Mods** press **ESL Loader einrichten** (set up). It finds the game folder through Steam.
 3. Drop the zip of each mod into the window, or press **Mod hinzufügen** (add mod). Do not extract it. Take the ones that end
    in `-esl.zip`, not the ones with `shroudtopia` in the name:
    - `Enshrouded-Minimap-Plus-v2.0.0-esl.zip`
-   - `Enshrouded-Loot-Magnet-v2.0.0-esl.zip`
+   - `Enshrouded-Loot-Magnet-v2.1.0-esl.zip`
 4. Do you already use these mods with Shroudtopia? Their settings and cave maps are copied over. Then open
    **Andere Loader** (other loaders) and switch the mod or Shroudtopia off there, otherwise the old one keeps running.
 5. Press **Spielen** (play). The mods also run when you start the game in Steam.
@@ -118,7 +119,7 @@ The whole guide, also for undoing, removing and installing by hand, is in the pa
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rollen-dunkel.png"><img src="docs/images/rollen.png" width="49%" alt="Page Rollen: every role has a name, a password and its rights"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/fuer-wen-dunkel.png"><img src="docs/images/fuer-wen.png" width="49%" alt="Loot Magnet Server, tab Für wen: a switch for every player"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/fuer-wen-dunkel.png"><img src="docs/images/fuer-wen.png" width="49%" alt="Loot Magnet Server, tab Für wen: one switch for all players, and below it the single players"></picture>
 </p>
 <p align="center"><sub>Roles with their passwords and rights, and for whom Loot Magnet collects. Sample data.</sub></p>
 
@@ -126,11 +127,13 @@ The whole guide, also for undoing, removing and installing by hand, is in the pa
   and it is ready: ESL Loader creates the roles with random passwords. Game and server have separate folders, a change to one
   never touches the other.
 - **Server stoppen** (stop server) lets the server save first. ESL Loader only stops a server that it started itself.
-- The only mod for the server so far is `Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip`. It collects for nobody until you
-  switch on a player who wants it, under **Für wen?** (for whom).
-- **The server runs somewhere else**, for example in AMP: `ESL-Loader-v0.11.0-server-loot-magnet.zip` is ready to unpack into
-  its folder, with a [guide](loader/ANLEITUNG-server-loot-magnet.txt) (German). Not tested there yet.
-- Without a window: [`esl.exe`](docs/launcher-cli.md) or [by hand](loader/ANLEITUNG-server.txt) (German).
+- The only mod for the server so far is `Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip`. Drop it into the window like any other
+  mod. It collects ground items and enemy corpses for all players, without any set-up, and they install nothing. Under **Für wen?**
+  (for whom) you change what it collects, or set single players differently.
+- **The server runs somewhere else**, for example in AMP: extract `ESL-Loader-v0.12.0-server.zip` and
+  `Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip` into its folder and start it. The console of the server says what runs, in lines
+  with `[ESL Loader]`. On Linux, Wine needs one setting: see the [guide](loader/ANLEITUNG-server.txt) (German).
+- Without a window there is also [`esl.exe`](docs/launcher-cli.md) (German).
 - The backups of the world are in `esl\backups` in the server folder. Copy them before you delete `esl`.
 
 Everything about the server: [docs/server.md](docs/server.md) (German).
@@ -140,10 +143,11 @@ Everything about the server: [docs/server.md](docs/server.md) (German).
 - Back up your world and your character before you use mods.
 - Start the game through Steam or ESL Loader, not with `enshrouded.exe` directly.
 - ESL Loader has no window and no keys of its own in the game. Which mods want the same key:
-  [list of keys](docs/kompatibilitaet.md#doppelte-tasten).
+  [list of keys](docs/compatibility.md#doppelte-tasten).
 - A mod is code with the same rights as the game. A checksum shows that a file is complete, not who made it.
 - After a game update these mods stay on and are marked as not tested with that version.
-- Something doesn't work? [docs/troubleshooting.md](docs/troubleshooting.md). What changed: [CHANGELOG.md](CHANGELOG.md).
+- Something does not work? Try [Troubleshooting](docs/troubleshooting.md), then
+  [open an issue](https://github.com/yourShika/Enshrouded-Modloader/issues/new/choose). What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
@@ -154,7 +158,7 @@ Everything about the server: [docs/server.md](docs/server.md) (German).
 | [Dedicated server](docs/server.md) | set up, invite friends, roles, settings, backups of the world (German) |
 | [Command line `esl.exe`](docs/launcher-cli.md) | all commands and result codes (German) |
 | [Inside the game](docs/loader.md) | start order, files, safe start, limits (German) |
-| [Compatibility](docs/kompatibilitaet.md) | other loaders and mods, shared file names and keys (German) |
+| [Compatibility](docs/compatibility.md) | other loaders and mods, shared file names and keys (German) |
 | [Building](docs/building.md) | build, test and pack it yourself |
 
 ## For mod authors
@@ -189,6 +193,8 @@ Requirements, options and the map of the folders: [docs/building.md](docs/buildi
   [Enshrouded Minimap](https://github.com/elxokker/Enshrouded-minimap) by elxokker (MIT), see [overlay/NOTICE.md](overlay/NOTICE.md).
 - The programs bring the [.NET runtime](https://github.com/dotnet/runtime) (MIT) along, see
   [loader/NOTICE-dotnet.txt](loader/NOTICE-dotnet.txt).
+
+All notices at a glance: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

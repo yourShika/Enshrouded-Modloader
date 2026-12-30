@@ -3,19 +3,29 @@ using Esl.Core;
 
 namespace Esl.ViewModels;
 
-/// <summary>For whom the server collects. Nobody is on before the administrator confirms the player's wish.</summary>
+/// <summary>For whom the server collects: for all players, and below it who has something of his own.</summary>
 public sealed class PlayersViewModel : PageViewModel
 {
     private IReadOnlyList<Notice> notices = Array.Empty<Notice>();
+    private string introText = "";
     private string profileText = "";
     private bool isEmpty;
+    private bool hasEveryone;
 
-    internal PlayersViewModel(ShellViewModel shell) : base(shell, "Für wen?") { }
+    internal PlayersViewModel(ShellViewModel shell) : base(shell, "Für wen?") => Everyone = new PlayerRow(this, ServerPermissions.Everyone);
+
+    public string IntroText { get => introText; private set => Set(ref introText, value); }
 
     public string ProfileText { get => profileText; private set => Set(ref profileText, value); }
 
     /// <summary>Why nothing is collected although a player is switched on.</summary>
     public IReadOnlyList<Notice> Notices { get => notices; private set => Set(ref notices, value); }
+
+    /// <summary>What counts for every player without settings of his own.</summary>
+    public PlayerRow Everyone { get; }
+
+    /// <summary>False for a mod before 2.1.0: it only collects for the players of the list.</summary>
+    public bool HasEveryone { get => hasEveryone; private set => Set(ref hasEveryone, value); }
 
     public ObservableCollection<PlayerRow> Players { get; } = new();
 
@@ -29,9 +39,9 @@ public sealed class PlayersViewModel : PageViewModel
     {
         (List<string> problems, string help) = new ServerPermissions(state.Install, profile.Id).Examine();
         // The help tells what a server with this file does.
-        string running = state.RunningOther is (_, string other) ? $"Der Server läuft noch mit dem Profil „{other}“, also gilt dessen Liste. Um sie zu ändern, wähle dieses Profil unter „Mods“. Hier geht es um „{profile.Name}“: "
+        string running = state.RunningOther is (_, string other) ? $"Der Server läuft noch mit dem Profil „{other}“, also gilt, was dort steht. Um das zu ändern, wähle dieses Profil unter „Mods“. Hier geht es um „{profile.Name}“: "
             : state.IsProfileUnknown ? $"{UnknownProfile} Hier geht es um „{profile.Name}“: " : "";
-        return problems.Count == 0 ? "" : $"{running}Die Liste der Spieler kann hier nicht gezeigt werden. {string.Join(" ", problems)} {help}".TrimEnd();
+        return problems.Count == 0 ? "" : $"{running}Für wen der Server sammelt, kann hier nicht gezeigt werden. {string.Join(" ", problems)} {help}".TrimEnd();
     }
 
     internal override Action Read(TargetState state)
@@ -43,32 +53,41 @@ public sealed class PlayersViewModel : PageViewModel
         ServerPermissions permissions = new(state.Install, profile.Id);
         ServerLimits limits = permissions.Limits();
         List<PlayerPermission> known = permissions.Players();
+        PlayerPermission forAll = permissions.ForEveryone();
+        IReadOnlyDictionary<string, string> names = permissions.Names();
         List<SeenPlayer> seen = permissions.Seen();
         ItemCatalog catalog = Shell.ReadItemNames(state.Install);
         (string Id, string Name)? running = state.RunningOther;
-        HashSet<string>? runningFor = running == null ? new HashSet<string>() : ActiveIn(state.Install, running.Value.Id);
+        List<PlayerPermission>? runningFor = running == null ? new List<PlayerPermission>() : ReadOther(state.Install, running.Value.Id);
         // The newest first. Not by anything that changes, else a row would move away from the mouse.
-        List<(string Key, PlayerPermission? Permission, SeenPlayer? Seen)> players = known.Select(a => a.Key).Union(seen.Select(s => s.Key)).Union(runningFor ?? Enumerable.Empty<string>())
+        List<(string Key, PlayerPermission? Permission, SeenPlayer? Seen)> players = known.Select(a => a.Key).Union(seen.Select(s => s.Key)).Union((runningFor ?? new()).Where(p => p.IsActive && p.Key != ServerPermissions.Everyone).Select(p => p.Key))
             .Select(k => (k, known.FirstOrDefault(a => a.Key == k), seen.FirstOrDefault(s => s.Key == k)))
             .OrderByDescending(p => p.Item3?.First, StringComparer.Ordinal).ThenBy(p => p.Item3?.Slot).ToList();
-        List<Notice> found = known.Any(p => p.IsActive) ? Obstacles(limits, running != null || state.IsProfileUnknown ? profile.Name : "") : new List<Notice>();
+        List<Notice> found = forAll.IsActive || known.Any(p => p.IsActive) ? Obstacles(limits, running != null || state.IsProfileUnknown ? profile.Name : "") : new List<Notice>();
         if (running != null)
-            found.Insert(0, new Notice($"Der Server läuft noch mit dem Profil „{running.Value.Name}“. Diese Liste gehört zu „{profile.Name}“: Was du hier änderst, gilt ab dem nächsten Start. Nur wenn du einen Spieler ausschaltest, gilt das auch dort."
-                + (runningFor == null ? " Wer dort eingeschaltet ist, lässt sich gerade nicht lesen." : ""), Tone.Attention));
+            found.Insert(0, new Notice($"Der Server läuft noch mit dem Profil „{running.Value.Name}“. Diese Seite gehört zu „{profile.Name}“: Was du hier änderst, gilt ab dem nächsten Start. Nur was du hier ausschaltest, geht auch dort aus."
+                + (runningFor == null ? " Für wen er dort sammelt, lässt sich gerade nicht lesen." : ""), Tone.Attention));
         // One that is just starting will say it in a moment.
         else if (state.IsProfileUnknown && state.Phase != ServerPhase.Starting)
-            found.Insert(0, new Notice($"{UnknownProfile} Diese Liste gehört zu „{profile.Name}“. Läuft er mit einem anderen Profil oder ohne Mods, gilt hier alles erst ab dem nächsten Start, auch wenn du einen Spieler ausschaltest. "
-                + "Soll der Server sofort nichts mehr für ihn sammeln, muss er gestoppt werden.", Tone.Attention));
+            found.Insert(0, new Notice($"{UnknownProfile} Diese Seite gehört zu „{profile.Name}“. Läuft er mit einem anderen Profil oder ohne Mods, gilt hier alles erst ab dem nächsten Start, auch das Ausschalten. "
+                + "Soll der Server sofort nichts mehr sammeln, muss er gestoppt werden.", Tone.Attention));
         return () =>
         {
             NotReady = "";
-            ProfileText = $"Die Liste gehört zum Profil „{profile.Name}“. Hast du mehrere Welten, nimm für jede ein eigenes Profil: Sonst sammelt der Server in allen für dieselben Spieler.";
+            HasEveryone = permissions.KnowsEveryone;
+            IntroText = HasEveryone ? "Was oben eingestellt ist, gilt für jeden, der auf deinen Server kommt. Einzelne Spieler kannst du darunter anders einstellen."
+                : "Diese Version der Mod sammelt nur für Spieler, die du hier einschaltest. Jeder taucht in der Liste auf, sobald er einmal auf dem Server war. Für alle auf einmal geht es ab Loot Magnet Server 2.1.0.";
+            ProfileText = $"Diese Seite gehört zum Profil „{profile.Name}“. Hast du mehrere Welten, nimm für jede ein eigenes Profil, sonst gilt sie in allen.";
             if (!Notices.Select(n => n.Text).SequenceEqual(found.Select(n => n.Text)))
                 Notices = found;
-            Players.Sync(players, (row, p) => row.Key == p.Key, p => new PlayerRow(this, p.Key), (row, p) => row.Update(p.Permission, p.Seen, limits, catalog, state.IsRunning,
-                runningFor?.Contains(p.Key) == true ? running!.Value.Name : ""));
+            Everyone.Update(forAll, forAll, null, "", limits, catalog, state.IsRunning, IsOnThere(ServerPermissions.Everyone));
+            Players.Sync(players, (row, p) => row.Key == p.Key, p => new PlayerRow(this, p.Key), (row, p) => row.Update(p.Permission, HasEveryone ? forAll : null, p.Seen,
+                names.GetValueOrDefault(p.Key, ""), limits, catalog, state.IsRunning, IsOnThere(p.Key)));
             IsEmpty = Players.Count == 0;
         };
+
+        // The name of the other profile if the server collects for him there.
+        string IsOnThere(string key) => runningFor != null && Counts(runningFor, key) ? running!.Value.Name : "";
     }
 
     // The administrator may edit the file by hand and the server adds seen players.
@@ -77,12 +96,12 @@ public sealed class PlayersViewModel : PageViewModel
             .Append(Path.Combine(state.Install.DataOf(ServerPermissions.ModId), "seen_players.json"))
         : Array.Empty<string>();
 
-    /// <summary>For whom the server collects with this profile. Null if that cannot be read.</summary>
-    private static HashSet<string>? ActiveIn(Installation install, string profile)
+    /// <summary>All players of this profile, and Everyone. Null if that cannot be read.</summary>
+    private static List<PlayerPermission>? ReadOther(Installation install, string profile)
     {
         try
         {
-            return new ServerPermissions(install, profile).Players().Where(p => p.IsActive).Select(p => p.Key).ToHashSet();
+            return ReadOf(new ServerPermissions(install, profile));
         }
         catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
         {
@@ -90,35 +109,41 @@ public sealed class PlayersViewModel : PageViewModel
         }
     }
 
+    private static List<PlayerPermission> ReadOf(ServerPermissions permissions) => permissions.Players().Append(permissions.ForEveryone()).ToList();
+
+    /// <summary>The entry of a player wins, else it is Everyone that counts.</summary>
+    private static bool Counts(IReadOnlyList<PlayerPermission> all, string key) =>
+        (all.FirstOrDefault(p => p.Key == key) ?? all.FirstOrDefault(p => p.Key == ServerPermissions.Everyone))?.IsActive == true;
+
     /// <summary>
-    /// The player does not want it any more. So it has to end in the profile that the server runs with, too, and
-    /// there first: that is what counts now.
+    /// Off has to mean off: it ends in the profile that the server runs with, too, and there first, because that is
+    /// what counts now. who: "Beispiel" or "alle Spieler".
     /// </summary>
-    internal Task SwitchOff(string key, string player)
+    internal Task SwitchOff(string key, string who)
     {
         TargetState state = Shell.State!;
         return Shell.RunAsync("Wird gespeichert …", () =>
         {
             Profile profile = state.RequireProfile();
-            Message? done = state.IsProfileUnknown ? new Message($"{player} ist im Profil „{profile.Name}“ ausgeschaltet. {ServerPermissions.AppliesWhen}", Tone.Attention) : null;
+            Message? done = state.IsProfileUnknown ? new Message($"Für {who} ist das Einsammeln im Profil „{profile.Name}“ ausgeschaltet. {ServerPermissions.AppliesWhen}", Tone.Attention) : null;
             if (state.RunningOther is (string id, string name))
             {
                 try
                 {
                     ServerPermissions there = new(state.Install, id);
-                    if (there.Players().Any(p => p.Key == key && p.IsActive))
+                    if (Counts(ReadOf(there), key))
                     {
                         there.Disable(key);
-                        done = new Message($"{player} ist ausgeschaltet, auch im Profil „{name}“, mit dem der Server gerade läuft.", Tone.Good);
+                        done = new Message($"Für {who} ist das Einsammeln ausgeschaltet, auch im Profil „{name}“, mit dem der Server gerade läuft.", Tone.Good);
                     }
                 }
                 catch (Exception e) when (e is EslException or IOException or UnauthorizedAccessException)
                 {
-                    done = new Message($"{player} ist nur hier ausgeschaltet. Im Profil „{name}“, mit dem der Server gerade läuft, ging es nicht. Stoppe den Server, damit er für ihn nichts mehr sammelt. {FileErrors.TextOf(e)}", Tone.Attention);
+                    done = new Message($"Für {who} ist das Einsammeln nur hier ausgeschaltet. Im Profil „{name}“, mit dem der Server gerade läuft, ging es nicht. Stoppe den Server, damit es dort aufhört. {FileErrors.TextOf(e)}", Tone.Attention);
                 }
             }
             ServerPermissions here = new(state.Install, profile.Id);
-            if (here.Players().Any(p => p.Key == key && p.IsActive))
+            if (Counts(ReadOf(here), key))
                 here.Disable(key);
             return done == null ? null : () => Shell.Show(done.Text, done.Tone);
         });
@@ -142,21 +167,22 @@ public sealed class PlayersViewModel : PageViewModel
         });
     }
 
-    /// <summary>What to say after a player was switched on: from when it counts, or why it does not yet.</summary>
-    internal Message AfterEnabling(ServerPermissions permissions, string player)
+    /// <summary>What to say after a player or all were switched on: from when it counts, or why it does not yet.</summary>
+    internal Message AfterEnabling(ServerPermissions permissions, string who)
     {
+        string isOn = $"Für {who} ist das Einsammeln eingeschaltet.";
         ServerLimits limits = permissions.Limits();
         TargetState state = Shell.State!;
         ModStatus? mod = state.Status.Mods.FirstOrDefault(m => m.Id == ServerPermissions.ModId);
         bool isOnNext = state.Mode.On && state.Active?.IsEnabled(ServerPermissions.ModId) == true;
-        return !limits.Enabled || limits.ObserveOnly ? new Message($"{player} ist eingeschaltet. Eingesammelt wird aber noch nichts, der Grund steht oben auf der Seite.", Tone.Attention)
-            : mod?.Kind == ModStatusKind.Off ? new Message($"{player} ist eingeschaltet. Die Mod selbst ist noch ausgeschaltet.", Tone.Attention)
-            : state.Status.Running && !isOnNext ? new Message($"{player} ist eingeschaltet. Die Mod selbst ist ab dem nächsten Start ausgeschaltet.", Tone.Attention)
+        return !limits.Enabled || limits.ObserveOnly ? new Message($"{isOn} Der Server sammelt aber noch nichts, der Grund steht oben auf der Seite.", Tone.Attention)
+            : mod?.Kind == ModStatusKind.Off ? new Message($"{isOn} Die Mod selbst ist noch ausgeschaltet.", Tone.Attention)
+            : state.Status.Running && !isOnNext ? new Message($"{isOn} Die Mod selbst ist ab dem nächsten Start ausgeschaltet.", Tone.Attention)
             // Not if something else will keep the mod from starting.
-            : state.RunningOther != null && mod?.Kind is ModStatusKind.Loaded or ModStatusKind.WaitingForRestart or ModStatusKind.Enabled ? new Message($"{player} ist eingeschaltet. Ab dem nächsten Start sammelt der Server für ihn.", Tone.Good)
+            : state.RunningOther != null && mod?.Kind is ModStatusKind.Loaded or ModStatusKind.WaitingForRestart or ModStatusKind.Enabled ? new Message($"Ab dem nächsten Start sammelt der Server für {who}.", Tone.Good)
             // It runs, but what it does cannot be seen.
-            : state.IsProfileUnknown ? new Message($"{player} ist eingeschaltet. {ServerPermissions.AppliesWhen}", Tone.Good)
-            : new Message(mod?.Kind == ModStatusKind.Loaded ? $"Der Server sammelt jetzt für {player}." : $"Sobald der Server mit dieser Mod startet, sammelt er für {player}.", Tone.Good);
+            : state.IsProfileUnknown ? new Message($"{isOn} {ServerPermissions.AppliesWhen}", Tone.Good)
+            : new Message(mod?.Kind == ModStatusKind.Loaded ? $"Der Server sammelt jetzt für {who}." : $"Sobald der Server mit dieser Mod startet, sammelt er für {who}.", Tone.Good);
     }
 
     /// <summary>profile: its name if the server runs with another one, or perhaps does. Then nothing can be said about the server itself.</summary>
@@ -164,7 +190,7 @@ public sealed class PlayersViewModel : PageViewModel
     {
         List<Notice> found = new();
         if (!limits.Enabled)
-            found.Add(new Notice(profile.Length > 0 ? $"Im Profil „{profile}“ ist das Einsammeln für alle ausgeschaltet, auch für die Spieler unten." : "Das Einsammeln ist für den ganzen Server ausgeschaltet, auch für die Spieler unten.", Tone.Attention, "Einschalten", new Command(() => Change(p => p.SetLimits(true, null, null, null)))));
+            found.Add(new Notice(profile.Length > 0 ? $"Im Profil „{profile}“ ist das Einsammeln ganz ausgeschaltet. Mit diesem Profil sammelt der Server für niemanden." : "Das Einsammeln ist für den ganzen Server ausgeschaltet. So lange sammelt er für niemanden.", Tone.Attention, "Einschalten", new Command(() => Change(p => p.SetLimits(true, null, null, null)))));
         if (limits.ObserveOnly)
             found.Add(new Notice(profile.Length > 0 ? $"Im Profil „{profile}“ ist „Nur prüfen“ eingeschaltet. Mit diesem Profil sammelt der Server für niemanden." : "„Nur prüfen“ ist eingeschaltet. So lange sammelt der Server für niemanden.", Tone.Attention, "Ausschalten", new Command(() => Change(p => p.SetLimits(null, false, null, null)))));
         return found;
@@ -222,10 +248,12 @@ public sealed class CategoryRow : ObservableObject
     private const double NormalRadius = 6;
 
     private readonly Func<string, double?, Task>? saveRadius;
+    private readonly bool isForEveryone;
     private double? own;
 
-    private CategoryRow(Choice category, Func<string, bool, Task> toggle, Func<string, double?, Task>? saveRadius)
+    private CategoryRow(Choice category, Func<string, bool, Task> toggle, Func<string, double?, Task>? saveRadius, bool isForEveryone)
     {
+        this.isForEveryone = isForEveryone;
         Id = category.Id;
         Label = category.Name;
         this.saveRadius = saveRadius;
@@ -234,8 +262,8 @@ public sealed class CategoryRow : ObservableObject
     }
 
     /// <summary>Without the kind that the server part cannot collect: a switch without effect only confuses.</summary>
-    internal static IReadOnlyList<CategoryRow> All(Func<string, bool, Task> toggle, Func<string, double?, Task>? saveRadius = null) =>
-        Texts.Categories.Where(c => c.Id != ServerPermissions.WithoutEffect).Select(c => new CategoryRow(c, toggle, saveRadius)).ToList();
+    internal static IReadOnlyList<CategoryRow> All(Func<string, bool, Task> toggle, Func<string, double?, Task>? saveRadius = null, bool isForEveryone = false) =>
+        Texts.Categories.Where(c => c.Id != ServerPermissions.WithoutEffect).Select(c => new CategoryRow(c, toggle, saveRadius, isForEveryone)).ToList();
 
     internal string Id { get; }
     public string Label { get; }
@@ -243,8 +271,10 @@ public sealed class CategoryRow : ObservableObject
     /// <summary>False if it is switched off for the whole server.</summary>
     public bool IsAllowed { get; private set; } = true;
     public bool HasRadius => IsOn && IsAllowed;
-    public string Note => !IsAllowed ? "Für alle Spieler ausgeschaltet, siehe „Einstellungen“."
-        : Id == "ground_pickables" && saveRadius != null ? "Nur wenn er in seinem Spiel das automatische Aufheben an hat." : "";
+    public string Note => !IsAllowed ? "Auf diesem Server nicht erlaubt, siehe „Einstellungen“."
+        : saveRadius == null ? ""
+        : Id == "ground_pickables" ? isForEveryone ? "Nur bei Spielern, die in ihrem Spiel das automatische Aufheben an haben." : "Nur wenn er in seinem Spiel das automatische Aufheben an hat."
+        : Id == "world_chests" ? "Jede Truhe gibt es nur einmal für alle: Wer zuerst in der Nähe ist, bekommt den Inhalt." : "";
     public string RadiusName => $"Reichweite in Metern: {Label}";
     public Command ToggleCommand { get; }
     public Command ResetCommand { get; }
@@ -285,11 +315,17 @@ public sealed class CategoryRow : ObservableObject
     }
 }
 
-/// <summary>A player that the server has seen or that is on the list. The key is personal data and stays here.</summary>
+/// <summary>
+/// A player that the server has seen or that has settings of his own, or with the key ServerPermissions.Everyone
+/// all others. The key of a player is personal data and stays here.
+/// </summary>
 public sealed class PlayerRow : ObservableObject
 {
     private readonly PlayersViewModel page;
     private PlayerPermission? permission;
+    private PlayerPermission? forAll;
+    private bool hasChoice;
+    private string label = "";
     private SeenPlayer? seen;
     private bool isServerOn;
     private string runningProfile = "";
@@ -301,14 +337,17 @@ public sealed class PlayerRow : ObservableObject
         Key = key;
         ToggleCommand = new Command(Toggle);
         SwitchOffThereCommand = new Command(() => page.SwitchOff(Key, Name));
+        OwnCommand = new Command(() => page.Change(p => p.Enable(Key)));
+        ForgetCommand = new Command(() => page.Change(p => p.Remove(Key)));
         Categories = CategoryRow.All((id, on) => page.Change(p => p.SetCategory(Key, id, on)),
-            (id, radius) => page.Change(p => p.Set(Key, null, new Dictionary<string, double?> { [id] = radius }, null)));
+            (id, radius) => page.Change(p => p.Set(Key, null, new Dictionary<string, double?> { [id] = radius }, null)), IsEveryone);
         Picker = new ItemPickerViewModel(items => Exclude(items.Select(i => i.Id).ToList(), add: true));
     }
 
     internal string Key { get; }
+    private bool IsEveryone => Key == ServerPermissions.Everyone;
 
-    public string Name => permission?.Label is { Length: > 0 } label ? label : seen != null ? $"Spieler auf Platz {seen.Slot}" : $"Spieler {Key[..6]}…{Key[^4..]}";
+    public string Name => IsEveryone ? "alle Spieler" : label.Length > 0 ? label : seen != null ? $"Spieler auf Platz {seen.Slot}" : $"Spieler {Key[..6]}…{Key[^4..]}";
     public string SwitchName => $"Für {Name} einsammeln";
 
     /// <summary>What a screen reader reads out for the row.</summary>
@@ -317,17 +356,17 @@ public sealed class PlayerRow : ObservableObject
     /// <summary>A note of the administrator, for example the name of the friend.</summary>
     public string Label
     {
-        get => permission?.Label ?? "";
+        get => label;
         set
         {
-            if (value != null && value.Trim() != Label)
+            if (value != null && value.Trim() != label)
                 _ = SaveLabelAsync(value.Trim());
         }
     }
 
-    private async Task SaveLabelAsync(string label)
+    private async Task SaveLabelAsync(string next)
     {
-        await page.Change(p => p.SetLabel(Key, label));
+        await page.Change(p => p.SetLabel(Key, next));
         // After a refusal the old one stands there again.
         Raise(nameof(Label));
     }
@@ -338,29 +377,64 @@ public sealed class PlayerRow : ObservableObject
     public string RightsProblem => IsActive && seen is { MayOpenInventories: false }
         ? "Seine Rolle auf dem Server hat zu wenig Rechte. Er bekommt nur, was lose am Boden liegt, nichts von Gegnern, aus Truhen oder von Pflanzen." : "";
 
-    public bool IsActive => permission?.IsActive ?? false;
+    /// <summary>The server collects for him, with his own settings or with those for all.</summary>
+    public bool IsActive => (permission ?? forAll)?.IsActive ?? false;
+
+    /// <summary>Whose settings count. Empty if the mod only knows single players.</summary>
+    public string SourceText
+    {
+        get
+        {
+            string nothing = IsActive && !hasChoice ? " Darin ist nichts ausgewählt, also sammelt der Server so nichts." : "";
+            if (IsEveryone)
+                return IsActive ? "Gilt für jeden, der unten nichts Eigenes hat." + nothing : "Ausgeschaltet. Gesammelt wird nur für Spieler, die du unten einschaltest.";
+            if (forAll == null)
+                return nothing.Trim();
+            if (permission?.IsListedTwice == true)
+                return $"Er {ServerPermissions.TwiceReason} „Wieder einstellen wie alle“ unter „Name und Einzelheiten“ behebt das.";
+            return permission == null ? "Es gilt, was für alle eingestellt ist." + nothing
+                : permission.IsActive ? "Hat eigene Einstellungen." + nothing : "Für ihn ausgeschaltet, egal was für alle eingestellt ist.";
+        }
+    }
 
     /// <summary>He is off here, but the server runs with another profile and goes on collecting for him.</summary>
-    public string StillOnText => !IsActive && runningProfile.Length > 0 ? $"Im Profil „{runningProfile}“, mit dem der Server gerade läuft, ist er noch eingeschaltet." : "";
-    public string SwitchOffThereName => $"{Name} im Profil „{runningProfile}“ ausschalten";
+    public string StillOnText => !IsActive && runningProfile.Length > 0 ? $"Im Profil „{runningProfile}“, mit dem der Server gerade läuft, {(IsEveryone ? "sammelt er noch für alle Spieler" : "ist er noch eingeschaltet")}." : "";
+    public string SwitchOffThereName => $"Für {Name} im Profil „{runningProfile}“ ausschalten";
 
-    /// <summary>He was switched on once, so there is something to set for him.</summary>
-    public bool HasDetails => permission is { Confirmed: true };
+    /// <summary>There is something to set for him alone.</summary>
+    public bool HasDetails => permission is { IsListedTwice: false } && (permission.IsActive || (!IsEveryone && permission.Categories.Count > 0));
+
+    /// <summary>What counts for all counts for him, too, and he can get settings of his own.</summary>
+    public bool CanGetOwn => !IsEveryone && permission == null && IsActive;
+    public string OwnName => $"Eigene Einstellungen für {Name}";
+
+    /// <summary>He can go back to what counts for all.</summary>
+    public bool CanForget => !IsEveryone && permission != null && forAll != null;
+    public string ForgetName => $"{Name} wieder einstellen wie alle";
 
     /// <summary>The part below the row is open. It stays so when the page is read again.</summary>
     public bool IsOpen { get => isOpen; set => Set(ref isOpen, value); }
 
     public IReadOnlyList<CategoryRow> Categories { get; }
     public ObservableCollection<ItemRow> Exclusions { get; } = new();
+    public string ExclusionsTitle => Exclusions.Count == 0 ? "Nie einsammeln" : $"Nie einsammeln ({Exclusions.Count})";
     public ItemPickerViewModel Picker { get; }
 
     public Command ToggleCommand { get; }
     public Command SwitchOffThereCommand { get; }
+    public Command OwnCommand { get; }
+    public Command ForgetCommand { get; }
 
-    /// <summary>activeIn: the name of the other profile that the server runs with, if this player is on there.</summary>
-    internal void Update(PlayerPermission? nextPermission, SeenPlayer? nextSeen, ServerLimits limits, ItemCatalog catalog, bool isRunning, string activeIn)
+    /// <summary>
+    /// everyone: what counts for him without settings of his own, null if the mod does not know that. activeIn: the name
+    /// of the other profile that the server runs with, if this player is on there.
+    /// </summary>
+    internal void Update(PlayerPermission? nextPermission, PlayerPermission? everyone, SeenPlayer? nextSeen, string nextLabel, ServerLimits limits, ItemCatalog catalog, bool isRunning, string activeIn)
     {
-        string label = Label;
+        bool isRenamed = label != nextLabel;
+        label = nextLabel;
+        forAll = everyone;
+        hasChoice = (nextPermission ?? everyone)?.HasChoice(limits) == true;
         isServerOn = isRunning;
         runningProfile = activeIn;
         permission = nextPermission;
@@ -373,9 +447,10 @@ public sealed class PlayerRow : ObservableObject
         IReadOnlyList<string> exclude = permission?.Exclude ?? Array.Empty<string>();
         ItemRow.Sync(Exclusions, exclude.Select(i => (i, "")), catalog, ids => Exclude(ids, add: false));
         Picker.Show(catalog, exclude.ToHashSet());
-        Raise(nameof(Name), nameof(SwitchName), nameof(SeenText), nameof(RightsProblem), nameof(IsActive), nameof(HasDetails), nameof(StillOnText), nameof(SwitchOffThereName));
+        Raise(nameof(Name), nameof(SwitchName), nameof(SeenText), nameof(RightsProblem), nameof(IsActive), nameof(HasDetails), nameof(StillOnText), nameof(SwitchOffThereName),
+            nameof(SourceText), nameof(CanGetOwn), nameof(OwnName), nameof(CanForget), nameof(ForgetName), nameof(ExclusionsTitle));
         // Without a change this would undo what is being typed.
-        if (label != Label)
+        if (isRenamed)
             Raise(nameof(Label));
     }
 
@@ -385,18 +460,9 @@ public sealed class PlayerRow : ObservableObject
             p.Exclude(Key, item, add);
     });
 
-    // The answer is the consent that the file needs, so it is asked every time.
-    private Task Toggle()
+    private Task Toggle() => IsActive ? page.SwitchOff(Key, Name) : page.Change(p =>
     {
-        if (IsActive)
-            return page.SwitchOff(Key, Name);
-        page.Shell.Ask($"Für {Name} einsammeln?",
-            "Beute in seiner Nähe landet dann von selbst in seinem Rucksack. Bitte frag ihn vorher: Mit „Einschalten“ bestätigst du, dass er es möchte.",
-            "Einschalten", () => page.Change(p =>
-            {
-                p.Enable(Key, confirmed: true, null);
-                return page.AfterEnabling(p, Name);
-            }));
-        return Task.CompletedTask;
-    }
+        p.Enable(Key);
+        return page.AfterEnabling(p, Name);
+    });
 }

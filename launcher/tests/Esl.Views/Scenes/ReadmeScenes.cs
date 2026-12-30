@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Esl.Core;
 using Esl.Tests;
 using Esl.ViewModels;
@@ -12,7 +13,12 @@ internal static class ReadmeScenes
         const string steam = @"C:\Program Files (x86)\Steam\steamapps\common\";
         TestInstall client = new TestInstall().WithLoader();
         client.Add(Samples.Minimap());
-        client.Add(Packages.FromExample("esl.mod.json"));
+        // The example manifest is frozen at 2.0.0; the pictures show the current Loot Magnet.
+        List<ZipItem> loot = Packages.FromExample("esl.mod.json");
+        JsonObject manifest = Documents.ParseObject(loot[^1].Data);
+        manifest["version"] = "2.1.0";
+        loot[^1] = new ZipItem(Manifest.FileName, Documents.ToBytes(manifest));
+        client.Add(loot);
         client.Write("esl/data/loot_mod/item_catalog.json", """
             {"schema": 1, "source": {"build": "1", "files": []}, "items": [
               {"id": "0x1A2B3C01", "de": "Fackel", "en": "Torch", "key": "Torch", "category": "Beispiel"},
@@ -36,7 +42,7 @@ internal static class ReadmeScenes
         TestInstall server = WindowTests.OwnServer().WithRealProgram(0, 0);
         ServerPermissions permissions = new(server.Install, "standard");
         string player = permissions.Seen()[0].Key;
-        permissions.Enable(player, true, null);
+        permissions.Enable(player);
         permissions.Set(player, null, new Dictionary<string, double?>(), "Beispiel");
         window = await TestWindow.Open(server);
         shell = window.Shell;

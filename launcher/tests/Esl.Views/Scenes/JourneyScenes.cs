@@ -89,8 +89,8 @@ internal static class JourneyScenes
             stage.Shoot("weg-25-freund-einladen");
             await window.ShowMod(ServerPermissions.ModId, shell.ModDetail.Players);
             await window.Press(shell.ModDetail.Players.Players[0], nameof(PlayerRow.ToggleCommand));
-            stage.Shoot("weg-26-fuer-ihn-sammeln");
-            await window.Answer(yes: true);
+            stage.Shoot("weg-26-fuer-ihn-aus");
+            await window.Press(shell.ModDetail.Players.Players[0], nameof(PlayerRow.ToggleCommand));
             stage.Shoot("weg-27-sammelt");
             await window.Show(shell.Mods);
             stage.Shoot("weg-28-mods-danach");

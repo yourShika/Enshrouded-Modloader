@@ -194,7 +194,7 @@ public static class RegressionTests
             {
                 Click(row.ToggleCommand);
                 await Task.Delay(150);
-                JsonObject root = Documents.Require(path, "loot_server_settings");
+                JsonObject root = Documents.Require(path, "loot_server_settings_2");
                 other(root);
                 Core.Files.WriteAtomic(path, Documents.ToBytes(root));
             }
@@ -211,7 +211,7 @@ public static class RegressionTests
         const string player = "0x0123456789abcdef";
         TestInstall server = WindowTests.Server();
         ServerPermissions permissions = new(server.Install, "standard");
-        permissions.Enable(player, true, new[] { "ground_pickables" });
+        permissions.Enable(player, new[] { "ground_pickables" });
         TestWindow window = await TestWindow.Open(server);
         ModDetailViewModel page = window.Shell.ModDetail;
         await window.ShowMod("loot_mod_server", page.Settings);

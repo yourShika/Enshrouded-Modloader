@@ -77,9 +77,9 @@ internal static class ModSettingsScenes
         PlayerRow player = players.Players[0], other = players.Players[1];
         await window.Enter(() => player.Label = "Beispiel");
         await window.Press(player, nameof(PlayerRow.ToggleCommand));
-        stage.Shoot("mod-11-zustimmung");
-        await window.Answer(yes: true);
-        stage.Shoot("mod-12-spieler-eingeschaltet");
+        stage.Shoot("mod-11-spieler-ausgeschaltet");
+        await window.Press(player, nameof(PlayerRow.ToggleCommand));
+        stage.Shoot("mod-12-spieler-eigene-einstellungen");
         player.IsOpen = true;
         await window.Press(player.Categories[2], nameof(CategoryRow.ToggleCommand));
         await window.Enter(() => player.Categories[1].Radius = 4.5);
@@ -94,8 +94,6 @@ internal static class ModSettingsScenes
         stage.ScrollToEnd();
         await window.ShowMod("loot_mod_server");
         player.IsOpen = false;
-        await window.Press(other, nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
         await window.Press(shell, nameof(shell.CloseMessageCommand));
         new ServerPermissions(server.Install, "standard").SetLimits(false, null, new[] { "ground_pickables", "enemy_corpses" }, null);
         other.IsOpen = true;
@@ -108,6 +106,17 @@ internal static class ModSettingsScenes
         File.Delete(server.PathOf("esl/config/standard/loot_mod_server/loot_server_settings.json"));
         await window.ShowMod("loot_mod_server");
         stage.Shoot("mod-17-niemand");
+        players.Everyone.IsOpen = true;
+        await window.Press(players.Everyone.Categories[2], nameof(CategoryRow.ToggleCommand));
+        await window.Press(shell, nameof(shell.CloseMessageCommand));
+        stage.Shoot("mod-17-niemand-nie-einsammeln");
+        await window.Press(players.Everyone, nameof(PlayerRow.ToggleCommand));
+        stage.Shoot("mod-17-fuer-alle-aus");
+
+        window = await TestWindow.Open(WindowTests.Server("2.0.0"));
+        stage.Use(window.Shell);
+        await window.ShowMod("loot_mod_server");
+        stage.Shoot("mod-17-alte-mod");
 
         window = await TestWindow.Open(WindowTests.ServerWithOtherProfile());
         stage.Use(window.Shell);
@@ -124,7 +133,7 @@ internal static class ModSettingsScenes
 
         server = WindowTests.ServerWithOtherProfile().WithRealProgram(0, 0);
         ServerPermissions chosen = new(server.Install, "welt-b");
-        chosen.Enable(chosen.Seen()[0].Key, confirmed: true, null);
+        chosen.Enable(chosen.Seen()[0].Key);
         chosen.SetLimits(null, true, null, null);
         File.Delete(server.PathOf("esl/state/status.json"));
         using ServerTests.ClosedProcess service = new(server);
@@ -158,8 +167,7 @@ internal static class ModSettingsScenes
         await window.Press(shell, nameof(shell.SelectServerCommand));
         await window.ShowMod("loot_mod_server");
         PlayerRow player = shell.ModDetail.Players.Players[1];
-        await window.Press(player, nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
+        await window.Press(player, nameof(PlayerRow.OwnCommand));
         await window.Press(shell, nameof(shell.CloseMessageCommand));
         player.IsOpen = true;
         stage.Shoot($"{kind}-fuer-wen");

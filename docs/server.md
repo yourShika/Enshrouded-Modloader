@@ -5,7 +5,9 @@ eure Welt, auch wenn du selbst nicht spielst. Diese Seite erklärt, was ESL Load
 Alle Befehle für die Eingabeaufforderung stehen in [launcher-cli.md](launcher-cli.md#dedicated-server).
 
 - [Einrichten](#einrichten)
+- [Der Server läuft woanders](#der-server-läuft-woanders)
 - [Starten und stoppen](#starten-und-stoppen)
+- [Sammeln für alle](#sammeln-für-alle)
 - [Freunde einladen](#freunde-einladen)
 - [Rollen und Passwörter](#rollen-und-passwörter)
 - [Einstellungen](#einstellungen)
@@ -24,6 +26,24 @@ Alle Befehle für die Eingabeaufforderung stehen in [launcher-cli.md](launcher-c
 3. Für Mods auf dem Server den ESL Loader im Serverordner einrichten und die Server-Mod installieren. Ohne Mods geht es auch.
 
 Gibt es die Datei schon, bleibt sie, wie sie ist.
+
+## Der Server läuft woanders
+
+In AMP, gemietet oder auf einem anderen PC geht es ohne das Fenster:
+
+1. Den Server beenden und ein Backup machen.
+2. `ESL-Loader-v0.12.0-server.zip` und `Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip` in den Ordner entpacken, in dem
+   `enshrouded_server.exe` liegt.
+3. Nur unter Linux: Wine nimmt sonst seine eigene `dinput8.dll`. Die [Anleitung](../loader/ANLEITUNG-server.txt) zeigt die eine
+   Einstellung dafür.
+4. Den Server starten.
+
+Mehr ist nicht nötig. Gibt es `esl\state\mode.json` nicht, sind auf einem Server alle Mods an, die in `esl\mods` liegen. In der
+Konsole des Servers, auch in der von AMP, stehen dann Zeilen mit `[ESL Loader]`: welche Mods starten, ob sie laufen und für wen
+Loot Magnet sammelt. Neue Versionen entpackst du bei beendetem Server einfach darüber. Deine Einstellungen bleiben.
+
+Öffnest du so einen Ordner im Fenster, zeigt es dasselbe: Profil „Standard“ mit allen Mods an. Erst wenn du dort Mods oder
+Profile änderst, legt ESL Loader Dateien für das Profil an. Was an war, bleibt an.
 
 ## Starten und stoppen
 
@@ -55,6 +75,20 @@ ein Freund aus. Beim Weiterleiten fragt der Router nach der Adresse des PCs im H
 
 Die Zahl der Spieler fragt ESL Loader beim Server auf diesem PC ab, so wie Steam es für seine Serverliste tut. Andere
 Computer fragt es nie.
+
+## Sammeln für alle
+
+Loot Magnet Server sammelt ab Version 2.1.0 für jeden, der auf deinen Server kommt: was am Boden liegt und was Gegner fallen
+lassen. Einrichten musst du nichts, und die Spieler installieren nichts.
+
+- **Vom Boden** sammelt er nur für Spieler, die in ihrem Spiel das automatische Aufheben an haben.
+- **Truhen** sind am Anfang aus. Jede gibt es nur einmal für alle: Wer zuerst in der Nähe ist, bekäme den Inhalt.
+- **Gegner, Truhen und Pflanzen** brauchen drei Rechte in der [Rolle](#rollen-und-passwörter) des Spielers: Truhen und Werkstätten
+  benutzen, Welt außerhalb der Basen verändern, Basen bauen und umbauen. Gäste und Besucher haben sie nicht.
+
+Ändern kannst du das unter **Server > Mods > Einstellungen > Für wen?**, für alle oder für einzelne Spieler, siehe
+[launcher.md](launcher.md#sammeln-auf-dem-server). Ohne Fenster geht es mit [`esl players`](launcher-cli.md#für-wen-der-server-sammelt)
+oder von Hand in `esl\config\standard\loot_mod_server\loot_server_settings.json`.
 
 ## Rollen und Passwörter
 
@@ -154,4 +188,7 @@ Start, was es erkennt; `esl server info` zeigt es auch. Der Server selbst schrei
 
 Läuft er ohne Mods, aber nicht mit ihnen, hilft [troubleshooting.md](troubleshooting.md) weiter.
 
-Geprüft mit Serverversion 1.0.2.0 unter Windows. Linux, Wine, Proton und AMP sind nicht getestet.
+Geprüft mit Serverversion 1.0.2.0 unter Windows, ohne Spieler. Auf einer Kopie des Serverprogramms sind dort am 30.12.2026 auch der
+Start auf einem sauberen Server, das Update von ESL Loader 0.11.0 mit den alten Einstellungen, die Zeilen in der Konsole und ein
+sauberes Beenden belegt. Am 30.12.2026 liefen ESL Loader 0.12.0 und Loot Magnet Server 2.1.0 auf einem echten Server in AMP (Linux
+mit Wine); laut Betreiber funktioniert es dort. Ein Server mit vielen Spielern ist nicht getestet.

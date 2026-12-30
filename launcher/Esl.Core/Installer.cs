@@ -197,8 +197,8 @@ public static class Installer
     {
         if (!manifest.TestedBuilds.Contains(install.Build))
             warnings.Add($"Mit dieser Spielversion ({install.BuildText}) nicht geprüft.");
-        string? loader = Ledger.Read(install).VersionOf(Installation.LoaderOwner);
-        if (loader == null)
+        // The ledger does not know a loader that was extracted by hand.
+        if (Proxy.StateOf(install) is ProxyState.Missing or ProxyState.Foreign)
             warnings.Add(LoaderIsMissing);
         List<ModCandidate> candidates = ModStore.Load(install).Where(c => c.Folder != manifest.Id).ToList();
         candidates.Add(new ModCandidate(manifest.Id, manifest, "", "", manifest.ModFiles[manifest.EntryFile]));

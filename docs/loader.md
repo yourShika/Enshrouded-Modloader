@@ -22,7 +22,7 @@ steht dort eine Zeile `WARN` mit ihrer Kennung; in `status.json` kommt sie nicht
 
 | Datei | Inhalt |
 |---|---|
-| `esl\state\mode.json` | Modus (`profile` oder `off`) und Profil. Fehlt sie, laufen keine Mods |
+| `esl\state\mode.json` | Modus (`profile` oder `off`) und Profil. Fehlt sie, laufen im Spiel keine Mods und auf einem Server alle, siehe unten |
 | `esl\profiles\<Profil>.json` | welche Mods an sind |
 | `esl\state\status.json` | was in diesem Start wirklich passiert ist |
 | `esl\state\session.json` | Merker: Was tut der Loader gerade? |
@@ -34,6 +34,28 @@ steht dort eine Zeile `WARN` mit ihrer Kennung; in `status.json` kommt sie nicht
 Programme, die `session.json` lesen: Beim normalen Ende schreibt der Loader ein letztes Mal direkt in die
 Datei. Wer genau dann liest, sieht eventuell halben Text und muss noch einmal lesen. Alle anderen Dateien
 werden immer als Ganzes ersetzt.
+
+## Auf einem Server
+
+**Ohne `mode.json` sind alle Mods an**, die in `esl\mods` liegen und für den Server gemacht sind. Das Profil heißt dann
+`standard`, die Einstellungen liegen in `esl\config\standard`. Der Loader legt dafür weder `mode.json` noch ein Profil an. Alle anderen
+Regeln gelten wie sonst, auch der sichere Start. Gibt es `mode.json`, gilt genau das, was darin steht. Ist sie beschädigt oder fehlt
+ihr Profil, laufen keine Mods.
+
+**Konsole:** Der Loader schreibt auch in die Ausgabe des Servers, also dorthin, wo zum Beispiel AMP seine Konsole hernimmt.
+Jede Zeile beginnt mit `[ESL Loader]`:
+
+- Version und Stand des Servers, Modus und Profil, jede gefundene Mod
+- jede Änderung am Zustand einer Mod und an dem Text, den sie über sich meldet
+- alle Zeilen mit `WARN` und `ERROR`, auch die der Mods
+
+Alles andere steht nur in `esl-server.log`. Lange Zahlen wie Schlüssel von Spielern und Adressen im Speicher erscheinen in der
+Konsole als `0x...`. Die Ausgabe ist UTF-8. `logLevel` in `mode.json` gilt auch hier: Mit `warn` bleiben nur Warnungen und Fehler.
+
+Hat der Server keine Ausgabe oder liest sie niemand, läuft er trotzdem normal weiter. Ein eigener Thread schreibt die Zeilen. Kommt er
+nicht voran, warten höchstens 256 Zeilen, weitere fallen weg. Unter Windows lässt er in einer Pipe die Hälfte für die Ausgabe des
+Servers selbst frei und versucht es dann nur noch selten, jedes Mal nach der doppelten Pause. Endet der Server,
+können die letzten Zeilen in der Konsole fehlen. Im Log stehen sie.
 
 ## Zeile im Hauptmenü
 
@@ -144,11 +166,16 @@ sie nach `esl\state\adapter\shroudtopia.json`.
 
 - Geprüft mit einem nachgebauten Spielprogramm und im echten Spiel (Build 27410447, mit Minimap Plus und Loot
   Magnet): mehrere Stunden allein in einer Welt gespielt, am 25. und 26.12.2026. Auf einer Kopie des Dedicated
-  Servers (Build 27410843) lief Version 0.9.0 ohne Mod, 0.11.0 mit Loot Magnet Server, aber ohne Spieler.
-  **Offen: der Server mit echten Spielern.**
+  Servers (Build 27410843) lief Version 0.9.0 ohne Mod, 0.11.0 mit Loot Magnet Server, aber ohne Spieler. Am 29.12.2026
+  startete 0.11.0 auf einem echten Server in AMP (Linux mit Wine).
+- **Am 30.12.2026 liefen ESL Loader 0.12.0 und Loot Magnet Server 2.1.0 auf einem echten Server in AMP (Linux mit Wine); laut Betreiber
+  funktioniert es dort.** Ein Server mit vielen Spielern ist nicht getestet.
+- Auf einer Kopie des Serverprogramms unter Windows, ohne Spieler, sind am 30.12.2026 außerdem belegt: der Start auf einem
+  sauberen Server, das Update von ESL Loader 0.11.0 mit den alten Einstellungen, die Zeilen des Loaders in der Konsole und ein
+  sauberes Beenden.
 - Die Zeile im Hauptmenü ist auf einer Grafikkarte geprüft (GTX 1660, mit und ohne HDR), im echten Spiel noch nicht.
 - Dateien über 1 MB (Profile, Einstellungen, Listen) liest der Loader nicht. Sie gelten als beschädigt.
-- Linux, Wine, Proton und AMP: **nicht getestet.**
+- Linux: Der Server in AMP oben ist der einzige Beleg. Das Spiel unter Wine oder Proton ist **nicht getestet.**
 - Eine Mod ist fremder Code mit allen Rechten des Spiels. Prüfsummen zeigen, dass eine Datei unverändert ist,
   nicht, dass sie harmlos ist.
 - Der Loader liest den Spielstand (`gameBuild`) aus Steams `appmanifest`, bei einem Server von steamcmd auch aus

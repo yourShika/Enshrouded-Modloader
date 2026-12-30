@@ -6,7 +6,7 @@ namespace Esl.ViewModels;
 /// <summary>What will be installed, in plain words, before anything is changed. The loader comes first.</summary>
 public sealed class InstallViewModel : DialogViewModel
 {
-    private const string Expected = "Gebraucht wird die Zip-Datei der Mod so, wie du sie heruntergeladen hast, zum Beispiel „Loot-Magnet-v2.0.0-esl.zip“.";
+    private const string Expected = "Gebraucht wird die Zip-Datei der Mod so, wie du sie heruntergeladen hast, zum Beispiel „Enshrouded-Loot-Magnet-v2.1.0-esl.zip“.";
     private const int ShownNames = 3;
 
     private readonly Side shown;

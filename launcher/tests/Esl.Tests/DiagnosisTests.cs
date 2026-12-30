@@ -123,10 +123,11 @@ public static class DiagnosisTests
             {"name": "Omas Höhle", "ip": "203.0.113.9", "queryPort": 15637, "password": "altesPw",
              "userGroups": [{"name": "Admin", "password": "Streng+Geheim"}, {"name": "Gast", "password": "x9!"}]}
             """);
-        const string key = "0x1122334455667788";
+        const string key = "0x1122334455667788", noEntry = "0x2233445566778899";
         ServerPermissions permissions = new(test.Install, "standard");
-        permissions.Enable(key, true, null);
+        permissions.Enable(key);
         permissions.Set(key, null, new Dictionary<string, double?>(), "Tante Erna");
+        permissions.SetLabel(noEntry, "Onkel Paul");
         test.Write("esl/data/loot_mod_server/seen_players.json", """
             {"schema": 1, "players": [{"key": "0x99aabbccddeeff00", "slot": 2, "rights": 15, "first": "2026-12-24T12:00:00Z", "last": "2026-12-24T12:00:00Z", "online": true}]}
             """);
@@ -134,7 +135,7 @@ public static class DiagnosisTests
         string[] planted =
         {
             "76561190000000077", "geheimerlogin", "Käpt'n Blaubart", "Omas Höhle", "203.0.113.9", "198.51.100.23", "2001:db8::17", "fe80::1", "altesPw", "Streng+Geheim", "x9!",
-            key, "1122334455667788", "1234605616436508552", "Tante Erna", "0x99aabbccddeeff00", "99AABBCCDDEEFF00", "76561190000000123", "[U:1:12345678]", "STEAM_0:1:12345", "erna@example.org",
+            key, "1122334455667788", "1234605616436508552", "Tante Erna", noEntry, "Onkel Paul", "0x99aabbccddeeff00", "99AABBCCDDEEFF00", "76561190000000123", "[U:1:12345678]", "STEAM_0:1:12345", "erna@example.org",
             @"C:\Users\somebody", "C:/Users/somebody", user, computer, test.Folder,
         };
         test.Write("esl/logs/esl-20261224.log", string.Join("\r\n", planted.Select(p => $"2026-12-24T12:00:00Z info [core] <{p}> connected")) + "\r\nversion 0.9.0, build 27410843, 12:34:56\r\n");

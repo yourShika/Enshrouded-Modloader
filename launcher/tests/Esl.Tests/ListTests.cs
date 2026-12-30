@@ -170,24 +170,147 @@ public static class PermissionTests
     private const string Key = "0x0123456789abcdef";
     private const string FilePath = "esl/config/standard/loot_mod_server/loot_server_settings.json";
 
-    private static TestInstall Server()
+    private const string Before = "2.0.0";
+
+    private static TestInstall Server(string version = "2.1.0")
     {
         TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
-        test.Add(Packages.ServerMod());
+        test.Add(Packages.ServerMod(version));
         return test;
+    }
+
+    /// <summary>What the mod writes at its first start counts here before that, too, and the first change writes it down.</summary>
+    [Test(6)]
+    public static void WithoutAFileItCollectsForEveryone()
+    {
+        TestInstall test = Server();
+        ServerPermissions permissions = new(test.Install, "standard");
+        Check.That(permissions.ForEveryone() is { IsActive: true, Exclude.Count: 0, Radii.Count: 0 } all && string.Join(",", all.Categories) == "ground_pickables,enemy_corpses");
+        Check.That(permissions.CollectsForSomebody() && permissions.Players().Count == 0 && permissions.Limits() is { Enabled: true, ObserveOnly: false, MaxRadius: 8.0 });
+        Check.Equal("Alle Spieler: eingeschaltet für ground_pickables, enemy_corpses", Say(test, "list")[1]);
+        Check.That(Output.Esl(test, "mod", "settings", ServerPermissions.ModId).Json.Texts("messages").Any(m => m.StartsWith("enabled = true", StringComparison.Ordinal)), "the same on the other page");
+        Check.That(!File.Exists(test.PathOf(FilePath)), "looking creates nothing");
+        permissions.SetLimits(null, null, null, 6);
+        JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings_2");
+        Check.That(root.Flag("enabled") && root.Object("everyone")!.Flag("enabled") && root.Object("limits")!.Number("max_radius_m") == 6 && root.Object("players")!.Count == 0, test.Read(FilePath));
+
+        // The mod before 2.1.0 does nothing without a file, and "everyone" in it means nothing to it.
+        test = Server(Before);
+        permissions = new ServerPermissions(test.Install, "standard");
+        Check.That(!permissions.ForEveryone().IsActive && !permissions.CollectsForSomebody() && !permissions.Limits().Enabled);
+        Check.That(Say(test, "list").Single().StartsWith("Server-Teil: aus.", StringComparison.Ordinal));
+        (int code, JsonObject json) = Output.Esl(test, "players", "everyone", "on");
+        Check.That(code == 2 && json.Text("error") == "Für alle Spieler auf einmal sammelt erst Loot Magnet Server 2.1.0. Hier ist 2.0.0 installiert.", json.Text("error"));
+        Check.That(!File.Exists(test.PathOf(FilePath)));
+    }
+
+    [Test(6)]
+    public static void EveryoneAndOwnSettingsWithTheCli()
+    {
+        TestInstall test = Server();
+        const string other = "0x00000000000000aa";
+        ServerPermissions permissions = new(test.Install, "standard");
+        Check.That(Say(test, "everyone", "on", "--categories", "enemy_corpses,world_chests", "--radius", "enemy_corpses=6.5").Single().StartsWith("Das Einsammeln für alle Spieler ist eingeschaltet.", StringComparison.Ordinal));
+        Say(test, "exclude", "everyone", "add", "0xacb994b8");
+        Check.Equal("Alle Spieler: eingeschaltet für enemy_corpses, world_chests; Radius enemy_corpses=6.5 m; ausgenommene Gegenstände: 1", Say(test, "list")[1]);
+
+        // Off for one: an entry of his own. The others go on.
+        Say(test, "disable", Key);
+        Check.That(!permissions.Players().Single().IsActive && permissions.ForEveryone().IsActive);
+        // One change for one: he keeps everything else that counted for him.
+        Say(test, "set", other, "--radius", "world_chests=4");
+        PlayerPermission own = permissions.Players().Single(p => p.Key == other);
+        Check.That(own is { IsActive: true, Exclude.Count: 1 } && own.Radii["enemy_corpses"] == 6.5 && own.Radii["world_chests"] == 4 && string.Join(",", own.Categories) == "enemy_corpses,world_chests");
+        Check.That(!permissions.ForEveryone().Radii.ContainsKey("world_chests"));
+
+        List<string> said = Say(test, "everyone", "off");
+        Check.That(said.Count == 2 && said[1] == "Für Spieler mit eigenen Einstellungen sammelt der Server weiter.", string.Join("|", said));
+        Check.That(!permissions.ForEveryone().IsActive && permissions.Players().Single(p => p.Key == other).IsActive && permissions.CollectsForSomebody());
+        Check.That(Say(test, "reset", other).Single().StartsWith("Für den Spieler gilt wieder die Einstellung für alle: aus.", StringComparison.Ordinal));
+        Check.That(!permissions.CollectsForSomebody() && permissions.Players().Single().Key == Key);
+        Check.Equal(2, Output.Esl(test, "players", "reset", other).Code, "nothing of his own is left");
+        Check.Equal(2, Output.Esl(test, "players", "everyone", "maybe").Code);
+        Check.Equal(2, Output.Esl(test, "players", "everyone", "on", "--radius", "world_chests=8.5").Code);
+        Check.Equal(2, Output.Esl(test, "players", "set", "everyone", "--label", "x").Code, "no name for all");
+
+        Check.That(Say(test, "everyone", "on").Single().Contains("eingeschaltet"));
+        Check.Equal("enemy_corpses,world_chests", string.Join(",", permissions.ForEveryone().Categories), "kept while it was off");
+        Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+    }
+
+    /// <summary>A name must not be an entry: that would end "everyone" for the player.</summary>
+    [Test(6)]
+    public static void ANameChangesNothingElse()
+    {
+        TestInstall test = Server();
+        ServerPermissions permissions = new(test.Install, "standard");
+        permissions.SetLabel(Key, "Beispiel");
+        Check.That(permissions.Players().Count == 0 && permissions.Names()[Key] == "Beispiel");
+        permissions.Enable(Key);
+        Check.Equal("Beispiel", permissions.Players().Single().Label);
+        permissions.SetLabel(Key, "Neu");
+        permissions.Remove(Key);
+        Check.That(permissions.Players().Count == 0 && permissions.Names()[Key] == "Neu");
+        permissions.Enable(Key);
+        permissions.SetLabel(Key, "");
+        Check.Equal("", permissions.Names()[Key], "the old name does not come back");
+    }
+
+    /// <summary>A file of 2.0.0 keeps its meaning: nobody else than the players in it. A refused consent stays one.</summary>
+    [Test(6)]
+    public static void AFileOfTheOldModKeepsItsMeaning()
+    {
+        TestInstall test = Server(Before);
+        new ServerPermissions(test.Install, "standard").Enable(Key);
+        JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+        Check.That(root["everyone"] == null && root.Object("players")!.Object(Key)!.Object("consent")!.Flag("confirmed_by_player"), "the old mod needs it");
+        test.Add(Packages.ServerMod());
+        ServerPermissions permissions = new(test.Install, "standard");
+        Check.That(!permissions.ForEveryone().IsActive && permissions.Players().Single().IsActive);
+        Check.Fails(ExitCode.Usage, () => permissions.Disable("0x00000000000000aa"));
+
+        root.Object("players")!.Object(Key)!.Object("consent")!["confirmed_by_player"] = false;
+        test.Write(FilePath, Documents.ToBytes(root));
+        Check.That(!permissions.Players().Single().IsActive);
+        permissions.Enable(Key);
+        Check.That(permissions.Players().Single().IsActive);
+        permissions.Enable(ServerPermissions.Everyone);
+        Check.Equal("ground_pickables,enemy_corpses", string.Join(",", permissions.ForEveryone().Categories));
+    }
+
+    /// <summary>Back from 2.1.0 to 2.0.0: an entry without a consent is off for that mod, and everything can still be changed here.</summary>
+    [Test(6)]
+    public static void AFileOfTheNewModWithTheOldMod()
+    {
+        TestInstall test = Server();
+        const string other = "0x00000000000000aa";
+        new ServerPermissions(test.Install, "standard").Enable(Key);
+        Installer.Install(test.Install, Packages.Zip(Packages.ServerMod(Before)), allowOlder: true);
+        ServerPermissions permissions = new(test.Install, "standard");
+        Check.That(!permissions.Players().Single().IsActive && !permissions.ForEveryone().IsActive && !permissions.CollectsForSomebody());
+        Say(test, "list");
+        Say(test, "enable", other);
+        Check.Equal(other, permissions.Players().Single(p => p.IsActive).Key);
+        Say(test, "enable", Key);
+        Check.That(permissions.Players().All(p => p.IsActive));
+        Check.That(Documents.Require(test.PathOf(FilePath), "loot_server_settings").Object("players")!.Count == 2, "each one has the consent that the old mod needs");
+    }
+
+    private static List<string> Say(TestInstall test, params string[] args)
+    {
+        (int code, JsonObject json) = Output.Esl(test, args.Prepend("players").ToArray());
+        Check.Equal(0, code, json.Text("error"));
+        return json.Texts("messages");
     }
 
     [Test(6)]
     public static void EditableWithTheCli()
     {
         TestInstall test = Server();
-        (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key);
-        Check.That(code == 2 && json.Text("error").Contains("--confirmed-by-player"), "without the confirmation: " + json.Text("error"));
-        Check.That(!File.Exists(test.PathOf(FilePath)));
-        Check.Equal(0, Output.Esl(test, "players", "enable", Key, "--confirmed-by-player", "--categories", "ground_pickables,enemy_corpses").Code);
-        JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+        Check.Equal(0, Output.Esl(test, "players", "enable", Key, "--categories", "ground_pickables,enemy_corpses").Code);
+        JsonObject root = Documents.Require(test.PathOf(FilePath), "loot_server_settings_2");
         JsonObject player = root.Object("players")!.Object(Key)!;
-        Check.That(root.Flag("enabled") && player.Flag("enabled") && player.Object("consent")!.Flag("confirmed_by_player"));
+        Check.That(root.Flag("enabled") && player.Flag("enabled") && player["consent"] == null);
         Check.Equal("ground_pickables,enemy_corpses", string.Join(",", player.Texts("categories")));
 
         Check.Equal(0, Output.Esl(test, "players", "set", Key, "--radius", "enemy_corpses=6.5", "--label", "Beispiel").Code);
@@ -196,14 +319,15 @@ public static class PermissionTests
         Check.Equal(0, Output.Esl(test, "players", "exclude", Key, "add", "0xacb994b8").Code);
         Check.Equal(0, Output.Esl(test, "players", "limits", "--observe-only", "on", "--max-radius", "6").Code);
         Check.Equal(2, Output.Esl(test, "players", "limits", "--max-radius", "99").Code);
-        root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
+        root = Documents.Require(test.PathOf(FilePath), "loot_server_settings_2");
         Check.That(root.Flag("observe_only"));
         Check.Equal("0xACB994B8", root.Object("players")!.Object(Key)!.Texts("exclude").Single());
 
         Check.Equal(0, Output.Esl(test, "players", "disable", Key).Code);
         Check.That(!new ServerPermissions(test.Install, "standard").Players().Single().IsActive);
-        Check.Equal(2, Output.Esl(test, "players", "disable", "0x0000000000000001").Code, "unknown player");
-        Check.Equal(2, Output.Esl(test, "players", "enable", "0x123", "--confirmed-by-player").Code);
+        Say(test, "everyone", "off");
+        Check.Equal(2, Output.Esl(test, "players", "disable", "0x0000000000000001").Code, "nobody collects for him anyway");
+        Check.Equal(2, Output.Esl(test, "players", "enable", "0x123").Code);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
         Check.Equal(2, Output.Esl(new TestInstall().WithLoader(), "players", "list").Code, "only on the server");
     }
@@ -213,7 +337,7 @@ public static class PermissionTests
     {
         foreach (string key in new[] { "enabled", "observe_only" })
         {
-            TestInstall test = Server();
+            TestInstall test = Server(Before);
             Check.Equal(0, Output.Esl(test, "mod", "settings", "loot_mod_server").Code);
             Check.That(!File.Exists(test.PathOf(FilePath)), "reading creates nothing");
             (int code, JsonObject json) = Output.Esl(test, "mod", "set", "loot_mod_server", key, "an");
@@ -226,7 +350,7 @@ public static class PermissionTests
 
             // From now on only the one value changes.
             ServerPermissions permissions = new(test.Install, "standard");
-            permissions.Enable(Key, true, null);
+            permissions.Enable(Key);
             Check.Equal(0, Output.Esl(test, "mod", "set", "loot_mod_server", key, "aus").Code);
             root = Documents.Require(test.PathOf(FilePath), "loot_server_settings");
             Check.That(!root.Flag(key) && root.Number("revision") == 3 && permissions.Players().Single().IsActive, test.Read(FilePath));
@@ -237,7 +361,7 @@ public static class PermissionTests
     [Test(6)]
     public static void FirstReleaseSwitchesTheServerPartOn()
     {
-        TestInstall test = Server();
+        TestInstall test = Server(Before);
         Check.Equal(0, Output.Esl(test, "players", "limits", "--max-radius", "6").Code);
         (int code, JsonObject json) = Output.Esl(test, "players", "enable", Key, "--confirmed-by-player");
         ServerPermissions permissions = new(test.Install, "standard");
@@ -304,7 +428,7 @@ public static class PermissionTests
     [Test(6)]
     public static void SaysWhatTheServerDoesNotApply()
     {
-        TestInstall test = Server();
+        TestInstall test = Server(Before);
         const string ignored = "mined_drops wertet der Server in dieser Version nicht aus.";
         Check.That(Say("enable", Key, "--confirmed-by-player", "--categories", "mined_drops").Contains(ignored));
         Check.Equal("Gespeichert.", string.Join("|", Say("set", Key, "--radius", "enemy_corpses=8")));
@@ -320,6 +444,112 @@ public static class PermissionTests
         Check.That(!Say("enable", "0x00000000000000ab", "--confirmed-by-player").Contains(ignored));
 
         List<string> Say(params string[] args) => Output.Esl(test, args.Prepend("players").ToArray()).Json.Texts("messages");
+    }
+
+    private static void WritePlayers(TestInstall test, params (string Key, string Label)[] players)
+    {
+        JsonObject root = Documents.ParseObject(System.Text.Encoding.UTF8.GetBytes("""
+            {"schema": 1, "revision": 1, "enabled": true, "observe_only": false, "everyone": {"enabled": true, "categories": ["enemy_corpses"]},
+             "limits": {"categories": ["ground_pickables", "enemy_corpses"], "max_radius_m": 8.0, "events_per_player_pass": 2, "events_per_tick": 4}, "players": {}}
+            """));
+        foreach ((string key, string label) in players)
+            root.Object("players")![key] = new JsonObject { ["enabled"] = true, ["categories"] = new JsonArray("ground_pickables"), ["label"] = label };
+        test.Write(FilePath, Documents.ToBytes(root));
+    }
+
+    private static string KeysIn(TestInstall test) => string.Join(",", Documents.Require(test.PathOf(FilePath), "loot_server_settings_2").Object("players")!.Select(p => p.Key));
+
+    /// <summary>The mod reads a key in any spelling since 2.1.0. A change goes into the entry that is there, under its name.</summary>
+    [Test(6)]
+    public static void AKeyInCapitalLettersIsTheSamePlayer()
+    {
+        foreach ((string inFile, string typed) in new[] { ("0x0123456789ABCDEF", Key), ("0X0123456789abcdef", "0X0123456789abcdef"), ("0x0123456789aBcDeF", "0x0123456789ABCDEF") })
+        {
+            TestInstall test = Server();
+            ServerPermissions permissions = new(test.Install, "standard");
+            WritePlayers(test, (inFile, "Beispiel"));
+            Check.Equal("Die Datei ist gültig.", Say(test, "validate").Single());
+            Check.Equal($"{Key} Beispiel: eingeschaltet für ground_pickables", Say(test, "list")[2]);
+            Say(test, "disable", typed);
+            Check.That(!permissions.Players().Single().IsActive && KeysIn(test) == inFile, test.Read(FilePath));
+            Say(test, "enable", typed, "--categories", "enemy_corpses");
+            Say(test, "set", typed, "--radius", "enemy_corpses=5", "--label", "Neu");
+            Say(test, "exclude", typed, "add", "0xacb994b8");
+            Say(test, "everyone", "off");
+            Say(test, "limits", "--max-radius", "7");
+            Check.That(permissions.Players().Single() is { Key: Key, IsActive: true, Label: "Neu", Exclude.Count: 1 } own && own.Radii["enemy_corpses"] == 5 && own.Categories.Single() == "enemy_corpses");
+            Check.That(KeysIn(test) == inFile && permissions.Names()[Key] == "Neu", test.Read(FilePath));
+            Say(test, "reset", typed);
+            Check.That(KeysIn(test) == "" && permissions.Names()[Key] == "Neu", test.Read(FilePath));
+        }
+        // What is no key stays a mistake.
+        TestInstall wrong = Server();
+        foreach (string key in new[] { "0x0123456789abcdeg", "0X0000000000000000", "0x0123456789ABCDE" })
+        {
+            WritePlayers(wrong, (key, ""));
+            (int code, JsonObject json) = Output.Esl(wrong, "players", "list");
+            Check.That(code == 1 && json.Text("error").Contains($"Der Eintrag „{key}“ hat keinen zulässigen Namen.") && json.Text("error").EndsWith(ServerPermissions.EntryHelp, StringComparison.Ordinal), json.Text("error"));
+        }
+    }
+
+    /// <summary>The server takes none of two entries, and "everyone" does not count for him either.</summary>
+    [Test(6)]
+    public static void APlayerThatIsListedTwiceIsOffAndCanBeReset()
+    {
+        TestInstall test = Server();
+        const string other = "0x00000000000000AA";
+        ServerPermissions permissions = new(test.Install, "standard");
+        WritePlayers(test, (Key, ""), (other, ""), ("0x0123456789ABCDEF", "Beispiel"), ("0X0123456789abcdef", ""));
+        Check.That(permissions.Players().Count == 2 && permissions.Players().Single(p => p.IsListedTwice) is { Key: Key, IsActive: false });
+        string line = Say(test, "list").Single(m => m.StartsWith(Key, StringComparison.Ordinal));
+        Check.That(line.Contains("aus. Er steht mehrfach in der Datei, nur verschieden geschrieben.") && line.Contains($"„esl players reset {Key}“"), line);
+        (int code, JsonObject json) = Output.Esl(test, "players", "validate");
+        Check.That(code == 2 && json.Texts("messages").Single().StartsWith($"Der Spieler „{Key}“ steht mehrfach in der Datei", StringComparison.Ordinal), string.Join("|", json.Texts("messages")));
+
+        // Nobody knows which one is meant, so nothing is guessed.
+        string before = test.Read(FilePath);
+        foreach (string[] args in new[] { new[] { "enable", Key }, new[] { "disable", Key }, new[] { "set", Key, "--label", "x" }, new[] { "exclude", Key, "add", "0xacb994b8" } })
+        {
+            (code, json) = Output.Esl(test, args.Prepend("players").ToArray());
+            Check.That(code == 2 && json.Text("error").Contains("esl players reset"), json.Text("error"));
+        }
+        Check.Equal(before, test.Read(FilePath));
+
+        // The others can be changed all the same.
+        Say(test, "disable", other);
+        Check.That(permissions.Players().Single(p => p.IsListedTwice).Key == Key && !permissions.Players().Single(p => !p.IsListedTwice).IsActive);
+
+        Say(test, "reset", Key);
+        Check.That(KeysIn(test) == other && permissions.Names()[Key] == "Beispiel", test.Read(FilePath));
+        Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+        Say(test, "enable", Key);
+        Check.That(KeysIn(test) == other + "," + Key && permissions.Players().Single(p => p.Key == Key).IsActive);
+    }
+
+    /// <summary>The mod before 2.1.0 reads small letters only and leaves out every other entry.</summary>
+    [Test(6)]
+    public static void TheOldModRefusesAKeyInCapitalLetters()
+    {
+        foreach (string key in new[] { "0x0123456789ABCDEF", "0X0123456789abcdef" })
+        {
+            TestInstall test = Server(Before);
+            WritePlayers(test, (key, ""));
+            string before = test.Read(FilePath), problem = $"„players“: Der Eintrag „{key}“ hat keinen zulässigen Namen.";
+            Check.Equal($"„loot_server_settings.json“ ist ungültig. {problem} {ServerPermissions.EntryHelp}", Fails(1, "list"));
+            Check.Equal("Die Datei ist ungültig.", Fails(2, "validate"));
+            Check.Equal($"Nicht gespeichert, die Angaben sind ungültig. {problem}", Fails(2, "enable", Key));
+            Check.Equal($"Nicht gespeichert, die Angaben sind ungültig. {problem}", Fails(2, "limits", "--max-radius", "6"));
+            Check.Equal("Dieser Spieler ist noch nicht eingeschaltet.", Fails(2, "disable", Key));
+            Check.Equal("Dieser Spieler hat keine eigenen Einstellungen.", Fails(2, "reset", Key));
+            Check.Equal(before, test.Read(FilePath));
+
+            string Fails(int expected, params string[] args)
+            {
+                (int code, JsonObject json) = Output.Esl(test, args.Prepend("players").ToArray());
+                Check.Equal(expected, code, json.Text("error"));
+                return json.Text("error");
+            }
+        }
     }
 
     /// <summary>The page must not replace the permissions of a damaged file with an empty list.</summary>
@@ -350,12 +580,14 @@ public static class PermissionTests
         const string wrong = "0x00000000000000aa";
         TestInstall test = Server();
         ServerPermissions permissions = new(test.Install, "standard");
-        permissions.Enable(Key, true, null);
-        permissions.Enable(wrong, true, null);
+        permissions.Enable(Key);
+        permissions.Enable(wrong);
         string valid = test.Read(FilePath);
-        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")!.Object(wrong)!.Object("consent")!["at"] = "24.12.2026");
-        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")![wrong] = 1);
-        Expect(ServerPermissions.PlayerHelp, root => root.Object("players")!["0xAB"] = root.Object("players")!.Object(wrong)!.DeepClone());
+        Expect(ServerPermissions.EntryHelp, root => root.Object("players")!.Object(wrong)!["consent"] = new JsonObject { ["confirmed_by_player"] = true, ["at"] = "24.12.2026" });
+        Expect(ServerPermissions.EntryHelp, root => root.Object("everyone")!["radius_m"] = new JsonObject { ["enemy_corpses"] = 99 });
+        Expect(ServerPermissions.EntryHelp, root => root["everyone"] = true);
+        Expect(ServerPermissions.EntryHelp, root => root.Object("players")![wrong] = 1);
+        Expect(ServerPermissions.EntryHelp, root => root.Object("players")!["0xAB"] = root.Object("players")!.Object(wrong)!.DeepClone());
         Expect(ServerPermissions.DamagedHelp, root => root["players"] = new JsonArray());
         Expect(ServerPermissions.DamagedHelp, root => root.Remove("players"));
         Expect(ServerPermissions.DamagedHelp, root => root.Object("limits")!["max_radius_m"] = 99);
@@ -388,8 +620,10 @@ public static class PermissionTests
     [Test(6)]
     public static void InvalidFileIsShownAndNotUsed()
     {
-        TestInstall test = Server();
+        TestInstall test = Server(Before);
         JsonObject bad = Documents.ParseObject(File.ReadAllBytes(Path.Combine(Sources.Contracts, "examples", "invalid", "server-no-consent.json"))).Object("document")!;
+        string key = bad.Object("players")!.First().Key;
+        bad.Object("players")!.Object(key)!["consent"] = new JsonObject { ["confirmed_by_player"] = true, ["at"] = "24.12.2026" };
         test.Write(FilePath, Documents.ToBytes(bad));
         Check.Equal(2, Output.Esl(test, "players", "validate").Code);
         Check.Fails(ExitCode.InternalError, () => new ServerPermissions(test.Install, "standard").Players());
@@ -397,20 +631,27 @@ public static class PermissionTests
         string before = test.Read(FilePath);
         Check.Fails(ExitCode.Usage, () => new ServerPermissions(test.Install, "standard").SetLimits(null, true, null, null));
         Check.Equal(before, test.Read(FilePath));
-        string key = bad.Object("players")!.First().Key;
-        new ServerPermissions(test.Install, "standard").Enable(key, true, null);
+        new ServerPermissions(test.Install, "standard").Enable(key);
         Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+
+        // Without a consent the entry is off, and the next mod does not ask for it.
+        bad.Object("players")!.Object(key)!.Remove("consent");
+        test.Write(FilePath, Documents.ToBytes(bad));
+        Check.That(!new ServerPermissions(test.Install, "standard").Players().Single().Confirmed);
+        test.Add(Packages.ServerMod());
+        Check.Equal(0, Output.Esl(test, "players", "validate").Code);
+        Check.That(new ServerPermissions(test.Install, "standard").Players().Single().Confirmed);
     }
 
     [Test(6)]
     public static void SeenPlayersAreListedWithRights()
     {
-        TestInstall test = Server();
-        test.Write("esl/data/loot_mod_server/seen_players.json", """
+        TestInstall test = Server(), old = Server(Before);
+        foreach (TestInstall server in new[] { test, old })
+            server.Write("esl/data/loot_mod_server/seen_players.json", """
             {"schema": 1, "players": [{"key": "0x00000000000000aa", "slot": 2, "rights": 2, "first": "2026-12-24T12:00:00Z", "last": "2026-12-24T12:00:00Z", "online": true}]}
             """);
-        (int code, JsonObject json) = Output.Esl(test, "players", "list");
-        Check.Equal(0, code);
-        Check.That(json.Texts("messages").Any(m => m.Contains("nicht eingeschaltet")) && json.Texts("messages").Any(m => m.Contains("Rechte seiner Gruppe reichen nicht")));
+        Check.That(Say(test, "list").Any(m => m.EndsWith("online: es gilt die Einstellung für alle", StringComparison.Ordinal)) && Say(test, "list").Any(m => m.Contains("Rechte seiner Gruppe reichen nicht")));
+        Check.That(Say(old, "list").Any(m => m.EndsWith("nicht eingeschaltet", StringComparison.Ordinal)));
     }
 }

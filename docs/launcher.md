@@ -2,7 +2,7 @@
 
 `EslLoader.exe` installiert Mods, schaltet sie ein und aus, startet das Spiel und verwaltet deinen Dedicated Server. Fast
 alles geht auch ohne Fenster mit `esl.exe`, siehe [launcher-cli.md](launcher-cli.md). Alles zum Server steht in
-[server.md](server.md), was sich mit anderen Loadern verträgt in [kompatibilitaet.md](kompatibilitaet.md).
+[server.md](server.md), was sich mit anderen Loadern verträgt in [compatibility.md](compatibility.md).
 
 - [Installieren](#installieren)
 - [Das Fenster](#das-fenster)
@@ -22,8 +22,8 @@ alles geht auch ohne Fenster mit `esl.exe`, siehe [launcher-cli.md](launcher-cli
 Nötig ist Windows 10 (ab Version 1607) oder 11, x64. .NET und Administratorrechte brauchst du nicht. Das Programm lädt von
 sich aus nichts aus dem Internet.
 
-- **Mit der MSI:** `ESL-Loader-v0.11.0-x64.msi` doppelt anklicken, „Installieren“. Das Programm steht danach im Startmenü.
-- **Ohne Installation:** `ESL-Loader-v0.11.0-portable.zip` in einen eigenen Ordner entpacken, nicht in den Spielordner,
+- **Mit der MSI:** `ESL-Loader-v0.12.0-x64.msi` doppelt anklicken, „Installieren“. Das Programm steht danach im Startmenü.
+- **Ohne Installation:** `ESL-Loader-v0.12.0-portable.zip` in einen eigenen Ordner entpacken, nicht in den Spielordner,
   und `EslLoader.exe` starten.
 
 Beim ersten Start führt dich die Seite „Mods“ durch zwei Schritte: „ESL Loader einrichten“ kopiert den Loader in den
@@ -60,7 +60,7 @@ steht dabei. Bei einem Update bleibt der Schalter, wie er war.
 
 | Was du hineinziehst | Was passiert |
 |---|---|
-| eine Mod mit `-esl.zip` am Ende | wird installiert |
+| eine Mod mit `-esl.zip` am Ende | wird installiert. Das gilt auch für eine zum Entpacken in den Serverordner, in der alles unter `esl/mods/<Kennung>` liegt |
 | eine Mod für Shroudtopia (mit `mod.json`) | geht auch. Es steht „Herkunft nicht geprüft“ dabei |
 | Minimap Plus oder Loot Magnet ab 2.0.0 für Shroudtopia | wird abgelehnt: Nimm die Datei mit `-esl.zip`. Mit der anderen fände der ESL Loader ihre Einstellungen nicht |
 | ein anderer Loader, zum Beispiel Shroudtopia oder Greeneye Loader | wird erkannt und nicht installiert. ESL Loader sagt, wohin er gehört. Entpackt im Spielordner erscheint er unter „Andere Loader“ |
@@ -83,6 +83,9 @@ Ein Profil merkt sich, welche Mods an sind und wie sie eingestellt sind. Am Anfa
 - Das gewählte Profil gilt für jeden Start, auch direkt aus Steam.
 
 Spiel und Server haben eigene Profile. Eine Änderung am einen ändert nie das andere.
+
+Hast du ESL Loader und Mods von Hand in einen Serverordner entpackt, gibt es noch kein Profil. Dort sind dann alle Mods an, und das
+Fenster zeigt das als „Standard“. Änderst du etwas an Mods oder Profilen, schreibt es das Profil auf. Was an war, bleibt an.
 
 ## Was neben einer Mod steht
 
@@ -110,15 +113,24 @@ Mod einschaltest oder ein anderes Profil wählst. Andere Loader laufen weiter; d
 
 ## Sammeln auf dem Server
 
-Loot Magnet Server sammelt nur für Spieler, die du unter „Für wen?“ einschaltest. Am Anfang ist das niemand. Beim ersten
-Einschalten fragt ESL Loader, ob der Spieler das möchte. Läuft der Server mit diesem Profil und der Mod, gilt eine Änderung
-innerhalb von zwei Sekunden. Läuft er noch mit einem anderen Profil, steht das oben auf der Seite. Dann gilt eine Änderung
-ab dem nächsten Start. Schaltest du einen Spieler aus, gilt das auch in dem Profil, mit dem der Server gerade läuft.
-Kann ESL Loader nicht sehen, mit welchem Profil der Server läuft, steht auch das dort. Dann ändert es nur das gewählte Profil.
+Loot Magnet Server sammelt ab Version 2.1.0 von Anfang an für alle Spieler, nur Truhen sind aus. Unter „Für wen?“ steht oben,
+was für alle gilt: an oder aus, was eingesammelt wird, aus welcher Entfernung und was liegen bleibt.
 
-Ist die Datei mit den Spielern beschädigt, nutzt der Server die letzte gültige Fassung. Ist nur ein Eintrag falsch, lässt er
-nur diesen Spieler aus. Die Liste gehört zum Profil: Hast du mehrere Welten, nimm für jede ein eigenes. Die Schlüssel der
-Spieler sind persönliche Daten. Sie stehen nur auf dem Server und nie im Bericht.
+Darunter steht jeder Spieler, der schon einmal auf dem Server war. Zuerst gilt für ihn, was für alle eingestellt ist. Schaltest du ihn
+aus oder gibst ihm eigene Einstellungen, gelten nur noch diese. „Wieder einstellen wie alle“ nimmt das zurück. Ein eigener Name
+für ihn ändert daran nichts.
+
+Läuft der Server mit diesem Profil und der Mod, gilt eine Änderung innerhalb von zwei Sekunden. Läuft er noch mit einem anderen
+Profil, steht das oben auf der Seite. Dann gilt eine Änderung ab dem nächsten Start. Nur was du ausschaltest, geht auch in dem
+Profil aus, mit dem der Server gerade läuft. Kann ESL Loader nicht sehen, mit welchem Profil der Server läuft, steht auch das
+dort. Dann ändert es nur das gewählte Profil.
+
+- **Eine Datei von 2.0.0** behält ihre Bedeutung: Gesammelt wird nur für die Spieler darin, bis du „Für alle Spieler“ einschaltest.
+- **Ist Loot Magnet Server 2.0.0 installiert,** gibt es „Für alle Spieler“ nicht. Dann sammelt er nur für die Spieler, die du einschaltest.
+- **Ist die Datei beschädigt,** nutzt ein laufender Server die letzte gültige Fassung, nach einem Neustart sammelt er für niemanden.
+  Löschst du sie, legt die Mod sie neu an und sammelt wieder für alle. Ist nur ein Eintrag falsch, gilt nur der nicht.
+- **Hast du mehrere Welten,** nimm für jede ein eigenes Profil.
+- Die Schlüssel der Spieler sind persönliche Daten. Sie stehen nur auf dem Server und nie im Bericht.
 
 ## Bericht für die Fehlersuche
 
@@ -206,10 +218,11 @@ Test ausgelöst wird, und `Esl.Views`, sobald ein Befehl an keinem Bedienelement
 | Teil | Stand |
 |---|---|
 | Regeln und Kommandozeile | fertig, geprüft mit Testordnern und einem Ersatzserver |
-| Fenster | Befehle geprüft und alle Seiten im Speicher gezeichnet; Bedienung mit Maus und Tastatur ist noch offen |
+| Fenster | Befehle geprüft und alle Seiten im Speicher gezeichnet; 0.12.0 nur offline geprüft, Bedienung mit Maus und Tastatur ist noch offen |
 | Installation mit der MSI | Inhalt geprüft; die MSI von 0.10.0 wurde unter Windows 11 wirklich installiert |
 | Start des Spiels über Steam | im echten Spiel geprüft |
 | Dedicated Server | mit einer Kopie des Servers ohne Spieler geprüft |
 | Spielen in einer Welt | mit 0.11.0 und beiden Mods mehrere Stunden allein gespielt, am 25. und 26.12.2026 |
-| Server mit echten Spielern | nicht geprüft |
-| Linux, Wine, Proton, AMP | nicht geprüft |
+| 0.12.0 auf einem echten Server | lief am 30.12.2026 mit Loot Magnet Server 2.1.0; laut Betreiber funktioniert es dort. Ein Server mit vielen Spielern ist nicht getestet |
+| Server in AMP (Linux mit Wine) | 0.11.0 startete dort am 29.12.2026, 0.12.0 lief dort am 30.12.2026 |
+| Spiel unter Linux, Wine, Proton | nicht geprüft |

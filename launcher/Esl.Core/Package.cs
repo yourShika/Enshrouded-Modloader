@@ -17,6 +17,7 @@ public sealed class Package : IDisposable
 
     private const int LinkMode = 0xA000;
     private const string LoaderFolder = "esl/loader/";
+    private const string ModsFolder = "esl/mods/";
 
     private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(i =>
     {
@@ -150,8 +151,12 @@ public sealed class Package : IDisposable
 
     private void Recognise()
     {
-        if (entries.TryGetValue(Manifest.FileName, out ZipArchiveEntry? manifest))
-            ReadEslPackage(manifest);
+        List<string> inPlace = entries.Keys.Where(k => k.StartsWith(ModsFolder, StringComparison.OrdinalIgnoreCase) && k.EndsWith("/" + Manifest.FileName, StringComparison.OrdinalIgnoreCase)
+            && k.Count(c => c == '/') == 3).ToList();
+        if (entries.ContainsKey(Manifest.FileName))
+            ReadEslPackage(entries);
+        else if (inPlace.Count > 0 && !entries.ContainsKey(Installation.ProxyName))
+            ReadPackageInPlace(inPlace);
         else if (entries.ContainsKey(Installation.ProxyName) && entries.Keys.Any(k => k.StartsWith(LoaderFolder, StringComparison.OrdinalIgnoreCase)))
             ReadLoaderPackage();
         else if (OtherLoaderIn() is JsonObject other)
@@ -180,19 +185,32 @@ public sealed class Package : IDisposable
         }
     }
 
-    private void ReadEslPackage(ZipArchiveEntry entry)
+    // Made to be extracted into the folder of the server or the game, too: the same files, below esl/mods/<id>/.
+    private void ReadPackageInPlace(List<string> manifests)
     {
-        Manifest manifest = Manifest.TryCreate(Documents.ParseObject(ReadEntry(entry)), out string problem) ?? throw Refuse(problem);
+        if (manifests.Count > 1)
+            throw Refuse($"Darin sind mehrere Mods: {string.Join(", ", manifests.Select(m => m.Split('/')[2]))}. ESL Loader braucht für jede Mod eine eigene Zip-Datei.");
+        string prefix = manifests[0][..^Manifest.FileName.Length];
+        if (entries.Keys.FirstOrDefault(k => !k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) is string other)
+            throw Refuse($"„{other}“ gehört nicht zur Mod in „{prefix}“.");
+        ReadEslPackage(entries.ToDictionary(e => e.Key[prefix.Length..], e => e.Value, StringComparer.OrdinalIgnoreCase));
+        if (prefix != $"{ModsFolder}{Manifest!.Id}/")
+            throw Refuse($"Der Ordner „{prefix}“ passt nicht zur Mod „{Manifest.Id}“.");
+    }
+
+    private void ReadEslPackage(Dictionary<string, ZipArchiveEntry> files)
+    {
+        Manifest manifest = Manifest.TryCreate(Documents.ParseObject(ReadEntry(files[Manifest.FileName])), out string problem) ?? throw Refuse(problem);
         if (manifest.Id == Installation.LoaderOwner)
             throw Refuse($"Die ID „{manifest.Id}“ ist vergeben.");
-        foreach (string file in entries.Keys.Where(k => k != Manifest.FileName))
+        foreach (string file in files.Keys.Where(k => k != Manifest.FileName))
         {
             if (!manifest.ModFiles.ContainsKey(file))
                 throw Refuse($"„{file}“ steht nicht in der Dateiliste des Pakets.");
         }
         foreach ((string file, string hash) in manifest.ModFiles)
         {
-            if (!entries.TryGetValue(file, out ZipArchiveEntry? listed))
+            if (!files.TryGetValue(file, out ZipArchiveEntry? listed))
                 throw Refuse($"„{file}“ fehlt im Archiv.");
             Add(file, listed, hash);
         }

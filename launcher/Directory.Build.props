@@ -18,7 +18,7 @@
     <!-- One version for loader, launcher and CLI: version.txt in the root of the repository. -->
     <EslVersionFile>$(MSBuildThisFileDirectory)../version.txt</EslVersionFile>
     <Version Condition="Exists('$(EslVersionFile)')">$([System.IO.File]::ReadAllText('$(EslVersionFile)').Trim())</Version>
-    <Version Condition="'$(Version)' == ''">0.11.0</Version>
+    <Version Condition="'$(Version)' == ''">0.12.0</Version>
     <Product>ESL Loader</Product>
     <Company>yourShika</Company>
     <Copyright>(c) 2026 yourShika, non-commercial license</Copyright>

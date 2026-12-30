@@ -8,6 +8,7 @@
 
 #include "../proxy/chain.h"
 #include "../sdk/esl_sdk.h"
+#include "console.h"
 #include "core_api.h"
 #include "files.h"
 #include "foreign.h"
@@ -30,6 +31,7 @@ namespace Esl
         struct Mode
         {
             bool on = false;
+            bool allMods = false;               // a server without mode.json: there is no profile to read
             std::string profile;
             std::vector<std::string> release;   // clearQuarantine
             std::string problem;                // German
@@ -54,10 +56,10 @@ namespace Esl
             void QuarantineMod(ModHash mod, const std::string& reason);
             bool ReadProfile(std::vector<std::string>& enabled);
             void WarnAboutMissing(const std::vector<std::string>& enabled);
-            std::vector<Package*> Choose(Verdict& verdict, const Session& session);
+            std::vector<Package*> Choose(Verdict& verdict, const Session& session, bool allMods);
             void LoadChain(bool protect);
             void SetMode(const Verdict& verdict);
-            void LogStart(double milliseconds);
+            void LogStart(double milliseconds, bool allMods);
             void Publish(std::vector<Package*> order);
             bool WantsMenuNote(const Verdict& verdict) const;
 
@@ -155,7 +157,12 @@ namespace Esl
             std::uint64_t schema = 0;
             const ReadResult read = ReadFileBytes(StateFile(L"mode.json"), text, kMaxTextFile);
             if (read == ReadResult::Missing)
+            {
+                // Whoever puts a mod into the folder of a server wants it to run. The game asks its player first.
+                mode.on = mode.allMods = m_status.server;
+                mode.profile = m_status.server ? "standard" : "";
                 return mode;
+            }
             if (read == ReadResult::Failed)
             {
                 mode.problem = "mode.json lässt sich gerade nicht lesen, vielleicht hält ein anderes Programm die Datei fest. "
@@ -286,7 +293,7 @@ namespace Esl
                 }
         }
 
-        std::vector<Package*> Core::Choose(Verdict& verdict, const Session& session)
+        std::vector<Package*> Core::Choose(Verdict& verdict, const Session& session, bool allMods)
         {
             ResolveInput input;
             input.server = m_status.server;
@@ -296,8 +303,11 @@ namespace Esl
             input.foreign = m_status.foreign;
             input.shroudtopiaMods = ShroudtopiaMods(m_paths.install);
             input.checkFiles = [&](Package& package) { return CheckPackageFiles(m_paths.esl + L"\\mods", package); };
+            if (allMods)
+                for (const Package& package : m_packages)
+                    input.enabled.push_back(package.Id());
             // The reason of a safe start is the more important one.
-            if (!ReadProfile(input.enabled) && verdict.kind != StartKind::Safe)
+            else if (!ReadProfile(input.enabled) && verdict.kind != StartKind::Safe)
             {
                 verdict.kind = StartKind::Safe;
                 verdict.reason = "Das Profil \"" + m_status.profile + "\" fehlt, ist beschädigt oder gehört zur anderen Seite.";
@@ -358,18 +368,20 @@ namespace Esl
             m_status.fallbackReason = m_status.Worded(verdict.reason);
         }
 
-        void Core::LogStart(double milliseconds)
+        void Core::LogStart(double milliseconds, bool allMods)
         {
             LogInfo("ESL Loader " ESL_VERSION_TEXT ", " + m_status.exe + " (" + (m_status.server ? "server" : "client") +
                     "), size " + std::to_string(m_status.exeSize) + ", time stamp " + std::to_string(ExeStamp()) + ", build " + m_status.gameBuild);
-            LogInfo("mode " + m_status.mode + ", profile \"" + m_status.profile + "\"" +
-                    (m_status.fallbackReason.empty() ? "" : ", " + m_status.fallbackReason));
+            Show("Version " ESL_VERSION_TEXT ", server build " + m_status.gameBuild);
+            LogAndShow("mode " + m_status.mode + ", profile \"" + m_status.profile + "\"" +
+                       (allMods && m_status.mode == "profile" ? ", no mode.json: all mods for the server are on" : "") +
+                       (m_status.fallbackReason.empty() ? "" : ", " + m_status.fallbackReason));
             for (const Foreign& entry : m_status.foreign)
                 LogInfo("found " + entry.name + (entry.version.empty() ? "" : " " + entry.version) + " (" + entry.file + ")");
             for (const ModStatus& mod : m_status.mods)
-                LogInfo(mod.id + " " + mod.version + " " + mod.sha256.substr(0, 12) + " " +
-                        (mod.state.empty() ? "chosen" : mod.state) + (mod.reason.empty() ? "" : ", " + mod.reason) +
-                        (mod.testedBuild || !mod.state.empty() ? "" : ", not tested with this build"));
+                LogAndShow(mod.id + " " + mod.version + " " + mod.sha256.substr(0, 12) + " " +
+                           (mod.state.empty() ? "chosen" : mod.state) + (mod.reason.empty() ? "" : ", " + mod.reason) +
+                           (mod.testedBuild || !mod.state.empty() ? "" : ", not tested with this build"));
             LogInfo("decided after " + Milliseconds(milliseconds));
         }
 
@@ -426,6 +438,8 @@ namespace Esl
             };
             if (!Describe())
                 return;
+            if (m_status.server)
+                OpenConsole();       // first: a wrong number there must not be one of our own files
             MakeFolders(m_paths.state);
             OpenLog(m_paths.esl + L"\\logs", m_status.server);
             EslChain::Read(m_paths.install.c_str(), m_chain);
@@ -443,7 +457,7 @@ namespace Esl
             m_status.fallbackReason = m_status.Worded(mode.problem);
             if (!mode.on)
             {
-                LogStart(elapsed());
+                LogStart(elapsed(), false);
                 LoadChain(false);
                 Publish({});
                 m_host.PublishStatus();
@@ -500,12 +514,12 @@ namespace Esl
                 m_packages = ReadPackages(m_paths.esl + L"\\mods");
                 if (verdict.quarantine)
                     QuarantineMod(*verdict.quarantine, verdict.quarantineReason);
-                order = Choose(verdict, session);
+                order = Choose(verdict, session, mode.allMods);
             }
             SetMode(verdict);
             m_marker.SetSnapshot(Snapshot(order));
             Publish(order);
-            LogStart(elapsed());
+            LogStart(elapsed(), mode.allMods);
             LoadChain(true);
             m_marker.SetMenuNote(WantsMenuNote(verdict) && StartMenuNote(m_paths.install, m_paths.esl + L"\\loader", m_host));
             m_host.LoadAll();

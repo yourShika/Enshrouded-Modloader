@@ -68,20 +68,57 @@ public static partial class WindowTests
         window.Says("ist installiert, startet so aber noch nicht.", Tone.Attention);
     });
 
-    /// <summary>The server part starts, but does nothing before a player is chosen. The list says so.</summary>
+    /// <summary>Two packages extracted by hand, nothing else done: the window says that it collects for all, and changes nothing by looking.</summary>
     [Test(9)]
-    public static void ServerModSaysThatNobodyIsChosen() => UiThread.Run(async () =>
+    public static void ServerWithTwoExtractedPackages() => UiThread.Run(async () =>
     {
-        TestWindow window = await TestWindow.Open(Server());
+        TestInstall server = new(Side.Server);
+        foreach (ZipItem file in Packages.NewLoader(Side.Server, 12).Concat(Packages.InPlace(Packages.ServerMod(), "loot_mod_server")))
+            server.Write(file.Name, file.Data);
+        string before = server.Snapshot();
+        TestWindow window = await TestWindow.Open(server);
         ShellViewModel shell = window.Shell;
         await window.Show(shell.Mods);
         ModRow mod = shell.Mods.Rows.Single();
-        Check.That(mod is { StatusText: "Startet mit dem Server", Explanation: "" } && mod.NextStep.StartsWith("Sammelt noch für niemanden.", StringComparison.Ordinal), mod.NextStep);
+        Check.That(mod is { StatusText: "Startet mit dem Server", NextStep: "" }, mod.StatusText + mod.NextStep);
+        Check.Equal("Standard", shell.SelectedProfile!.Name);
+        await window.ShowMod("loot_mod_server");
+        Check.That(shell.ModDetail.Players is { HasEveryone: true, Everyone.IsActive: true, Notices.Count: 0, NotReady: "" });
+        Check.Equal(before, server.Snapshot());
+
+        await window.Press(shell.ModDetail.Players.Everyone.Categories[2], nameof(CategoryRow.ToggleCommand));
+        Check.That(File.Exists(server.PathOf("esl/config/standard/loot_mod_server/loot_server_settings.json")) && ModeSwitch.Read(server.Install).On);
+        await window.Show(shell.Mods);
+        await window.Press(mod, nameof(ModRow.ToggleCommand));
+        Check.That(ModeSwitch.Read(server.Install).On && !Profiles.Active(server.Install)!.IsEnabled("loot_mod_server") && mod.StatusText == "Ausgeschaltet", mod.StatusText);
+    });
+
+    /// <summary>The server part starts, but does nothing if it is off for everybody. The list says so, and only then.</summary>
+    [Test(9)]
+    public static void ServerModSaysThatNobodyIsChosen() => UiThread.Run(async () =>
+    {
+        TestInstall server = Server();
+        TestWindow window = await TestWindow.Open(server);
+        ShellViewModel shell = window.Shell;
+        await window.Show(shell.Mods);
+        ModRow mod = shell.Mods.Rows.Single();
+        Check.That(mod is { StatusText: "Startet mit dem Server", Explanation: "", NextStep: "" }, "for all players without any setting: " + mod.NextStep);
+        await window.ShowMod("loot_mod_server");
+        await window.Press(shell.ModDetail.Players.Everyone, nameof(PlayerRow.ToggleCommand));
+        await window.Press(shell.ModDetail, nameof(PageViewModel.BackCommand));
+        Check.That(mod.NextStep.StartsWith("So sammelt der Server für niemanden.", StringComparison.Ordinal), mod.NextStep);
         await window.Press(mod, nameof(ModRow.SettingsCommand));
         await window.Press(shell.ModDetail.Players.Players[0], nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
         await window.Press(shell.ModDetail, nameof(PageViewModel.BackCommand));
-        Check.Equal("", mod.NextStep);
+        Check.Equal("", mod.NextStep, "one is enough");
+        foreach ((bool? enabled, bool? observeOnly, string[]? categories) in new (bool?, bool?, string[]?)[] { (false, null, null), (true, true, null), (null, false, new[] { "world_chests" }) })
+        {
+            new ServerPermissions(server.Install, "standard").SetLimits(enabled, observeOnly, categories, null);
+            await window.Press(shell, nameof(shell.RefreshCommand));
+            Check.That(mod.NextStep.Length > 0, "what is in the way of all counts, too");
+        }
+        new ServerPermissions(server.Install, "standard").SetLimits(null, null, new[] { "enemy_corpses" }, null);
+        await window.Press(shell, nameof(shell.RefreshCommand));
         await window.Press(mod, nameof(ModRow.ToggleCommand));
         Check.Equal("", mod.NextStep, "a mod that is off has no next step");
     });

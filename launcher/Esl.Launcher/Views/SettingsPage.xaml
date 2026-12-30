@@ -76,8 +76,8 @@
                 <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource SettingRow}" />
             </Border>
             <StackPanel Margin="0,24,0,0" Visibility="{Binding HasLimits, Converter={StaticResource Visible}}">
-                <TextBlock Style="{StaticResource SectionTitle}" Text="Was für alle Spieler erlaubt ist" />
-                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,8" Text="Weniger geht für jeden einzeln unter „Für wen?“, mehr nicht." />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Was auf diesem Server höchstens geht" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,8" Text="Unter „Für wen?“ kannst du weniger einstellen, aber nicht mehr." />
                 <Border Style="{StaticResource ListPanel}">
                     <StackPanel>
                         <c:Field Style="{StaticResource FieldRow}" Margin="0,12" Header="Größte Reichweite">

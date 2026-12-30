@@ -4,6 +4,7 @@
 // loader lock held, text.
 //
 // Options: --winmm MS (-1 = never)  --run MS  --exit CODE  --dinput (after winmm)  --load FILE MS  --kill MS
+//          --print BYTES (own output at the end)  --screen (writes what its console shows into the log)
 
 #define WIN32_LEAN_AND_MEAN
 #define DIRECTINPUT_VERSION 0x0800
@@ -55,6 +56,25 @@ namespace
             input->Release();
     }
 
+    // The lines that the console window would show.
+    void PrintScreen()
+    {
+        const HANDLE screen = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        CONSOLE_SCREEN_BUFFER_INFO info{};
+        if (!GetConsoleScreenBufferInfo(screen, &info))
+            return FakeGameEvent("no screen");
+        for (SHORT y = 0; y <= info.dwCursorPosition.Y; ++y)
+        {
+            wchar_t wide[512] = {};
+            char text[1024] = "screen ";
+            DWORD read = 0;
+            ReadConsoleOutputCharacterW(screen, wide, info.dwSize.X < 500 ? info.dwSize.X : 500, COORD{ 0, y }, &read);
+            WideCharToMultiByte(CP_UTF8, 0, wide, -1, text + 7, sizeof text - 7, nullptr, nullptr);
+            FakeGameEvent(text);
+        }
+        CloseHandle(screen);
+    }
+
     struct EarlyObject
     {
         EarlyObject() { FakeGameEvent("exe static constructor"); }
@@ -76,9 +96,9 @@ extern "C" __declspec(dllexport) void FakeGameEvent(const char* text)
 
 int main(int count, char** arguments)
 {
-    int winmm = 100, run = 1000, code = 0, kill = -1, loadAt = -1;
+    int winmm = 100, run = 1000, code = 0, kill = -1, loadAt = -1, print = 0;
     const char* load = nullptr;
-    bool dinput = false;
+    bool dinput = false, screen = false;
     for (int i = 1; i < count; ++i)
     {
         const auto number = [&] { return i + 1 < count ? std::atoi(arguments[++i]) : 0; };
@@ -87,6 +107,8 @@ int main(int count, char** arguments)
         else if (std::strcmp(arguments[i], "--exit") == 0) code = number();
         else if (std::strcmp(arguments[i], "--kill") == 0) kill = number();
         else if (std::strcmp(arguments[i], "--dinput") == 0) dinput = true;
+        else if (std::strcmp(arguments[i], "--print") == 0) print = number();
+        else if (std::strcmp(arguments[i], "--screen") == 0) screen = true;
         else if (std::strcmp(arguments[i], "--load") == 0 && i + 2 < count) { load = arguments[++i]; loadAt = number(); }
     }
     FakeGameEvent("exe main");
@@ -116,6 +138,16 @@ int main(int count, char** arguments)
             TerminateProcess(GetCurrentProcess(), 0xDEAD);
         Sleep(10);
     }
+    if (print > 0)
+    {
+        for (int i = 1; i < print; ++i)
+            std::putchar('.');
+        std::putchar('\n');
+        std::fflush(stdout);
+        FakeGameEvent("exe printed");
+    }
+    if (screen)
+        PrintScreen();
     FakeGameEvent("exe end");
     return code;
 }

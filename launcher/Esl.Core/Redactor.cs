@@ -53,10 +53,12 @@ public sealed class Redactor
         }
         foreach (string file in FilesBelow(install.ConfigDirectory, "loot_server_settings.json"))
         {
-            foreach (KeyValuePair<string, JsonNode?> player in Documents.Read(file, null).Root?.Object("players") ?? new JsonObject())
+            JsonObject settings = Documents.Read(file, null).Root ?? new JsonObject();
+            foreach ((string key, string name) in (settings.Object("players") ?? new JsonObject())
+                .Select(p => KeyValuePair.Create(p.Key, (p.Value as JsonObject)?.Text("label") ?? "")).Concat(ServerPermissions.NamesIn(settings)))
             {
-                AddKey(player.Key);
-                secrets.Add(((player.Value as JsonObject)?.Text("label") ?? "", "<Spieler>"));
+                AddKey(key);
+                secrets.Add((name, "<Spieler>"));
             }
         }
         foreach (string file in FilesBelow(install.DataDirectory, "seen_players.json"))

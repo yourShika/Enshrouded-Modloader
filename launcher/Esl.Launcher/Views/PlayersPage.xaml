@@ -5,15 +5,66 @@
              xmlns:local="clr-namespace:Esl.Launcher"
              xmlns:views="clr-namespace:Esl.Launcher.Views">
     <c:PageFrame>
+        <c:PageFrame.Resources>
+            <DataTemplate x:Key="CategoryRow">
+                <Border Style="{StaticResource Row}" Padding="0,8">
+                    <c:Field Style="{StaticResource FieldRow}" Header="{Binding Label}" Help="{Binding Note}">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasRadius, Converter={StaticResource Visible}}">
+                                <Button Style="{StaticResource ResetButton}" Command="{Binding ResetCommand}" AutomationProperties.Name="{Binding Label, StringFormat={}{0}: Reichweite auf die Vorgabe zurücksetzen}" />
+                                <c:ValueSlider Width="200" Unit="m" Minimum="2" Maximum="{Binding Maximum, Mode=OneWay}" TickFrequency="0.5" SmallChange="0.5" LargeChange="0.5"
+                                               Committed="{Binding Radius}" AutomationProperties.Name="{Binding RadiusName}" />
+                            </StackPanel>
+                            <local:CommandToggle Style="{StaticResource Switch}" Margin="16,0,0,0" IsEnabled="{Binding IsAllowed}" IsChecked="{Binding HasRadius, Mode=OneWay}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Label}" />
+                        </StackPanel>
+                    </c:Field>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="StillOn">
+                <StackPanel Margin="0,4,0,0" Visibility="{Binding StillOnText.Length, Converter={StaticResource VisibleIfAny}}">
+                    <DockPanel>
+                        <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource FontIconSmall}" Margin="0,2,6,0" VerticalAlignment="Top" Foreground="{DynamicResource Attention}" Text="&#xE7BA;" />
+                        <TextBlock Style="{StaticResource Muted}" Foreground="{DynamicResource Attention}" Text="{Binding StillOnText}" />
+                    </DockPanel>
+                    <Button Margin="0,8,0,4" HorizontalAlignment="Left" Content="Auch dort ausschalten" Command="{Binding SwitchOffThereCommand}" AutomationProperties.Name="{Binding SwitchOffThereName}" />
+                </StackPanel>
+            </DataTemplate>
+        </c:PageFrame.Resources>
         <StackPanel>
             <ItemsControl ItemsSource="{Binding Notices}" />
-            <TextBlock Style="{StaticResource Body}" Text="Loot Magnet sammelt auf dem Server nur für Spieler, die du hier einschaltest. Jeder taucht in der Liste auf, sobald er einmal auf dem Server war." />
-            <StackPanel Style="{StaticResource EmptyState}" Margin="0,16,0,0" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource Body}" Margin="0,0,0,8" Text="{Binding IntroText}" />
+            <Border Style="{StaticResource ListPanel}" Margin="0,8,0,0" DataContext="{Binding Everyone}" Visibility="{Binding DataContext.HasEveryone, RelativeSource={RelativeSource AncestorType=views:PlayersPage}, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <DockPanel Margin="0,12">
+                        <local:CommandToggle DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="24,0,0,0" IsChecked="{Binding IsActive, Mode=OneWay}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding SwitchName}" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="Für alle Spieler" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding SourceText}" />
+                            <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource StillOn}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel Visibility="{Binding HasDetails, Converter={StaticResource Visible}}">
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+                            <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource CategoryRow}" />
+                        </Border>
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,12">
+                            <Expander Header="{Binding ExclusionsTitle}" IsExpanded="{Binding IsOpen}">
+                                <StackPanel Margin="21,8,0,4">
+                                    <views:ItemList DataContext="{Binding Exclusions}" />
+                                    <views:ItemPicker DataContext="{Binding Picker}" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Expander>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource SectionTitle}" Margin="0,24,0,0" Text="Einzelne Spieler" Visibility="{Binding HasEveryone, Converter={StaticResource Visible}}" />
+            <StackPanel Style="{StaticResource EmptyState}" Margin="0,8,0,0" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
                 <TextBlock Style="{StaticResource EmptyIcon}" Text="&#xE716;" />
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Noch war niemand da" />
-                <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0" Text="Starte den Server und bitte deine Mitspieler, einmal beizutreten. Danach stehen sie hier." />
+                <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0" Text="Sobald ein Spieler auf dem Server war, steht er hier, und du kannst für ihn etwas Eigenes einstellen." />
             </StackPanel>
-            <Border Style="{StaticResource ListPanel}" Margin="0,16,0,0" Visibility="{Binding Players.Count, Converter={StaticResource VisibleIfAny}}">
+            <Border Style="{StaticResource ListPanel}" Margin="0,8,0,0" Visibility="{Binding Players.Count, Converter={StaticResource VisibleIfAny}}">
                 <ItemsControl ItemsSource="{Binding Players}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -24,17 +75,12 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}" />
                                             <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding SeenText}" />
+                                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Text="{Binding SourceText}" Visibility="{Binding SourceText.Length, Converter={StaticResource VisibleIfAny}}" />
                                             <DockPanel Margin="0,4,0,0" Visibility="{Binding RightsProblem.Length, Converter={StaticResource VisibleIfAny}}">
                                                 <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource FontIconSmall}" Margin="0,2,6,0" VerticalAlignment="Top" Foreground="{DynamicResource Attention}" Text="&#xE7BA;" />
                                                 <TextBlock Style="{StaticResource Muted}" Foreground="{DynamicResource Attention}" Text="{Binding RightsProblem}" />
                                             </DockPanel>
-                                            <StackPanel Margin="0,4,0,0" Visibility="{Binding StillOnText.Length, Converter={StaticResource VisibleIfAny}}">
-                                                <DockPanel>
-                                                    <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource FontIconSmall}" Margin="0,2,6,0" VerticalAlignment="Top" Foreground="{DynamicResource Attention}" Text="&#xE7BA;" />
-                                                    <TextBlock Style="{StaticResource Muted}" Foreground="{DynamicResource Attention}" Text="{Binding StillOnText}" />
-                                                </DockPanel>
-                                                <Button Margin="0,8,0,4" HorizontalAlignment="Left" Content="Auch dort ausschalten" Command="{Binding SwitchOffThereCommand}" AutomationProperties.Name="{Binding SwitchOffThereName}" />
-                                            </StackPanel>
+                                            <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource StillOn}" />
                                         </StackPanel>
                                     </DockPanel>
                                     <Expander Header="Name und Einzelheiten" Margin="0,4,0,0" IsExpanded="{Binding IsOpen}" AutomationProperties.Name="{Binding Name, StringFormat={}{0}: Name und Einzelheiten}">
@@ -42,30 +88,15 @@
                                             <c:Field Header="Eigener Name" Help="Damit du ihn wiedererkennst. Er sieht das nicht.">
                                                 <TextBox Width="280" HorizontalAlignment="Left" MaxLength="60" Text="{Binding Label}" />
                                             </c:Field>
+                                            <Button Margin="0,16,0,0" HorizontalAlignment="Left" Content="Eigene Einstellungen für ihn" Command="{Binding OwnCommand}" AutomationProperties.Name="{Binding OwnName}" Visibility="{Binding CanGetOwn, Converter={StaticResource Visible}}" />
                                             <StackPanel Visibility="{Binding HasDetails, Converter={StaticResource Visible}}">
                                                 <TextBlock Style="{StaticResource SectionTitle}" Margin="0,24,0,0" Text="Was er bekommt und aus welcher Entfernung" />
-                                                <ItemsControl ItemsSource="{Binding Categories}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border Style="{StaticResource Row}" Padding="0,8">
-                                                                <c:Field Style="{StaticResource FieldRow}" Header="{Binding Label}" Help="{Binding Note}">
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <StackPanel Orientation="Horizontal" Visibility="{Binding HasRadius, Converter={StaticResource Visible}}">
-                                                                            <Button Style="{StaticResource ResetButton}" Command="{Binding ResetCommand}" AutomationProperties.Name="{Binding Label, StringFormat={}{0}: Reichweite auf die Vorgabe zurücksetzen}" />
-                                                                            <c:ValueSlider Width="200" Unit="m" Minimum="2" Maximum="{Binding Maximum, Mode=OneWay}" TickFrequency="0.5" SmallChange="0.5" LargeChange="0.5"
-                                                                                           Committed="{Binding Radius}" AutomationProperties.Name="{Binding RadiusName}" />
-                                                                        </StackPanel>
-                                                                        <local:CommandToggle Style="{StaticResource Switch}" Margin="16,0,0,0" IsEnabled="{Binding IsAllowed}" IsChecked="{Binding HasRadius, Mode=OneWay}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Label}" />
-                                                                    </StackPanel>
-                                                                </c:Field>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <ItemsControl ItemsSource="{Binding Categories}" ItemTemplate="{StaticResource CategoryRow}" />
                                                 <TextBlock Style="{StaticResource SectionTitle}" Margin="0,16,0,8" Text="Für ihn nie einsammeln" />
                                                 <views:ItemList DataContext="{Binding Exclusions}" />
                                                 <views:ItemPicker DataContext="{Binding Picker}" Margin="0,8,0,0" />
                                             </StackPanel>
+                                            <Button Margin="0,16,0,0" HorizontalAlignment="Left" Content="Wieder einstellen wie alle" Command="{Binding ForgetCommand}" AutomationProperties.Name="{Binding ForgetName}" Visibility="{Binding CanForget, Converter={StaticResource Visible}}" />
                                         </StackPanel>
                                     </Expander>
                                 </StackPanel>

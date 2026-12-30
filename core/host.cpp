@@ -170,10 +170,12 @@ namespace Esl
             const Mod& mod = *static_cast<const Mod*>(ctx);
             Host& host = *mod.host;
             std::string clean = CleanText(text, kMaxModText);
+            const std::string line = mod.id + ": " + clean;
             AcquireSRWLockExclusive(&host.m_lock);
             ModStatus& entry = host.StatusOf(mod);
             const bool running = entry.state == "loaded" || entry.state == "active";
             const bool changed = running && (entry.status != status || entry.modText != clean);
+            const bool newText = running && entry.modText != clean && !clean.empty();
             if (changed)
             {
                 entry.status = status;
@@ -183,6 +185,8 @@ namespace Esl
             ReleaseSRWLockExclusive(&host.m_lock);
             if (changed)
                 SetEvent(host.m_wake);
+            if (newText)
+                Show(line);
         }
         catch (...)
         {
@@ -226,8 +230,11 @@ namespace Esl
         if (entry.state == "failed")
             m_quietSince = GetTickCount64();
         const bool good = entry.state == "loaded" || entry.state == "active";
-        Log(good ? ESL_LOG_INFO : ESL_LOG_ERROR, "loader",
-            mod.id + ": " + state + (reason.empty() ? "" : ", " + m_status.Worded(reason)));
+        const std::string line = mod.id + ": " + state + (reason.empty() ? "" : ", " + m_status.Worded(reason));
+        if (good)
+            LogAndShow(line);
+        else
+            LogError(line);
     }
 
     void Host::Fail(Mod& mod, const char* where, DWORD code)

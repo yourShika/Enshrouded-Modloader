@@ -7,7 +7,7 @@
 
 namespace Esl
 {
-    // Rotates the old files (.1 to .9) and opens a new one. Without a file every line is dropped.
+    // Rotates the old files (.1 to .9) and opens a new one. Without a file no line is written there.
     void OpenLog(const std::wstring& folder, bool server);
     void SetLogLevel(std::int32_t level);   // ESL_LOG_*
 
@@ -16,4 +16,8 @@ namespace Esl
     void LogInfo(std::string_view text);
     void LogWarn(std::string_view text);
     void LogError(std::string_view text);
+
+    // For the reader of the server's console (console.h). Warnings and errors of everybody go there anyway.
+    void Show(std::string_view text);
+    void LogAndShow(std::string_view text);     // as LogInfo, too
 }

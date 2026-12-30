@@ -31,6 +31,10 @@ namespace
         g_host->log(g_host->ctx, ESL_LOG_INFO, "started\nsecond line");
         if (const std::string status = Option(g_name, "status"); !status.empty())
             g_host->set_status(g_host->ctx, std::atoi(status.c_str()), "Text vom Mod \xC3\xA4");
+        if (!Option(g_name, "warn").empty())
+            g_host->log(g_host->ctx, ESL_LOG_WARN, "careful \xC3\xBC\nkey 0x0123456789abcdef code 0xC0000005");
+        for (int i = std::atoi(Option(g_name, "flood").c_str()); i > 0; --i)
+            g_host->set_status(g_host->ctx, ESL_STATUS_ACTIVE, ("Text " + std::to_string(i)).c_str());
         const std::string result = Option(g_name, "start");
         return result.empty() ? ESL_OK : std::atoi(result.c_str());
     }

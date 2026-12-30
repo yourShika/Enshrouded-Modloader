@@ -9,7 +9,7 @@
     2. MSBuild: dinput8.dll, esl_core.dll, esl_shroudtopia.dll, esl_overlay.dll -> build\bin
     3. checks of the DLLs: imports, ordinals, version, no local paths
     4. tests: core_test.exe and tests\fakegame_test.py (needs Python 3.8 or newer)
-    5. dist\ESL-Loader-v<version>-client.zip, -server.zip and, with -LootMagnetServer, -server-loot-magnet.zip
+    5. dist\ESL-Loader-v<version>-client.zip and -server.zip
     6. launcher\build-launcher.ps1: the programs with the .NET runtime in launcher\out, client and server zip in "pakete"
     7. dist\ESL-Loader-v<version>-portable.zip and, with installer\build-msi.ps1, -x64.msi
   Every file in dist gets a .sha256.txt.
@@ -18,14 +18,11 @@
 .PARAMETER SkipTests    Build, check and pack only.
 .PARAMETER NoZip        Do not pack and do not build the programs.
 .PARAMETER NoMsi        Everything but the MSI, for a PC without WiX.
-.PARAMETER LootMagnetServer  Enshrouded-Loot-Magnet-Server-v<version>-esl.zip. Without it the ready-made package
-                        for a server is left out.
 #>
 [CmdletBinding()]
-param([switch]$LowPriority, [switch]$SkipTests, [switch]$NoZip, [switch]$NoMsi, [string]$LootMagnetServer)
+param([switch]$LowPriority, [switch]$SkipTests, [switch]$NoZip, [switch]$NoMsi)
 
 $ErrorActionPreference = "Stop"
-if ($LootMagnetServer) { $LootMagnetServer = (Resolve-Path $LootMagnetServer).ProviderPath }
 $root = $PSScriptRoot
 Set-Location $root
 $version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim()
@@ -101,7 +98,7 @@ if (-not $SkipTests) {
     New-Item -ItemType Directory -Force $tests | Out-Null
     $common = "/nologo", "/W4", "/WX", "/O2", "/std:c++17", "/utf-8", "/permissive-", "/EHsc", "/DNOMINMAX", "/DUNICODE", "/D_UNICODE",
               "/DESL_VERSION_TEXT=\`"$version\`"", "/Iinclude", "/Fobuild\tests\"
-    $core = "files", "foreign", "gamebuild", "host", "json", "log", "manifest", "menu_note", "resolve", "safestart", "sha256", "status" | ForEach-Object { "core\$_.cpp" }
+    $core = "console", "files", "foreign", "gamebuild", "host", "json", "log", "manifest", "menu_note", "resolve", "safestart", "sha256", "status" | ForEach-Object { "core\$_.cpp" }
     $adapter = "adapter\shroudtopia_host.cpp", "adapter\memory.cpp", "core\files.cpp", "core\json.cpp"
     Invoke-Checked "cl core_test.exe" { cl @common /MT tests\core_test.cpp @core proxy\chain.cpp /Fe:build\tests\core_test.exe }
     Invoke-Checked "cl fakegame.exe" { cl @common /MT tests\fakegame\fakegame.cpp /Fe:build\tests\fakegame.exe /link dinput8.lib }
@@ -181,34 +178,6 @@ foreach ($side in "client", "server") {
     $entries["ESL-Loader-ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-$side.txt"
     New-Package "ESL-Loader-v$version-$side" $entries
 }
-if ($LootMagnetServer) {
-    # Loader, mod and settings together. The files of the mod must be those that its list names.
-    $entries = Get-LoaderFiles
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($LootMagnetServer)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $files = [ordered]@{}
-        foreach ($entry in $archive.Entries) {
-            $memory = [System.IO.MemoryStream]::new()
-            $stream = $entry.Open()
-            try { $stream.CopyTo($memory) } finally { $stream.Dispose() }
-            $files[$entry.FullName] = $memory.ToArray()
-        }
-    } finally { $archive.Dispose() }
-    if (-not $files.Contains("esl.mod.json")) { throw "$LootMagnetServer is not a package for ESL Loader" }
-    $manifest = [System.Text.Encoding]::UTF8.GetString($files["esl.mod.json"]) | ConvertFrom-Json
-    if ($manifest.id -ne "loot_mod_server") { throw "$LootMagnetServer contains '$($manifest.id)', not loot_mod_server" }
-    $listed = @($manifest.files.PSObject.Properties)
-    if ($listed.Count + 1 -ne $files.Count) { throw "$LootMagnetServer contains other files than its list" }
-    foreach ($file in $listed) {
-        $hash = if ($files.Contains($file.Name)) { [BitConverter]::ToString($sha.ComputeHash($files[$file.Name])).Replace("-", "") }
-        if ($hash -ne $file.Value) { throw "$LootMagnetServer`: wrong checksum of $($file.Name)" }
-    }
-    foreach ($name in $files.Keys) { $entries["esl/mods/loot_mod_server/$name"] = $files[$name] }
-    Add-Folder $entries (Join-Path $root "installer\server-loot-magnet")
-    $entries["ANLEITUNG.txt"] = Get-Text "loader\ANLEITUNG-server-loot-magnet.txt"
-    New-Package "ESL-Loader-v$version-server-loot-magnet" $entries
-} else { Write-Host "   without -LootMagnetServer: no package server-loot-magnet" }
 
 # 6. Programs
 $programs = Join-Path $root "launcher\out"

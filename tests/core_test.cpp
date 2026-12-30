@@ -6,6 +6,7 @@
 #include <random>
 #include <thread>
 
+#include "../core/console.h"
 #include "../core/files.h"
 #include "../core/foreign.h"
 #include "../core/gamebuild.h"
@@ -640,6 +641,38 @@ namespace
               all.find("log full") == all.rfind("log full") && all.find("still written") != std::string::npos, "8 MB limit");
     }
 
+    void TestConsoleLine()
+    {
+        const auto same = [](std::string_view text, const std::string& wanted) {
+            const std::string line = ConsoleLine(text);
+            Check(line == "[ESL Loader] " + wanted + "\r\n", "console line: " + line);
+        };
+        same("alpha: l\xC3\xA4uft", "alpha: l\xC3\xA4uft");
+        same("a\r\nb\tc\x1B[2J\x7F", "a  b c [2J ");
+        same("", "");
+        same("0x0123456789abcdef, (0XDF52012345678) 0x", "0x..., (0x...) 0x");
+        same("error 0xC0000005, 10x20 0x123456789", "error 0xC0000005, 10x20 0x...");
+        ToConsole("no console was opened");
+    }
+
+    void TestTryPause()
+    {
+        TryPause pause;
+        Check(!pause.IsOver(750, 1000) && pause.IsOver(1000, 1000), "first try after a second");
+        for (std::uint32_t tries = 1; tries <= 100; ++tries)
+        {
+            pause.Tried(false, 2000 - tries);
+            Check(!pause.IsOver(1000, 500), "longer after every try");
+            Check(pause.IsOver(30000, 500), "a new reader never waits longer than 30 s, tries: " + std::to_string(tries));
+        }
+        Check(!pause.IsOver(3600000, 1900), "the same room: still nobody reads, so the tries must not fill the pipe");
+        pause.Reset();
+        Check(pause.IsOver(1000, 1900), "the pipe had room again");
+        pause.Tried(false, 1800);
+        pause.Tried(true, 1800);
+        Check(pause.IsOver(1000, 1800), "the try was read");
+    }
+
     void TestMenuText()
     {
         const auto text = [](std::vector<std::pair<const char*, int>> mods, int missing = 0) {
@@ -846,6 +879,8 @@ int wmain(int count, wchar_t** arguments)
     TestAtomicWrite();
     TestLockedRead();
     TestLog();
+    TestConsoleLine();
+    TestTryPause();
     TestMenuText();
     TestMenuNoteState();
     TestMenuNoteMarker();

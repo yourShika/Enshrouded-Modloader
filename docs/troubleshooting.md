@@ -67,7 +67,7 @@ Look at the page **Mods** while the game runs. It names the state of each mod, t
 - **No new log at all?** Then the loader did not run. `dinput8.dll` or `esl\loader\esl_core.dll` is missing or damaged.
   Press **Reparieren** (repair) under **Hilfe › Installation**.
 - **A key does nothing or does two things:** another mod may use the same key, see the
-  [list of keys](kompatibilitaet.md#doppelte-tasten) (German). You can change the key with **Einstellungen** (settings) next to the mod.
+  [list of keys](compatibility.md#doppelte-tasten) (German). You can change the key with **Einstellungen** (settings) next to the mod.
 - **Settings are not accepted:** settings, profiles and lists may be 1 MB at most.
 
 All states with their meaning: [launcher.md](launcher.md#was-neben-einer-mod-steht) and, for `status.json`,
@@ -97,15 +97,25 @@ Every case of the safe start: [loader.md](loader.md#sicherer-start) (German).
 
 - **It goes off by itself.** The page **Übersicht** (overview) of the server names the reason if it is known. More:
   [server.md](server.md#wenn-der-server-gleich-wieder-ausgeht) (German).
-- **Loot Magnet collects for nobody.** That is the default. Open **Einstellungen** (settings) next to the mod, tab
-  **Für wen?** (for whom), and switch on the players who want it.
+- **Loot Magnet collects for nobody.** From version 2.1.0 on it collects for all players by itself. If it does not, open
+  **Einstellungen** (settings) next to the mod, tab **Für wen?** (for whom): the switch **Für alle Spieler** (for all players) has to
+  be on, and a notice on top says if something else is in the way. Settings of 2.0.0 keep their meaning, so there the switch is off.
+  Without the window, look for the line `Sammelt für ...` in the console of the server, or delete
+  `esl\config\standard\loot_mod_server\loot_server_settings.json` while the server is off: the mod then makes a new one for everybody.
+- **It collects for one player, but not for another.** Loose items only come to players who have the automatic pickup of the game
+  switched on. For enemies, chests and plants, the role of the player needs the
+  rights to use chests and workstations, to change the world and to build in bases. Guests and visitors do not have them.
+- **Nothing about ESL Loader in the console.** From 0.12.0 on, a server prints lines with `[ESL Loader]`, also in AMP. If there are
+  none and `esl\logs\esl-server.log` is missing, the loader did not start. On Linux, Wine needs one setting for that:
+  [guide](../loader/ANLEITUNG-server.txt) (German), step 4.
 - **Server startet …** (starting): the world is loading, so it cannot be stopped yet. Wait a moment.
 - **Stopping takes a while.** The server gets one signal and 90 seconds to save. **Sofort beenden …** (end at once) does
   not save, the last changes can be lost.
 - **ESL Loader cannot stop the server.** It only stops a server that it started itself.
-- **One server profile per world.** Otherwise the list of players also applies in the other world.
-- **Linux, Wine, Proton and AMP are not tested.** Wine loads a `dinput8.dll` of a program only with
-  `WINEDLLOVERRIDES="dinput8=n,b"`.
+- **One server profile per world.** Otherwise the settings of Loot Magnet also apply in the other world.
+- **AMP and Linux:** On 30 December 2026, ESL Loader 0.12.0 and Loot Magnet Server 2.1.0 ran on a real server in AMP (Linux with
+  Wine); its owner reports that it works there. A server with many players is not tested. Wine loads a `dinput8.dll` of
+  a program only with the setting `native,builtin` for `dinput8`, see the guide above.
 
 ## Undo and remove
 

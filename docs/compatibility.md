@@ -1,6 +1,6 @@
 # Verträglichkeit mit anderen Mods und Loadern
 
-Stand: 25.12.2026. Spiel Build 27410447, Dedicated Server Build 27410843.
+Stand: 30.12.2026. Spiel Build 27410447, Dedicated Server Build 27410843.
 
 ESL Loader hieß bis Version 0.9.0 „Enshrouded Modloader“.
 
@@ -18,7 +18,11 @@ ESL Loader hieß bis Version 0.9.0 „Enshrouded Modloader“.
   nichts anderes steht.
 - ESL Loader 0.11.0 wurde am 25. und 26.12.2026 mit Minimap Plus und Loot Magnet 2.0.0 **mehrere Stunden allein in
   einer Welt gespielt**. Auf einer Kopie des Dedicated Servers lief er mit Loot Magnet Server 2.0.0, dort
-  aber nur kurz und **ohne Spieler**. Andere Kombinationen mit den Mods 2.0.0 sind **nicht geprüft**.
+  aber nur kurz und **ohne Spieler**. Am 29.12.2026 startete er auf einem echten Server in AMP (Linux mit Wine). Andere
+  Kombinationen mit den Mods 2.0.0 sind **nicht geprüft**.
+- Am 30.12.2026 liefen ESL Loader 0.12.0 und Loot Magnet Server 2.1.0 auf einem echten Server in AMP (Linux mit Wine); laut Betreiber
+  funktioniert es dort. **Ein Server mit vielen Spielern ist nicht getestet.** Das Fenster von
+  0.12.0 ist nur offline geprüft.
 - Auf dem Dedicated Server ist bei fremden Mods nur das Laden, Starten und Beenden belegt, nicht ihre Wirkung mit Spielern.
 - Auf dem Server liefen Shroudtopia 0.1.1, Greeneye Loader 1.2.5 (beide mit den Mods aus der Tabelle unten),
   AutolootCoop 1.6.0 und EML 0.2.0. Alle anderen fremden Mods wurden nicht
@@ -37,6 +41,9 @@ ESL Loader hieß bis Version 0.9.0 „Enshrouded Modloader“.
 | ESL Loader 0.9.0 | 27410843 | Server | allein, ohne Mods | praktisch bestätigt | Start und geordnetes Beenden |
 | ESL Loader 0.9.0 | 27410843 | Server | mit Loot Magnet Server 2.0.0 | teilweise | Start, Änderungen der Rechte im laufenden Betrieb und geordnetes Beenden sind belegt; mit echten Spielern nicht geprüft |
 | ESL Loader 0.11.0 | 27410843 | Server | das fertige Paket mit Loot Magnet Server 2.0.0 | teilweise | Start, Mod aktiv, Welt gespeichert und geordnetes Beenden am 27.12.2026; mit echten Spielern nicht geprüft |
+| ESL Loader 0.11.0 | 27410843 | Server in AMP (Linux mit Wine) | mit Loot Magnet Server 2.0.0 | teilweise | Start und Mod aktiv am 29.12.2026; das Sammeln ist nicht belegt. Wine braucht für `dinput8` die Einstellung `native,builtin`, siehe [Anleitung](../loader/ANLEITUNG-server.txt) |
+| ESL Loader 0.12.0 | 27410843 | Server | Kopie des Serverprogramms unter Windows | teilweise | am 30.12.2026 ohne Spieler: Start auf einem sauberen Server, Update von ESL Loader 0.11.0 mit den alten Einstellungen, Zeilen in der Konsole, sauberes Beenden |
+| ESL Loader 0.12.0 | 27410843 | Server in AMP (Linux mit Wine) | mit Loot Magnet Server 2.1.0 | teilweise | funktioniert laut Betreiber des Servers (30.12.2026); ein Server mit vielen Spielern ist nicht getestet. Wine braucht für `dinput8` die Einstellung `native,builtin`, siehe [Anleitung](../loader/ANLEITUNG-server.txt) |
 | ESL Loader 0.11.0 | 27410447 | Client | Minimap Plus und Loot Magnet 2.0.0, neben Greeneye Loader 1.2.5, die Mods von Shroudtopia ausgeschaltet | praktisch bestätigt | mehrere Stunden allein gespielt am 25. und 26.12.2026 |
 | Shroudtopia 0.1.1 | 27410447 | Client | dieselbe Mod in `mods` und im ESL Loader | nicht geprüft | ESL Loader lässt seine Kopie weg; unter „Andere Loader“ lässt sich die Mod oder ganz Shroudtopia ausschalten |
 | [Shroudtopia 1.0 compatibility](https://github.com/Aerox912/shroudtopia-1.0-compatibility) r2 vom 16.10.2026 (`winmm.dll`) | 25966634 laut Autor | Client | statt Shroudtopia 0.1.1 | nicht geprüft | nicht nötig, 0.1.1 läuft; gleicher Dateiname, nie beide |
@@ -61,7 +68,7 @@ ESL Loader hieß bis Version 0.9.0 „Enshrouded Modloader“.
 
 ## Auf dem Dedicated Server ausprobiert
 
-Server Build 27410843, 25.12.2026, ohne Spieler. Der Loader war immer Version 0.9.0. Mit diesen fremden Mods sind 0.10.0 und 0.11.0 noch nicht geprüft.
+Server Build 27410843, 25.12.2026, ohne Spieler. Der Loader war immer Version 0.9.0. Mit diesen fremden Mods sind 0.10.0 bis 0.12.0 noch nicht geprüft.
 
 | Quelle, genaue Version | Build | Seite | Kombination | Ergebnis | Abhilfe |
 |---|---|---|---|---|---|

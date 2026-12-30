@@ -27,14 +27,14 @@ body:
     attributes:
       label: Version of ESL Loader
       description: In the window at the bottom of the page "Hilfe", or in the name of the file.
-      placeholder: 0.11.0
+      placeholder: 0.12.0
     validations:
       required: true
   - type: input
     id: mods
     attributes:
       label: Mods and their versions
-      placeholder: Minimap Plus 2.0.0, Loot Magnet 2.0.0
+      placeholder: Minimap Plus 2.0.0, Loot Magnet 2.1.0
     validations:
       required: true
   - type: input

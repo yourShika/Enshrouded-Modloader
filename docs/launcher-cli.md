@@ -123,7 +123,7 @@ sondern kommt über die Eingabe, als UTF-8: `esl server role set Admin --passwor
 
 `exclusions list | add <Nummer|Name> [--all-with-name] | remove <Nummer> | reset [--profile <id>]`
 
-Die Liste von Loot Magnet, nur für das Spiel. Auf dem Server hat jeder Spieler eine eigene Liste, siehe `players exclude`.
+Die Liste von Loot Magnet, nur für das Spiel. Auf dem Server gibt es eine Liste für alle und eigene für einzelne Spieler, siehe `players exclude`.
 Hat ein Profil noch keine eigenen Einstellungen, zeigt `list` die übernommenen, die es beim nächsten Start bekommt.
 
 Namen kennt das Programm erst, wenn das Spiel einmal mit Loot Magnet gestartet wurde. Heißen mehrere
@@ -137,11 +137,13 @@ Nur mit `--side server` oder dem Serverordner.
 
 | Befehl | Wirkung |
 |---|---|
-| `players list` | eingeschaltete Spieler mit eigenen Reichweiten und der Zahl der Gegenstände, die für sie liegen bleiben, dazu gesehene Spieler (persönliche Daten) |
-| `players enable <Schlüssel> --confirmed-by-player [--categories a,b]` | einschalten, wenn der Spieler es möchte; beim ersten Spieler geht auch das Sammeln selbst an |
-| `players disable <Schlüssel>` | ausschalten |
+| `players list` | was für alle gilt, Spieler mit eigenen Einstellungen und gesehene Spieler (persönliche Daten) |
+| `players everyone on\|off [--categories a,b] [--radius enemy_corpses=6,…]` | für alle Spieler ein- oder ausschalten, die nichts Eigenes haben |
+| `players enable <Schlüssel> [--categories a,b]` | für einen Spieler einschalten. Er bekommt eigene Einstellungen und beginnt mit denen für alle |
+| `players disable <Schlüssel>` | für einen Spieler ausschalten, egal was für alle gilt |
+| `players reset <Schlüssel>` | eigene Einstellungen entfernen: Für ihn gilt wieder, was für alle gilt |
 | `players set <Schlüssel> [--categories a,b] [--radius enemy_corpses=6,…] [--label <Text>]` | ändern; `enemy_corpses=` ohne Wert löscht die eigene Reichweite |
-| `players exclude <Schlüssel> add\|remove <Nummer>` | Gegenstand für diesen Spieler liegen lassen oder nicht mehr |
+| `players exclude <Schlüssel>\|everyone add\|remove <Nummer>` | Gegenstand für diesen Spieler oder für alle liegen lassen oder nicht mehr |
 | `players limits [--enabled on\|off] [--observe-only on\|off] [--categories a,b] [--max-radius <Meter>]` | Grenzen für alle. `--observe-only on` heißt „Nur prüfen, nichts einsammeln“ |
 | `players validate` | prüft die Datei |
 
@@ -149,9 +151,13 @@ Arten von Beute: `ground_pickables`, `enemy_corpses`, `world_chests`. `mined_dro
 Server wertet es aber nicht aus und die Ausgabe sagt es. Eine Reichweite hat höchstens 12 m, bei Truhen 8 m.
 Ist die Grenze des Servers (`--max-radius`) kleiner, gilt sie; auch das steht in der Ausgabe.
 
-Ist `loot_server_settings.json` beschädigt, wird sie nicht geändert. Ein laufender Server nutzt so lange die
-letzte gültige Fassung. Berichtige die Datei oder lösche sie: Dann sammelt er für niemanden mehr.
-Ist nur der Eintrag eines Spielers falsch, lässt der Server nur diesen Spieler aus, alles andere gilt.
+Ohne `loot_server_settings.json` gelten die Vorgaben der Mod: Sie sammelt für alle Spieler vom Boden und bei Gegnern, Truhen sind
+aus. Ist Loot Magnet Server 2.0.0 installiert, sammelt er dann für niemanden, und `everyone` und `reset` gibt es nicht.
+`--confirmed-by-player` ist seit 0.12.0 nicht mehr nötig. Alte Skripte dürfen es weiter angeben.
+
+Ist die Datei beschädigt, wird sie nicht geändert. Ein laufender Server nutzt so lange die letzte gültige Fassung, nach einem
+Neustart sammelt er für niemanden. Berichtige die Datei oder lösche sie: Dann legt die Mod sie neu an und sammelt wieder für alle.
+Ist nur ein Eintrag falsch, lässt der Server nur diesen aus, alles andere gilt.
 
 ## Fremde Dateien und gesperrte Mods
 
@@ -170,5 +176,5 @@ Ist nur der Eintrag eines Spielers falsch, lässt der Server nur diesen Spieler 
 | `quarantine list`, `quarantine release <Mod>` | nach einem Absturz gesperrte Mods anzeigen, Sperre aufheben. Ist eine ganze Auswahl gesperrt, genügt eine der installierten Mods; `list` sagt, ob es die jetzige ist. Ist `mode.json` beschädigt, zuerst ein Profil wählen |
 
 Ohne `--allow-foreign-edit` zeigen die Befehle, die fremde Dateien ändern, nur, was sie tun würden, und enden mit Code 2.
-Welche Loader sich umschalten lassen, steht unter [Verträglichkeit](kompatibilitaet.md#andere-loader-ein--und-ausschalten).
+Welche Loader sich umschalten lassen, steht unter [Verträglichkeit](compatibility.md#andere-loader-ein--und-ausschalten).
 Ausnahme: Gibt es nichts zu kopieren, sagt `export-legacy` das und endet mit 0.

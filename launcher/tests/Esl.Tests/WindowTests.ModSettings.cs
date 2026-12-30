@@ -156,12 +156,12 @@ public static partial class WindowTests
         SettingsViewModel page = window.Shell.ModDetail.Settings;
         await window.ShowMod("loot_mod_server", page);
         Check.That(window.Shell.ModDetail.Tabs[0] == window.Shell.ModDetail.Players, "for whom comes first");
-        Check.That(page.Fields.Single() is { IsSwitch: true, IsOn: false, Label: "Für eingeschaltete Spieler sammeln" } && page.HasLimits);
+        Check.That(page.Fields.Single() is { IsSwitch: true, IsOn: true, Label: "Auf diesem Server sammeln" } && page.HasLimits);
         SettingRow test = page.AdvancedFields.Single();
         await window.Press(test, nameof(SettingRow.ToggleCommand));
         Check.That(test is { IsOn: true, Error: "" }, test.Error);
         ServerPermissions permissions = new(server.Install, "standard");
-        Check.That(permissions.Limits() is { ObserveOnly: true, Enabled: false } && permissions.Players().Count == 0 && permissions.Validate().Count == 0);
+        Check.That(permissions.Limits() is { ObserveOnly: true, Enabled: true } && permissions.Players().Count == 0 && permissions.Validate().Count == 0);
 
         await window.Enter(() => page.Limits!.MaxRadius = 7);
         await window.Press(page.Limits!.Categories.First(c => c.Id == "world_chests"), nameof(CategoryRow.ToggleCommand));
@@ -249,62 +249,104 @@ public static partial class WindowTests
         client.Write("esl/data/loot_mod/item_catalog.json", ExclusionTests.Catalog);
         TestWindow window = await TestWindow.Open(server, client);
         PlayersViewModel page = window.Shell.ModDetail.Players;
+        PlayerRow all = page.Everyone;
         await window.ShowMod("loot_mod_server");
-        Check.That(page is { IsEmpty: false, Players.Count: 2, Notices.Count: 0 });
+        Check.That(page is { HasEveryone: true, IsEmpty: false, Players.Count: 2, Notices.Count: 0 });
         PlayerRow player = page.Players.First(p => p.Key == Player), other = page.Players.First(p => p.Key == OtherPlayer);
-        Check.That(player is { Name: "Spieler auf Platz 1", IsActive: false, HasDetails: false } && player.SeenText.StartsWith("Zuletzt da: 24.12.2026", StringComparison.Ordinal), "nobody is on a server that is off: " + player.SeenText);
+        Check.That(all is { IsActive: true, HasDetails: true, CanGetOwn: false, CanForget: false, SwitchName: "Für alle Spieler einsammeln" } && all.Categories.Select(c => c.IsOn).SequenceEqual(new[] { true, true, false }), all.SwitchName);
+        Check.That(player is { Name: "Spieler auf Platz 1", IsActive: true, HasDetails: false, CanGetOwn: true, CanForget: false, SourceText: "Es gilt, was für alle eingestellt ist." } && player.SeenText.StartsWith("Zuletzt da: 24.12.2026", StringComparison.Ordinal), "nobody is on a server that is off: " + player.SeenText);
+        Check.That(!File.Exists(server.PathOf(PlayersFile)), "looking creates nothing");
 
-        // A name comes first: it neither switches on nor counts as the first release.
+        // A name does not take him out of what counts for all.
         await window.Enter(() => player.Label = " Beispiel ");
-        Check.That(player is { Name: "Beispiel", IsActive: false, HasDetails: false } && Stored() is { Label: "Beispiel", Enabled: false, Confirmed: false });
+        Check.That(player is { Name: "Beispiel", IsActive: true, HasDetails: false, CanGetOwn: true } && Permissions().Players().Count == 0);
+
+        // Off for all: the rows below follow, unless they have something of their own.
+        await window.Press(other, nameof(PlayerRow.OwnCommand));
+        Check.That(other is { IsActive: true, HasDetails: true, CanGetOwn: false, CanForget: true, SourceText: "Hat eigene Einstellungen." });
+        await window.Press(all, nameof(PlayerRow.ToggleCommand));
+        Check.That(!all.IsActive && !player.IsActive && other.IsActive && !all.HasDetails && page.Notices.Count == 0);
+        await window.Press(all, nameof(PlayerRow.ToggleCommand));
+        window.Says("Sobald der Server mit dieser Mod startet, sammelt er für alle Spieler.", Tone.Good);
+        Check.That(all.IsActive && player.IsActive);
+        await window.Press(other, nameof(PlayerRow.ForgetCommand));
+        Check.That(other is { IsActive: true, HasDetails: false, CanGetOwn: true } && Permissions().Players().Count == 0);
+
+        // Off for one, whatever counts for all. Nothing is asked.
         await window.Press(player, nameof(PlayerRow.ToggleCommand));
-        Check.That(window.Shell.Question is { Title: "Für Beispiel einsammeln?", YesLabel: "Einschalten" } question && question.Text.Contains("Bitte frag ihn vorher"));
-        await window.Answer(yes: false);
-        Check.That(!player.IsActive && !Stored().Confirmed, "never without the answer");
+        Check.That(window.Shell.Question == null && player is { IsActive: false, CanForget: true, SourceText: "Für ihn ausgeschaltet, egal was für alle eingestellt ist." } && all.IsActive && other.IsActive);
         await window.Press(player, nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
         window.Says("Sobald der Server mit dieser Mod startet, sammelt er für Beispiel.", Tone.Good);
-        Check.That(player is { IsActive: true, HasDetails: true } && Limits().Enabled && page.Notices.Count == 0, "the first one switches the server part on");
-        Check.That(!other.IsActive, "nobody else");
+        Check.That(player is { IsActive: true, HasDetails: true } && Stored() is { Label: "Beispiel", IsActive: true });
 
         CategoryRow corpses = player.Categories.First(c => c.Id == "enemy_corpses"), chests = player.Categories.First(c => c.Id == "world_chests");
-        Check.That(corpses is { IsOn: true, Radius: 6.0, IsChanged: false, Maximum: 8.0 });
+        Check.That(corpses is { IsOn: true, Radius: 6.0, IsChanged: false, Maximum: 8.0 } && !chests.IsOn);
         await window.Press(chests, nameof(CategoryRow.ToggleCommand));
         await window.Enter(() => corpses.Radius = 5.5);
-        Check.That(corpses.IsChanged && Stored() is { Label: "Beispiel" } stored && stored.Radii["enemy_corpses"] == 5.5 && string.Join(",", stored.Categories) == "ground_pickables,enemy_corpses");
-        new ServerPermissions(server.Install, "standard").SetLimits(null, null, new[] { "enemy_corpses" }, 4);
+        Check.That(corpses.IsChanged && Stored() is { Label: "Beispiel" } stored && stored.Radii["enemy_corpses"] == 5.5 && string.Join(",", stored.Categories) == "ground_pickables,enemy_corpses,world_chests");
+        Check.That(!all.Categories[2].IsOn && all.Categories[1].Radius == 6.0, "only for him");
+        await window.Enter(() => all.Categories[1].Radius = 3);
+        Check.That(Permissions().ForEveryone().Radii["enemy_corpses"] == 3 && corpses.Radius == 5.5, "and the other way round");
+        Permissions().SetLimits(null, null, new[] { "enemy_corpses" }, 4);
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         Check.That(corpses is { Radius: 4.0, Maximum: 4.0 }, "the limit of the server counts");
-        Check.That(player.Categories[0] is { IsAllowed: false, HasRadius: false } ground && ground.Note.StartsWith("Für alle Spieler ausgeschaltet", StringComparison.Ordinal));
+        Check.That(player.Categories[0] is { IsAllowed: false, HasRadius: false } ground && ground.Note.StartsWith("Auf diesem Server nicht erlaubt", StringComparison.Ordinal));
         await window.Press(corpses, nameof(CategoryRow.ResetCommand));
         Check.That(!corpses.IsChanged && Stored().Radii.Count == 0);
 
-        await window.Enter(() => player.Picker.SearchText = "Stein");
-        await window.Press(player.Picker.Hits.Single(), nameof(ItemHit.AddCommand));
-        Check.That(player.Exclusions.Single() is { Name: "Stein", Ids: "0x00000003" }, "names come from the client");
+        // On, but nothing chosen: then nobody may think that something is collected.
+        await window.Press(all.Categories[1], nameof(CategoryRow.ToggleCommand));
+        Check.That(all is { IsActive: true, HasDetails: true } && all.SourceText.EndsWith("also sammelt der Server so nichts.", StringComparison.Ordinal) && other.SourceText.EndsWith("also sammelt der Server so nichts.", StringComparison.Ordinal), all.SourceText);
+        await window.Press(all.Categories[1], nameof(CategoryRow.ToggleCommand));
+        Check.That(!all.SourceText.Contains("nichts ausgewählt"));
+
+        foreach (PlayerRow row in new[] { player, all })
+        {
+            await window.Enter(() => row.Picker.SearchText = "Stein");
+            await window.Press(row.Picker.Hits.Single(), nameof(ItemHit.AddCommand));
+            Check.That(row.Exclusions.Single() is { Name: "Stein", Ids: "0x00000003" }, "names come from the client");
+        }
+        Check.Equal("Nie einsammeln (1)", all.ExclusionsTitle);
         await window.Press(player.Exclusions.Single(), nameof(ItemRow.RemoveCommand));
-        Check.Equal(0, Stored().Exclude.Count);
+        Check.That(Stored().Exclude.Count == 0 && Permissions().ForEveryone().Exclude.Count == 1);
 
-        await window.Press(player, nameof(PlayerRow.ToggleCommand));
-        Check.That(!Stored().IsActive && player is { IsActive: false, HasDetails: true });
-
-        // Only the first release touches the main switch. The page says what is in the way and can change it.
-        new ServerPermissions(server.Install, "standard").SetLimits(false, true, null, null);
+        // Only the first one touches the main switch. The page says what is in the way and can change it.
         await window.Press(other, nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
-        window.Says("Eingesammelt wird aber noch nichts", Tone.Attention);
+        Permissions().SetLimits(false, true, null, null);
+        await window.Press(other, nameof(PlayerRow.ToggleCommand));
+        window.Says("Der Server sammelt aber noch nichts", Tone.Attention);
         Check.That(other.IsActive && other.RightsProblem.Length > 0 && page.Notices.Count == 2);
         await window.Press(page.Notices[0], nameof(Notice.ActionCommand));
         await window.Press(page.Notices.Single(), nameof(Notice.ActionCommand));
-        Check.That(page.Notices.Count == 0 && Limits() is { Enabled: true, ObserveOnly: false });
+        Check.That(page.Notices.Count == 0 && Permissions().Limits() is { Enabled: true, ObserveOnly: false });
 
-        PlayerPermission Stored() => new ServerPermissions(server.Install, "standard").Players().Single(p => p.Key == Player);
-        ServerLimits Limits() => new ServerPermissions(server.Install, "standard").Limits();
+        ServerPermissions Permissions() => new(server.Install, "standard");
+        PlayerPermission Stored() => Permissions().Players().Single(p => p.Key == Player);
+    });
+
+    /// <summary>The mod before 2.1.0 collects for nobody but the players of the list, and the page says no more than that.</summary>
+    [Test(6)]
+    public static void PlayersOfTheOldMod() => UiThread.Run(async () =>
+    {
+        TestInstall server = Server("2.0.0");
+        TestWindow window = await TestWindow.Open(server);
+        PlayersViewModel page = window.Shell.ModDetail.Players;
+        await window.Show(window.Shell.Mods);
+        Check.That(window.Shell.Mods.Rows.Single().NextStep.StartsWith("So sammelt der Server für niemanden.", StringComparison.Ordinal));
+        await window.ShowMod("loot_mod_server");
+        PlayerRow player = page.Players.First(p => p.Key == Player), other = page.Players.First(p => p.Key == OtherPlayer);
+        Check.That(page is { HasEveryone: false } && page.IntroText.EndsWith("ab Loot Magnet Server 2.1.0.", StringComparison.Ordinal) && player is { IsActive: false, CanGetOwn: false, SourceText: "" }, page.IntroText);
+        await window.Enter(() => player.Label = "Beispiel");
+        Check.That(player is { Name: "Beispiel", IsActive: false });
+        await window.Press(player, nameof(PlayerRow.ToggleCommand));
+        window.Says("Sobald der Server mit dieser Mod startet, sammelt er für Beispiel.", Tone.Good);
+        ServerPermissions permissions = new(server.Install, "standard");
+        Check.That(player is { IsActive: true, HasDetails: true, CanForget: false } && !other.IsActive && permissions.Limits().Enabled && permissions.Players().Single() is { Confirmed: true, Label: "Beispiel" }, "the first one switches the server part on");
     });
 
     /// <summary>
-    /// The server still runs with "Standard" while the window shows "Welt B": nothing here counts now, only taking
-    /// back a consent has to.
+    /// The server still runs with "Standard" while the window shows "Welt B": nothing here counts now, only switching
+    /// off has to.
     /// </summary>
     [Test(6)]
     public static void PlayersWhileAnotherProfileRuns() => UiThread.Run(async () =>
@@ -318,17 +360,16 @@ public static partial class WindowTests
         Check.That(window.Shell.ModDetail.Settings.AppliesText.EndsWith("Der Server läuft noch mit dem Profil „Standard“, deshalb gelten sie erst ab dem nächsten Start.", StringComparison.Ordinal), window.Shell.ModDetail.Settings.AppliesText);
 
         await window.ShowMod("loot_mod_server");
-        Check.That(page.Notices.Single() is { Tone: Tone.Attention } notice && notice.Text.StartsWith("Der Server läuft noch mit dem Profil „Standard“. Diese Liste gehört zu „Welt B“: Was du hier änderst, gilt ab dem nächsten Start.", StringComparison.Ordinal), page.Notices[0].Text);
+        Check.That(page.Notices.Single() is { Tone: Tone.Attention } notice && notice.Text.StartsWith("Der Server läuft noch mit dem Profil „Standard“. Diese Seite gehört zu „Welt B“: Was du hier änderst, gilt ab dem nächsten Start.", StringComparison.Ordinal), page.Notices[0].Text);
         PlayerRow player = page.Players.First(p => p.Key == Player), other = page.Players.First(p => p.Key == OtherPlayer);
         Check.That(!player.IsActive && player.StillOnText.Contains("„Standard“") && other.StillOnText == "", player.StillOnText);
         await window.Press(player, nameof(PlayerRow.SwitchOffThereCommand));
-        window.Says("ist ausgeschaltet, auch im Profil „Standard“, mit dem der Server gerade läuft.", Tone.Good);
+        window.Says("ist das Einsammeln ausgeschaltet, auch im Profil „Standard“, mit dem der Server gerade läuft.", Tone.Good);
         Check.That(!IsOn("standard", Player) && player.StillOnText == "");
 
         await window.Press(other, nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
-        window.Says("Ab dem nächsten Start sammelt der Server für ihn.", Tone.Good);
-        Check.That(!window.Shell.Message!.Text.Contains("jetzt") && IsOn("welt-b", OtherPlayer) && !IsOn("standard", OtherPlayer), "consent for one profile only");
+        window.Says("Ab dem nächsten Start sammelt der Server für Spieler auf Platz 2.", Tone.Good);
+        Check.That(!window.Shell.Message!.Text.Contains("jetzt") && IsOn("welt-b", OtherPlayer) && !IsOn("standard", OtherPlayer), "for one profile only");
 
         // Only what the chosen profile says, not that the server does it: it runs with the other one.
         new ServerPermissions(server.Install, "welt-b").SetLimits(false, true, null, null);
@@ -338,7 +379,7 @@ public static partial class WindowTests
         string saved = server.Read("esl/config/welt-b/loot_mod_server/loot_server_settings.json");
         server.Write("esl/config/welt-b/loot_mod_server/loot_server_settings.json", "{ damaged");
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
-        Check.That(page.NotReady.StartsWith("Der Server läuft noch mit dem Profil „Standard“, also gilt dessen Liste.", StringComparison.Ordinal), page.NotReady);
+        Check.That(page.NotReady.StartsWith("Der Server läuft noch mit dem Profil „Standard“, also gilt, was dort steht.", StringComparison.Ordinal), page.NotReady);
         server.Write("esl/config/welt-b/loot_mod_server/loot_server_settings.json", saved);
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         other = page.Players.First(p => p.Key == OtherPlayer);
@@ -353,26 +394,25 @@ public static partial class WindowTests
                 Profiles.SetEnabled(server.Install, "welt-b", "loot_mod_server", false);
             await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
             await window.Press(other, nameof(PlayerRow.ToggleCommand));
-            await window.Answer(yes: true);
-            window.Says("ist eingeschaltet. Die Mod selbst ist ab dem nächsten Start ausgeschaltet.", Tone.Attention);
+                window.Says("ist das Einsammeln eingeschaltet. Die Mod selbst ist ab dem nächsten Start ausgeschaltet.", Tone.Attention);
             ModeSwitch.UseProfile(server.Install, "welt-b", "cli");
         }
         Profiles.SetEnabled(server.Install, "welt-b", "loot_mod_server", true);
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
 
         // On in both: off in both with one click.
-        new ServerPermissions(server.Install, "standard").Enable(OtherPlayer, confirmed: true, null);
+        new ServerPermissions(server.Install, "standard").Enable(OtherPlayer);
         await window.Press(other, nameof(PlayerRow.ToggleCommand));
         window.Says("auch im Profil „Standard“", Tone.Good);
         Check.That(!IsOn("welt-b", OtherPlayer) && !IsOn("standard", OtherPlayer));
 
         // What cannot be done there is said, and here it counts all the same.
-        new ServerPermissions(server.Install, "welt-b").Enable(OtherPlayer, confirmed: true, null);
+        new ServerPermissions(server.Install, "welt-b").Enable(OtherPlayer);
         server.Write(PlayersFile, "{ damaged");
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         Check.That(page.Notices[0].Text.EndsWith("lässt sich gerade nicht lesen.", StringComparison.Ordinal), page.Notices[0].Text);
         await window.Press(other, nameof(PlayerRow.ToggleCommand));
-        window.Says("ist nur hier ausgeschaltet", Tone.Attention);
+        window.Says("ist das Einsammeln nur hier ausgeschaltet", Tone.Attention);
         Check.That(!IsOn("welt-b", OtherPlayer) && server.Read(PlayersFile) == "{ damaged");
 
         // The profile that runs again: "now" is right, and no notice is left.
@@ -381,7 +421,6 @@ public static partial class WindowTests
         await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
         Check.Equal(0, page.Notices.Count);
         await window.Press(page.Players.First(p => p.Key == Player), nameof(PlayerRow.ToggleCommand));
-        await window.Answer(yes: true);
         window.Says("Der Server sammelt jetzt für", Tone.Good);
 
         bool IsOn(string profile, string key) => new ServerPermissions(server.Install, profile).Players().Any(p => p.Key == key && p.IsActive);
@@ -395,16 +434,16 @@ public static partial class WindowTests
     public static void PlayersOfAServerThatMayNotBeOpened() => UiThread.Run(async () =>
     {
         TestInstall server = ServerWithOtherProfile().WithRealProgram(0, 0);
-        new ServerPermissions(server.Install, "welt-b").Enable(Player, confirmed: true, null);
-        new ServerPermissions(server.Install, "welt-b").Enable(OtherPlayer, confirmed: true, null);
+        new ServerPermissions(server.Install, "welt-b").Enable(Player);
+        new ServerPermissions(server.Install, "welt-b").Enable(OtherPlayer);
         File.Delete(server.PathOf("esl/state/status.json"));
         using ServerTests.ClosedProcess process = new(server);
         TestWindow window = await TestWindow.Open(server);
         ModDetailViewModel detail = window.Shell.ModDetail;
         await window.ShowMod("loot_mod_server");
-        Check.That(detail.Players.Notices.Single().Text.StartsWith("Der Server läuft, aber ESL Loader kann nicht sehen, mit welchem Profil. Diese Liste gehört zu „Welt B“.", StringComparison.Ordinal), detail.Players.Notices[0].Text);
+        Check.That(detail.Players.Notices.Single().Text.StartsWith("Der Server läuft, aber ESL Loader kann nicht sehen, mit welchem Profil. Diese Seite gehört zu „Welt B“.", StringComparison.Ordinal), detail.Players.Notices[0].Text);
         await window.Press(detail.Players.Players.First(p => p.Key == OtherPlayer), nameof(PlayerRow.ToggleCommand));
-        window.Says("ist im Profil „Welt B“ ausgeschaltet. " + ServerPermissions.AppliesWhen, Tone.Attention);
+        window.Says("ist das Einsammeln im Profil „Welt B“ ausgeschaltet. " + ServerPermissions.AppliesWhen, Tone.Attention);
         await window.ShowMod("loot_mod_server", detail.Settings);
         Check.That(!detail.Settings.AppliesText.Contains("gelten sofort,") && detail.Settings.AppliesText.Contains("Ist es „Welt B“, gelten sie sofort, sonst ab dem nächsten Start damit."), detail.Settings.AppliesText);
 
@@ -419,13 +458,39 @@ public static partial class WindowTests
         Check.That(!new[] { "standard", "welt-b" }.Any(p => new ServerPermissions(server.Install, p).Players().Any(a => a.Key == Player && a.IsActive)));
     });
 
-    /// <summary>The server runs with "Standard", in which the first player is on. "Welt B" is chosen, with nobody on.</summary>
+    /// <summary>What counts for all is off in the page, but the server still runs with a profile in which it is on.</summary>
+    [Test(6)]
+    public static void EveryoneWhileAnotherProfileRuns() => UiThread.Run(async () =>
+    {
+        TestInstall server = ServerWithOtherProfile();
+        ServerPermissions standard = new(server.Install, "standard"), other = new(server.Install, "welt-b");
+        standard.Remove(Player);
+        standard.Enable(ServerPermissions.Everyone);
+        TestWindow window = await TestWindow.Open(server);
+        PlayersViewModel page = window.Shell.ModDetail.Players;
+        await window.ShowMod("loot_mod_server");
+        Check.That(page.Everyone.StillOnText == "Im Profil „Standard“, mit dem der Server gerade läuft, sammelt er noch für alle Spieler." && page.Players.All(p => p.StillOnText.Length > 0), page.Everyone.StillOnText);
+
+        // For one of them alone it ends there with an entry of his own.
+        await window.Press(page.Players.First(p => p.Key == Player), nameof(PlayerRow.SwitchOffThereCommand));
+        Check.That(standard.ForEveryone().IsActive && standard.Players().Single() is { Key: Player, IsActive: false } && page.Players.First(p => p.Key == Player).StillOnText == "");
+        await window.Press(page.Everyone, nameof(PlayerRow.SwitchOffThereCommand));
+        window.Says("Für alle Spieler ist das Einsammeln ausgeschaltet, auch im Profil „Standard“, mit dem der Server gerade läuft.", Tone.Good);
+        Check.That(!standard.CollectsForSomebody() && !other.CollectsForSomebody() && page.Players.Append(page.Everyone).All(p => p.StillOnText == ""));
+        await window.Press(page.Everyone, nameof(PlayerRow.ToggleCommand));
+        window.Says("Ab dem nächsten Start sammelt der Server für alle Spieler.", Tone.Good);
+        Check.That(other.CollectsForSomebody() && !standard.CollectsForSomebody());
+    });
+
+    /// <summary>The server runs with "Standard", in which only the first player is on. "Welt B" is chosen, with nobody on.</summary>
     internal static TestInstall ServerWithOtherProfile()
     {
         TestInstall server = Server();
-        new ServerPermissions(server.Install, "standard").Enable(Player, confirmed: true, null);
+        new ServerPermissions(server.Install, "standard").Disable(ServerPermissions.Everyone);
+        new ServerPermissions(server.Install, "standard").Enable(Player);
         WriteStatus(server, Processes.Find(Environment.ProcessId)!, ("loot_mod_server", "active"));
         ModeSwitch.UseProfile(server.Install, Profiles.Create(server.Install, "Welt B", new[] { "loot_mod_server" }, null).Id, "cli");
+        new ServerPermissions(server.Install, "welt-b").Disable(ServerPermissions.Everyone);
         return server;
     }
 
@@ -434,21 +499,21 @@ public static partial class WindowTests
     public static void DamagedListOfPlayers() => UiThread.Run(async () =>
     {
         TestInstall server = Server();
-        new ServerPermissions(server.Install, "standard").Enable(Player, confirmed: true, null);
-        JsonObject saved = Documents.Require(server.PathOf(PlayersFile), "loot_server_settings");
+        new ServerPermissions(server.Install, "standard").Enable(Player);
+        JsonObject saved = Documents.Require(server.PathOf(PlayersFile), "loot_server_settings_2");
         TestWindow window = await TestWindow.Open(server);
         PlayersViewModel page = window.Shell.ModDetail.Players;
         await window.ShowMod("loot_mod_server");
         await WriteAndLook("{ damaged"u8.ToArray());
-        Check.That(page.NotReady.StartsWith("Die Liste der Spieler kann hier nicht gezeigt werden.", StringComparison.Ordinal) && page.NotReady.EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), page.NotReady);
+        Check.That(page.NotReady.StartsWith("Für wen der Server sammelt, kann hier nicht gezeigt werden.", StringComparison.Ordinal) && page.NotReady.EndsWith(ServerPermissions.DamagedHelp, StringComparison.Ordinal), page.NotReady);
         Check.Equal("{ damaged", server.Read(PlayersFile));
 
         // The server uses a file with one wrong player and one of a newer version, so nothing advises to delete it.
-        ((JsonObject)saved.Object("players")!.Single().Value!).Object("consent")!["at"] = "24.12.2026";
+        ((JsonObject)saved.Object("players")!.Single().Value!)["consent"] = new JsonObject { ["confirmed_by_player"] = true, ["at"] = "24.12.2026" };
         await WriteAndLook(Documents.ToBytes(saved));
-        Check.That(page.NotReady.Contains("consent.at") && page.NotReady.EndsWith(ServerPermissions.PlayerHelp, StringComparison.Ordinal), page.NotReady);
+        Check.That(page.NotReady.Contains("consent.at") && page.NotReady.EndsWith(ServerPermissions.EntryHelp, StringComparison.Ordinal), page.NotReady);
         await WriteAndLook("""{"schema": 2}"""u8.ToArray());
-        Check.Equal("Die Liste der Spieler kann hier nicht gezeigt werden. Die Datei stammt von einer neueren Version.", page.NotReady);
+        Check.Equal("Für wen der Server sammelt, kann hier nicht gezeigt werden. Die Datei stammt von einer neueren Version.", page.NotReady);
 
         async Task WriteAndLook(byte[] content)
         {
@@ -456,6 +521,38 @@ public static partial class WindowTests
             await window.Shell.PollAsync();
             await window.Shell.Settled();
         }
+    });
+
+    /// <summary>The player is written in capital letters, then a second time in small ones: off, with the reason and a way out.</summary>
+    [Test(6)]
+    public static void PlayerInCapitalLettersAndListedTwice() => UiThread.Run(async () =>
+    {
+        TestInstall server = Server();
+        string capital = "0x" + Player[2..].ToUpperInvariant();
+        Check.That(capital != Player);
+        ServerPermissions permissions = new(server.Install, "standard");
+        permissions.Enable(Player);
+        server.Write(PlayersFile, server.Read(PlayersFile).Replace(Player, capital));
+        TestWindow window = await TestWindow.Open(server);
+        PlayersViewModel page = window.Shell.ModDetail.Players;
+        await window.ShowMod("loot_mod_server");
+        PlayerRow row = page.Players.Single(p => p.Key == Player);
+        Check.That(page.NotReady == "" && row is { IsActive: true, HasDetails: true } && row.SeenText != "War noch nicht auf diesem Server", page.NotReady);
+        await window.Press(row, nameof(PlayerRow.ToggleCommand));
+        Check.That(!row.IsActive && server.Read(PlayersFile).Contains(capital) && !server.Read(PlayersFile).Contains(Player), server.Read(PlayersFile));
+        await window.Press(row, nameof(PlayerRow.ToggleCommand));
+
+        JsonObject root = Documents.Require(server.PathOf(PlayersFile), "loot_server_settings_2");
+        root.Object("players")![Player] = root.Object("players")!.Object(capital)!.DeepClone();
+        server.Write(PlayersFile, Documents.ToBytes(root));
+        await window.Press(window.Shell, nameof(ShellViewModel.RefreshCommand));
+        row = page.Players.Single(p => p.Key == Player);
+        Check.That(row is { IsActive: false, HasDetails: false, CanGetOwn: false, CanForget: true }, "off, only the way back");
+        Check.Equal("Er steht mehrfach in der Datei, nur verschieden geschrieben. Deshalb sammelt der Server nichts für ihn. „Wieder einstellen wie alle“ unter „Name und Einzelheiten“ behebt das.", row.SourceText);
+        await window.Press(row, nameof(PlayerRow.ToggleCommand));
+        Check.That(window.Shell.Message?.Text.Contains("Setze ihn zuerst zurück") == true, window.Shell.Message?.Text ?? "");
+        await window.Press(row, nameof(PlayerRow.ForgetCommand));
+        Check.That(permissions.Players().Count == 0 && row is { IsActive: true, CanForget: false, SourceText: "Es gilt, was für alle eingestellt ist." }, row.SourceText);
     });
 
     [Test(6)]

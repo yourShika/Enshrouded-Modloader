@@ -88,7 +88,7 @@ public static partial class WindowTests
         await window.Press(shell, nameof(shell.SelectServerCommand));
         await window.Show(shell.Mods);
         await window.Press(shell.Mods.Rows.Single(), nameof(ModRow.ResetCommand));
-        Check.That(shell.Question!.Text.Contains("sammelt der Server für niemanden mehr"), shell.Question.Text);
+        Check.That(shell.Question!.Text.Contains("sammelt der Server wieder für alle Spieler, und"), shell.Question.Text);
         await window.Answer(yes: false);
     });
 

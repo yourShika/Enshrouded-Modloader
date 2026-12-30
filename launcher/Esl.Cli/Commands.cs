@@ -37,9 +37,12 @@ internal sealed partial class Commands
         stop [--timeout <Sekunden>] | restart | kill --confirm      (nur Server)
         exclusions list | add <Nummer|Name> [--all-with-name] | remove <Nummer> | reset [--profile <id>]
                 (nur Spiel)
-        players list | validate | enable <Schlüssel> --confirmed-by-player [--categories a,b]
-                | disable <Schlüssel> | set <Schlüssel> [--categories a,b] [--radius <Kategorie>=<Meter>,..]
-                [--label <Text>] | exclude <Schlüssel> add|remove <Nummer>
+        players list | validate
+                | everyone on|off [--categories a,b] [--radius <Kategorie>=<Meter>,..]     Für alle Spieler
+                | enable <Schlüssel> [--categories a,b] | disable <Schlüssel>      Für einen Spieler
+                | set <Schlüssel> [--categories a,b] [--radius <Kategorie>=<Meter>,..] [--label <Text>]
+                | reset <Schlüssel>             Für ihn gilt wieder die Einstellung für alle
+                | exclude <Schlüssel>|everyone add|remove <Nummer>
                 | limits [--enabled on|off] [--observe-only on|off] [--categories a,b] [--max-radius <Meter>]
         server info | config list | config set <Schlüssel> <Wert> | config create <Name>       (nur Server)
                 | role list [--show-passwords] | role add admin|friend|guest|visitor|own
@@ -767,24 +770,56 @@ internal sealed partial class Commands
                 output.Line("Die Datei ist gültig.");
                 break;
             }
-            case "enable":
+            case "everyone":
+            {
+                bool isOn = arguments.Word("on oder off") switch
+                {
+                    "on" or "an" => true,
+                    "off" or "aus" => false,
+                    string word => throw Unknown("players everyone " + word),
+                };
+                string[]? categories = arguments.List("--categories");
+                Dictionary<string, double?> radii = Radii();
+                arguments.End();
+                if (isOn)
+                    permissions.Enable(ServerPermissions.Everyone, categories);
+                else
+                    permissions.Disable(ServerPermissions.Everyone);
+                if (radii.Count > 0 || (!isOn && categories != null))
+                    permissions.Set(ServerPermissions.Everyone, categories, radii, null);
+                string obstacle = isOn ? permissions.WhyNothingIsCollected(ServerOptions) : "";
+                output.Line($"Das Einsammeln für alle Spieler ist {(isOn ? "eingeschaltet" : "ausgeschaltet")}. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
+                if (!isOn && permissions.CollectsForSomebody())
+                    output.Line("Für Spieler mit eigenen Einstellungen sammelt der Server weiter.");
+                NoteWithoutEffect(categories);
+                NoteLimit(radii);
+                break;
+            }
+            case "reset":
             {
                 string key = arguments.Word("der Schlüssel des Spielers");
-                bool isConfirmed = arguments.Flag("--confirmed-by-player");
+                arguments.End();
+                permissions.Remove(key);
+                output.Line($"Für den Spieler gilt wieder die Einstellung für alle: {(permissions.ForEveryone().IsActive ? "eingeschaltet" : "aus")}. {ServerPermissions.AppliesWhen}");
+                break;
+            }
+            case "enable":
+            {
+                string key = ServerPermissions.RequireKey(arguments.Word("der Schlüssel des Spielers"));
+                // Was needed before 0.12.0. Scripts may still have it.
+                arguments.Flag("--confirmed-by-player");
                 string[]? categories = arguments.List("--categories");
                 arguments.End();
-                if (!isConfirmed)
-                    throw new EslException(ExitCode.Usage, "Ein Spieler wird nur eingeschaltet, wenn er zugestimmt hat. Zum Bestätigen --confirmed-by-player anhängen.");
-                permissions.Enable(key, isConfirmed, categories);
+                permissions.Enable(key, categories);
                 string obstacle = permissions.WhyNothingIsCollected(ServerOptions);
                 output.Line($"Der Spieler ist eingeschaltet. {(obstacle.Length > 0 ? obstacle : ServerPermissions.AppliesWhen)}");
                 // Without --categories the player has those of the server or his old ones.
-                NoteWithoutEffect(permissions.Players().First(p => p.Key == ServerPermissions.RequireKey(key)).Categories);
+                NoteWithoutEffect(permissions.Players().First(p => p.Key == key).Categories);
                 break;
             }
             case "disable":
             {
-                string key = arguments.Word("der Schlüssel des Spielers");
+                string key = ServerPermissions.RequireKey(arguments.Word("der Schlüssel des Spielers"));
                 arguments.End();
                 permissions.Disable(key);
                 output.Line($"Der Spieler ist ausgeschaltet. {ServerPermissions.AppliesWhen}");
@@ -794,15 +829,13 @@ internal sealed partial class Commands
             {
                 string key = arguments.Word("der Schlüssel des Spielers");
                 string[]? categories = arguments.List("--categories");
-                Dictionary<string, double?> radii = (arguments.List("--radius") ?? System.Array.Empty<string>()).ToDictionary(r => r.Split('=')[0], RadiusOf);
+                Dictionary<string, double?> radii = Radii();
                 string? label = arguments.Option("--label");
                 arguments.End();
                 permissions.Set(key, categories, radii, label);
                 output.Line("Gespeichert.");
                 NoteWithoutEffect(categories);
-                double limit = permissions.Limits().MaxRadius;
-                if (radii.Values.Any(r => r > limit))
-                    output.Line($"Es gilt die Grenze des Servers: {limit:0.0} m.");
+                NoteLimit(radii);
                 break;
             }
             case "exclude":
@@ -839,6 +872,16 @@ internal sealed partial class Commands
                 output.Line($"{ServerPermissions.WithoutEffect} wertet der Server in dieser Version nicht aus.");
         }
 
+        void NoteLimit(Dictionary<string, double?> radii)
+        {
+            double limit = permissions.Limits().MaxRadius;
+            if (radii.Values.Any(r => r > limit))
+                output.Line($"Es gilt die Grenze des Servers: {limit:0.0} m.");
+        }
+
+        Dictionary<string, double?> Radii() =>
+            (arguments.List("--radius") ?? System.Array.Empty<string>()).ToDictionary(r => r.Split('=')[0], RadiusOf);
+
         // "enemy_corpses=6" sets a value, "enemy_corpses=" removes it.
         static double? RadiusOf(string text)
         {
@@ -869,18 +912,32 @@ internal sealed partial class Commands
         ListLimits(permissions);
         List<PlayerPermission> players = permissions.Players();
         List<SeenPlayer> seen = permissions.Seen();
-        output.Data["players"] = Array(players.Select(p => new JsonObject
-        {
-            ["key"] = p.Key, ["label"] = p.Label, ["active"] = p.IsActive, ["categories"] = Array(p.Categories), ["exclude"] = Array(p.Exclude),
-            ["radius"] = new JsonObject(p.Radii.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
-        }));
+        IReadOnlyDictionary<string, string> names = permissions.Names();
+        output.Data["players"] = Array(players.Select(ToJson));
         output.Data["seen"] = Array(seen.Select(s => new JsonObject { ["key"] = s.Key, ["slot"] = s.Slot, ["last"] = s.Last, ["online"] = s.Online, ["mayOpenInventories"] = s.MayOpenInventories }));
-        output.Lines(players.Select(p => $"{p.Key} {p.Label}: {(p.IsActive ? "eingeschaltet für " + CategoryList(p.Categories) : "aus")}"
-            + (p.Radii.Count > 0 ? $"; Radius {string.Join(", ", p.Radii.Select(r => $"{r.Key}={r.Value:0.##} m"))}" : "")
-            + (p.Exclude.Count > 0 ? $"; ausgenommene Gegenstände: {p.Exclude.Count}" : "")));
-        output.Lines(seen.Where(s => players.All(p => p.Key != s.Key)).Select(s => $"{s.Key} gesehen am {s.Last}, Platz {s.Slot}{(s.Online ? ", online" : "")}: nicht eingeschaltet"));
+        if (permissions.KnowsEveryone)
+        {
+            PlayerPermission everyone = permissions.ForEveryone();
+            output.Data["everyone"] = ToJson(everyone);
+            output.Line($"Alle Spieler: {Describe(everyone)}");
+        }
+        output.Lines(players.Select(p => $"{$"{p.Key} {p.Label}".TrimEnd()}: {Describe(p)}"));
+        output.Lines(seen.Where(s => players.All(p => p.Key != s.Key)).Select(s => $"{$"{s.Key} {names.GetValueOrDefault(s.Key)}".TrimEnd()} gesehen am {s.Last}, Platz {s.Slot}{(s.Online ? ", online" : "")}: "
+            + (permissions.KnowsEveryone ? "es gilt die Einstellung für alle" : "nicht eingeschaltet")));
         output.Lines(seen.Where(s => !s.MayOpenInventories).Select(s => $"{s.Key}: Die Rechte seiner Gruppe reichen nicht für Gegner, Truhen und Pflanzen."));
     }
+
+    private static JsonObject ToJson(PlayerPermission player) => new()
+    {
+        ["key"] = player.Key, ["label"] = player.Label, ["active"] = player.IsActive, ["listedTwice"] = player.IsListedTwice, ["categories"] = Array(player.Categories), ["exclude"] = Array(player.Exclude),
+        ["radius"] = new JsonObject(player.Radii.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)JsonValue.Create(r.Value)))),
+    };
+
+    private static string Describe(PlayerPermission player) => player.IsListedTwice
+        ? $"aus. Er {ServerPermissions.TwiceReason} „esl players reset {player.Key}“ entfernt alle seine Einträge, dann gilt die Einstellung für alle."
+        : (!player.IsActive ? "aus" : player.Categories.Count == 0 ? "eingeschaltet, aber es ist nichts ausgewählt" : "eingeschaltet für " + CategoryList(player.Categories))
+        + (player.Radii.Count > 0 ? $"; Radius {string.Join(", ", player.Radii.Select(r => $"{r.Key}={r.Value:0.##} m"))}" : "")
+        + (player.Exclude.Count > 0 ? $"; ausgenommene Gegenstände: {player.Exclude.Count}" : "");
 
     private void QuarantineCommand(string action)
     {

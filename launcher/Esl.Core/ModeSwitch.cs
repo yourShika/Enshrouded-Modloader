@@ -12,9 +12,27 @@ public static class ModeSwitch
 
     private static string PathOf(Installation install) => install.State("mode.json");
 
-    /// <summary>Missing or damaged means off. "profile" without a name means off, too.</summary>
+    private static readonly ModVersion FirstWithoutFiles = ModVersion.Parse("0.12.0");
+
+    /// <summary>
+    /// A server without mode.json: there the loader starts every mod for the server, with the settings of the profile
+    /// "standard", and writes nothing down. The first change here does.
+    /// </summary>
+    internal static bool IsWithoutFiles(Installation install) => install.Side == Side.Server && !File.Exists(PathOf(install))
+        && Proxy.StateOf(install) == ProxyState.Ours && Proxy.VersionOf(install.ProxyPath).CompareTo(FirstWithoutFiles) >= 0;
+
+    /// <summary>Writes that down, so that a change of one thing keeps everything else as it is.</summary>
+    internal static void WriteDown(Installation install, string changedBy = "launcher")
+    {
+        if (IsWithoutFiles(install))
+            Change(install, changedBy, root => root!);
+    }
+
+    /// <summary>Damaged means off, and so does missing except on a server. "profile" without a name means off, too.</summary>
     public static LoadMode Read(Installation install)
     {
+        if (IsWithoutFiles(install))
+            return new LoadMode(true, Profiles.DefaultId);
         Document document = ReadFile(install);
         string profile = document.IsValid ? document.Root!.Text("profile") : "";
         return new LoadMode(profile.Length > 0 && document.Root!.Text("mode") == "profile", profile);
@@ -125,6 +143,8 @@ public static class ModeSwitch
 
     private static JsonObject NewFile() => new() { ["schema"] = 1, ["mode"] = "off" };
 
+    private static JsonObject NewFileOfDefault() => new() { ["schema"] = 1, ["mode"] = "profile", ["profile"] = Profiles.DefaultId };
+
     // The change gets null if the file is damaged.
     private static void Change(Installation install, string changedBy, Func<JsonObject?, JsonObject> change)
     {
@@ -133,7 +153,10 @@ public static class ModeSwitch
         Document current = ReadFile(install);
         if (current.State == DocumentState.Newer)
             throw new EslException(ExitCode.InternalError, "„mode.json“ stammt von einer neueren Version und wird nicht geändert.");
-        JsonObject root = change(current.State == DocumentState.Missing ? NewFile() : current.Root);
+        bool isWithoutFiles = IsWithoutFiles(install);
+        if (isWithoutFiles)
+            Profiles.SaveDefault(install);
+        JsonObject root = change(isWithoutFiles ? NewFileOfDefault() : current.State == DocumentState.Missing ? NewFile() : current.Root);
         if (current.State == DocumentState.Damaged)
             Documents.KeepDamaged(path);
         root["changedAt"] = Documents.Now();

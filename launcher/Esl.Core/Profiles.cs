@@ -20,22 +20,23 @@ public sealed record Profile(string Id, string Name, Side Side, IReadOnlyDiction
 public static class Profiles
 {
     private const string SchemaName = "profile";
-    private const string DefaultId = "standard";
+    internal const string DefaultId = "standard";
     private const string DefaultName = "Standard";
 
     /// <summary>All usable profiles of this side, by name.</summary>
     public static List<Profile> List(Installation install)
     {
-        if (!Directory.Exists(install.ProfilesDirectory))
-            return new List<Profile>();
-        return Directory.EnumerateFiles(install.ProfilesDirectory, "*.json")
-            .Select(f => TryRead(install, Path.GetFileNameWithoutExtension(f))).OfType<Profile>()
+        IEnumerable<string> ids = !Directory.Exists(install.ProfilesDirectory) ? Array.Empty<string>()
+            : Directory.EnumerateFiles(install.ProfilesDirectory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f));
+        if (ModeSwitch.IsWithoutFiles(install))
+            ids = ids.Union(new[] { DefaultId });
+        return ids.Select(id => TryRead(install, id)).OfType<Profile>()
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public static Profile Require(Installation install, string id)
     {
-        if (!SafeNames.IsId(id) || !File.Exists(PathOf(install, id)))
+        if (!SafeNames.IsId(id) || !File.Exists(PathOf(install, id)) && !(id == DefaultId && ModeSwitch.IsWithoutFiles(install)))
             throw new EslException(ExitCode.Usage, $"Das Profil „{id}“ gibt es nicht.");
         return TryRead(install, id)
             ?? throw new EslException(ExitCode.Usage, $"Das Profil „{id}“ ist beschädigt oder ist nicht für {install.Side.Object()}.");
@@ -67,15 +68,38 @@ public static class Profiles
     {
         if (List(install).Count > 0)
             return;
-        IEnumerable<string> mods = ModStore.Load(install).Where(m => m.Manifest?.Sides.Contains(install.Side) == true && m.Id != except).Select(m => m.Id);
+        IEnumerable<string> mods = ModsOfThisSide(install).Where(m => m != except);
         // A damaged file of this name stays for whoever wants to repair it. Settings that are still there are used again.
         string id = File.Exists(PathOf(install, DefaultId)) ? NewId(install, DefaultName) : DefaultId;
-        Save(install, new Profile(id, DefaultName, install.Side, mods.Distinct().ToDictionary(m => m, _ => true)));
+        Save(install, new Profile(id, DefaultName, install.Side, mods.ToDictionary(m => m, _ => true)));
+    }
+
+    private static IEnumerable<string> ModsOfThisSide(Installation install) =>
+        ModStore.Load(install).Where(m => m.Manifest?.Sides.Contains(install.Side) == true).Select(m => m.Id).Distinct();
+
+    /// <summary>For a server without files (ModeSwitch.IsWithoutFiles): writes down what runs there now.</summary>
+    internal static void SaveDefault(Installation install)
+    {
+        Profile present = Require(install, DefaultId);
+        Documents.Change(PathOf(install, DefaultId), SchemaName, root =>
+        {
+            // One of the other side: the loader ignores it, and with it in mode.json no mod would start.
+            if (root != null && (root.Text("id") != DefaultId || root.Text("side") != install.Side.Id()))
+            {
+                Documents.KeepDamaged(PathOf(install, DefaultId));
+                root = null;
+            }
+            root ??= ToJson(present);
+            foreach (string mod in present.EnabledMods)
+                root.Child("mods").Child(mod)["enabled"] = true;
+            return root;
+        });
     }
 
     /// <summary>New profile with exactly these mods on. settingsFrom: the profile whose settings are copied, null for the defaults.</summary>
     public static Profile Create(Installation install, string name, IReadOnlyCollection<string> mods, string? settingsFrom)
     {
+        ModeSwitch.WriteDown(install);
         Profile profile = new(NewId(install, name), CheckName(name), install.Side, mods.Distinct().ToDictionary(m => m, _ => true));
         if (settingsFrom != null)
             Require(install, settingsFrom);
@@ -91,6 +115,7 @@ public static class Profiles
     /// <summary>Copies switches and settings.</summary>
     public static Profile Copy(Installation install, string sourceId, string name)
     {
+        ModeSwitch.WriteDown(install);
         Profile source = Require(install, sourceId);
         Profile copy = source with { Id = NewId(install, name), Name = CheckName(name) };
         CopySettings(install, source.Id, copy.Id);
@@ -110,6 +135,7 @@ public static class Profiles
     public static string Reset(Installation install, string id, string? mod = null)
     {
         using Operation operation = Operation.Begin(install, whileRunning: true);
+        ModeSwitch.WriteDown(install);
         Require(install, id);
         if (mod != null)
             ModStore.Require(install, mod);
@@ -163,6 +189,7 @@ public static class Profiles
     public static string Delete(Installation install, string id, string changedBy = "launcher")
     {
         using Operation operation = Operation.Begin(install);
+        ModeSwitch.WriteDown(install, changedBy);
         Profile profile = Require(install, id);
         Profile next = List(install).Where(p => p.Id != id).MaxBy(p => p.EnabledMods.Count)
             ?? throw new EslException(ExitCode.Usage, $"„{profile.Name}“ ist dein einziges Profil und bleibt deshalb.");
@@ -375,6 +402,8 @@ public static class Profiles
     /// </summary>
     internal static HashSet<string> EnabledAtStart(Installation install, string id)
     {
+        if (id == DefaultId && ModeSwitch.IsWithoutFiles(install))
+            return ModsOfThisSide(install).ToHashSet();
         JsonObject? root = Documents.Read(PathOf(install, id), null, Documents.MaxSharedBytes).Root;
         return root?.Number("schema") == 1 && root.Text("id") == id && root.Text("side") == install.Side.Id() && root.Object("mods") is JsonObject mods
             ? mods.Where(m => (m.Value as JsonObject)?.Flag("enabled") == true).Select(m => m.Key).ToHashSet()
@@ -383,6 +412,11 @@ public static class Profiles
 
     private static Profile? TryRead(Installation install, string id)
     {
+        if (id == DefaultId && ModeSwitch.IsWithoutFiles(install))
+        {
+            string name = Documents.Read(PathOf(install, id), SchemaName).Root?.Text("name") ?? DefaultName;
+            return new Profile(id, name, install.Side, ModsOfThisSide(install).ToDictionary(m => m, _ => true));
+        }
         Document document = Documents.Read(PathOf(install, id), SchemaName);
         if (document.Root is not JsonObject root || !SafeNames.IsId(id) || root.Text("id") != id || root.Text("side") != install.Side.Id())
             return null;
@@ -392,18 +426,24 @@ public static class Profiles
 
     private static void Save(Installation install, Profile profile)
     {
+        JsonObject root = ToJson(profile);
+        Documents.Change(PathOf(install, profile.Id), SchemaName, _ => root);
+    }
+
+    private static JsonObject ToJson(Profile profile)
+    {
         JsonObject mods = new();
         foreach ((string mod, bool enabled) in profile.Mods)
             mods[mod] = new JsonObject { ["enabled"] = enabled };
-        JsonObject root = new()
+        return new JsonObject
         {
             ["schema"] = 1, ["id"] = profile.Id, ["name"] = profile.Name, ["side"] = profile.Side.Id(), ["mods"] = mods,
         };
-        Documents.Change(PathOf(install, profile.Id), SchemaName, _ => root);
     }
 
     private static void Change(Installation install, string id, Action<JsonObject> change)
     {
+        ModeSwitch.WriteDown(install);
         Require(install, id);
         Documents.Change(PathOf(install, id), SchemaName, root =>
         {

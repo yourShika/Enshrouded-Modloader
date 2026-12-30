@@ -25,7 +25,7 @@ public sealed class ModsViewModel : PageViewModel
         };
         serverTips = new[]
         {
-            new ModTip(shell, "Enshrouded Loot Magnet", "Sammelt auf dem Server Beute für die Spieler, die du auswählst.", "Enshrouded-Loot-Magnet"),
+            new ModTip(shell, "Enshrouded Loot Magnet", "Sammelt auf dem Server Beute für alle Spieler. Sie müssen nichts installieren.", "Enshrouded-Loot-Magnet"),
         };
     }
 
@@ -75,14 +75,14 @@ public sealed class ModsViewModel : PageViewModel
         };
     }
 
-    /// <summary>The server part of Loot Magnet does nothing before a player is chosen, and "starts with the server" sounds like it does.</summary>
+    /// <summary>The server part of Loot Magnet does nothing if it is switched off for everybody, and "starts with the server" sounds like it does.</summary>
     private static bool CollectsForNobody(TargetState state)
     {
         // With another profile the row tells about that one.
         if (state.Install.Side != Side.Server || state.RunningOther != null || state.Active is not Profile profile || state.Mods.All(m => m.Id != ServerPermissions.ModId))
             return false;
         // Why a file cannot be read is said on the page of the players.
-        return PlayersViewModel.WhyUnreadable(state, profile).Length == 0 && !new ServerPermissions(state.Install, profile.Id).Players().Any(p => p.IsActive);
+        return PlayersViewModel.WhyUnreadable(state, profile).Length == 0 && !new ServerPermissions(state.Install, profile.Id).CollectsForSomebody();
     }
 
     // The same notices again would only take the focus from their buttons.
@@ -236,7 +236,7 @@ public sealed class ModRow : ObservableObject
     /// <summary>The same for the page of the mod, which has no such notice.</summary>
     public string FullExplanation => string.Join(" ", new[] { status!.Detail, status.Remedy }.Where(t => t.Length > 0));
     /// <summary>What is still to do before the mod does something; empty if nothing.</summary>
-    public string NextStep => isForNobody && status!.Kind is ModStatusKind.Enabled or ModStatusKind.Loaded ? "Sammelt noch für niemanden. Unter „Einstellungen“ wählst du aus, für wen." : "";
+    public string NextStep => isForNobody && status!.Kind is ModStatusKind.Enabled or ModStatusKind.Loaded ? "So sammelt der Server für niemanden. Unter „Einstellungen“ stellst du ein, für wen." : "";
 
     public string StatusGlyph => status!.Kind switch
     {
@@ -295,7 +295,9 @@ public sealed class ModRow : ObservableObject
         if (state.Active is not Profile profile)
             return;
         string also = manifest!.Panels.Contains("loot-exclusions") ? " Auch die Liste „Nie einsammeln“ beginnt neu."
-            : manifest.Panels.Contains("loot-server-players") ? " Danach sammelt der Server für niemanden mehr, bis du unter „Für wen?“ wieder Spieler einschaltest." : "";
+            : !manifest.Panels.Contains("loot-server-players") ? ""
+            : ServerPermissions.HasEveryone(state.Install) ? " Danach sammelt der Server wieder für alle Spieler, und was du unter „Für wen?“ für einzelne eingestellt hast, ist weg."
+            : " Danach sammelt der Server für niemanden mehr, bis du unter „Für wen?“ wieder Spieler einschaltest.";
         shell.Ask("Einstellungen auf Vorgabe setzen?", $"„{Name}“ hat dann wieder die Einstellungen wie nach der Installation.{also} "
             + $"Das betrifft nur das Profil „{profile.Name}“. Die jetzigen Einstellungen kommen vorher in eine Sicherung.", "Auf Vorgabe setzen", () => shell.RunAsync("Einstellungen werden zurückgesetzt …", () =>
         {

@@ -4,9 +4,38 @@ Newest first. The two mods have changelogs of their own:
 [Minimap Plus](https://github.com/yourShika/Enshrouded-Minimap-Plus/blob/main/CHANGELOG.md) and
 [Loot Magnet](https://github.com/yourShika/Enshrouded-Loot-Magnet/blob/main/CHANGELOG.md).
 
+## 0.12.0 · 2026-12-30
+
+Full notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+A server needs no set-up any more: extract two zips into its folder, start it, and Loot Magnet collects for all players. On
+30 December 2026, ESL Loader 0.12.0 and Loot Magnet Server 2.1.0 ran on a real server in AMP (Linux with Wine); its owner
+reports that it works there. A server with many players is not tested. The window of 0.12.0 is only tested offline.
+
+**Dedicated server**
+
+- `ESL-Loader-v0.12.0-server.zip` and `Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip` go into the server folder, also in AMP. No
+  profile and no other file has to be written. The ready-made package of loader and Loot Magnet is dropped.
+- Without `esl\state\mode.json`, all mods for the server in `esl\mods` are on, with the profile "standard". A `mode.json` that exists
+  keeps its meaning, and in the game nothing changes: without the file, no mods.
+- The loader writes to the console of the server, which AMP shows, in lines with `[ESL Loader]`: which mods it starts, whether they
+  run, what they say about their state, and all warnings and errors. Names, player keys and addresses are not in it.
+
+**Window and `esl.exe`**
+
+- **Für wen?** (for whom) has one switch for all players on top, with what is collected, from how far and what stays on the ground.
+  Below it are the single players: for each one the setting for all counts until you give him his own, and one click goes back.
+- Switching a player on asks nothing any more.
+- A server folder without a profile is shown as it is: all mods on. The first change writes the profile and keeps what was on.
+- The zip of a mod may also have its files below `esl/mods/<id>/`, ready to be extracted into the folder of a server.
+- `esl players everyone on|off` and `esl players reset <key>` are new. `esl players enable` works without `--confirmed-by-player` and
+  still accepts it.
+- With Loot Magnet Server 2.0.0 everything stays as it was: it only collects for the players that you switch on.
+
 ## 0.11.0 · 2026-12-27
 
 The first version with a download. It contains everything from 0.10.0 and 0.9.0 below.
+Release page: [v0.11.0](https://github.com/yourShika/Enshrouded-Modloader/releases/tag/v0.11.0).
 
 - New license: free for non-commercial use only, see [LICENSE](LICENSE). The files in `sdk/` stay under the MIT License.
 - The main menu of Enshrouded shows in the upper right corner how many mods run: "ESL Loader: 2 Mods geladen". It also says

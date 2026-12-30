@@ -226,6 +226,12 @@ public static class InstallTests
         Refuse("loader id", Packages.Mod("loader", "1.0.0"));
         Refuse("import out of the folder", Packages.Mod("a_mod", "1.0.0", m => m["imports"] = Import("shroudtopia.json", "config/../../x.json")));
         Refuse("import of a server secret", Packages.Mod("a_mod", "1.0.0", m => m["imports"] = Import("enshrouded_server.json", "config/x.json")));
+        List<ZipItem> inPlace = Packages.InPlace(good, "a_mod");
+        Refuse("in place, other folder", Packages.InPlace(good, "b_mod"));
+        Refuse("in place, a file beside it", inPlace.Append(Extra("liesmich.txt")));
+        Refuse("in place, settings of the server", inPlace.Append(Extra("esl/config/standard/a_mod/a.json")));
+        Refuse("in place, two mods", inPlace.Concat(Packages.InPlace(Packages.Mod("b_mod", "1.0.0"), "b_mod")));
+        Refuse("in place, listed file missing", inPlace.Where(i => !i.Name.EndsWith("a.txt", StringComparison.Ordinal)));
         Refuse("files out of the folder", Packages.Mod("a_mod", "1.0.0", m => m["files"]!["../../winmm.dll"] = new string('a', 64)));
 
         byte[] bytes = File.ReadAllBytes(Packages.Zip(good));
@@ -540,6 +546,40 @@ public static class InstallTests
         Check.That(StatusReader.Read(byHand.Install).Mods.Single() is { Id: "b_mod", Text: "Startet mit dem Spiel" });
     }
 
+    /// <summary>The loader may be there without us knowing it: extracted by hand, or switched off.</summary>
+    [Test(2)]
+    public static void OnlyAMissingLoaderIsReported()
+    {
+        TestInstall test = new(Side.Server);
+        Check.That(test.Add(Packages.ServerMod()).Warnings.Contains(Installer.LoaderIsMissing));
+        foreach (ZipItem file in Packages.NewLoader(Side.Server))
+            test.Write(file.Name, file.Data);
+        Check.That(!test.Add(Packages.ServerMod("2.1.1")).Warnings.Contains(Installer.LoaderIsMissing));
+        ModeSwitch.SwitchOff(test.Install, "cli");
+        Check.That(Proxy.StateOf(test.Install) == ProxyState.Off && !test.Add(Packages.ServerMod("2.1.2")).Warnings.Contains(Installer.LoaderIsMissing));
+    }
+
+    /// <summary>The package to be extracted into the server folder: installed by us it is the same, and one over the other is an update.</summary>
+    [Test(2)]
+    public static void PackageForExtractingInstallsLikeAnyOther()
+    {
+        TestInstall flat = new TestInstall(Side.Server).WithLoader(), server = new TestInstall(Side.Server).WithLoader();
+        flat.Add(Packages.ServerMod());
+        OperationReport report = server.Add(Packages.InPlace(Packages.ServerMod("2.0.0"), "loot_mod_server"));
+        Check.That(report is { Mod: "loot_mod_server", NewVersion: "2.0.0" } && Profiles.Active(server.Install)!.IsEnabled("loot_mod_server"));
+        Check.Equal("2.0.0", server.Add(Packages.InPlace(Packages.ServerMod(), "loot_mod_server")).OldVersion);
+        Check.Equal(string.Join("|", Core.Files.List(flat.PathOf("esl/mods"))), string.Join("|", Core.Files.List(server.PathOf("esl/mods"))));
+        Check.Equal("loot_mod_server", string.Join(",", ModStore.Load(server.Install).Select(m => m.Id)));
+
+        // Extracted by hand and then updated here: the settings stay.
+        TestInstall byHand = new TestInstall(Side.Server).WithLoader();
+        foreach (ZipItem file in Packages.InPlace(Packages.ServerMod(), "loot_mod_server"))
+            byHand.Write(file.Name, file.Data);
+        new ServerPermissions(byHand.Install, "standard").Disable(ServerPermissions.Everyone);
+        byHand.Add(Packages.InPlace(Packages.ServerMod("2.1.1"), "loot_mod_server"));
+        Check.That(ModStore.Find(byHand.Install, "loot_mod_server")!.Version.ToString() == "2.1.1" && !new ServerPermissions(byHand.Install, "standard").ForEveryone().IsActive);
+    }
+
     [Test(2)]
     public static void BundledLoaderIsFoundByItsName()
     {
@@ -549,7 +589,7 @@ public static class InstallTests
             BundledLoader.Folder = Path.Combine(folder, "missing");
             Check.Equal(null, BundledLoader.Find(Side.Client));
             BundledLoader.Folder = folder;
-            foreach (string name in new[] { "ESL-Loader-v0.9.12-client.zip", "ESL-Loader-v0.10.0-client.zip", "ESL-Loader-v0.9.0-server.zip", "ESL-Loader-v0.11.0-server-loot-magnet.zip", "ESL-Loader-vx-client.zip", "Other-v9.0.0-client.zip" })
+            foreach (string name in new[] { "ESL-Loader-v0.9.12-client.zip", "ESL-Loader-v0.10.0-client.zip", "ESL-Loader-v0.9.0-server.zip", "Enshrouded-Loot-Magnet-Server-v2.1.0-esl.zip", "ESL-Loader-vx-client.zip", "Other-v9.0.0-client.zip" })
                 File.Copy(Packages.Zip(Packages.Loader(12)), Path.Combine(folder, name));
             Check.Equal("ESL-Loader-v0.10.0-client.zip", Path.GetFileName(BundledLoader.Find(Side.Client)));
             Check.Equal("ESL-Loader-v0.9.0-server.zip", Path.GetFileName(BundledLoader.Find(Side.Server)));

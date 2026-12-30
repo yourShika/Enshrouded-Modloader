@@ -115,12 +115,15 @@ public static class Documents
     public static void Write(string path, string? schemaName, JsonObject root)
     {
         if (schemaName != null)
-        {
-            List<string> problems = Schemas.Validate(schemaName, root);
-            if (problems.Count > 0)
-                throw new EslException(ExitCode.Usage, $"Nicht gespeichert, die Angaben sind ungültig. {string.Join(" ", problems)}");
-        }
+            RequireNone(Schemas.Validate(schemaName, root));
         Files.WriteAtomic(path, ToBytes(root));
+    }
+
+    /// <summary>Refuses to save content with these problems.</summary>
+    internal static void RequireNone(IReadOnlyCollection<string> problems)
+    {
+        if (problems.Count > 0)
+            throw new EslException(ExitCode.Usage, $"Nicht gespeichert, die Angaben sind ungültig. {string.Join(" ", problems)}");
     }
 
     /// <summary>

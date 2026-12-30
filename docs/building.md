@@ -24,7 +24,6 @@ with `--self-contained` and the SDK above, in a folder without our `NuGet.config
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-release.ps1                 # everything, packages in dist
 powershell -ExecutionPolicy Bypass -File build-release.ps1 -LowPriority    # one process, lowest priority
-powershell -ExecutionPolicy Bypass -File build-release.ps1 -LootMagnetServer Enshrouded-Loot-Magnet-Server-v2.0.0-esl.zip
 ```
 
 | Option | Effect |
@@ -33,7 +32,6 @@ powershell -ExecutionPolicy Bypass -File build-release.ps1 -LootMagnetServer Ens
 | `-SkipTests` | builds, checks and packs without the tests |
 | `-NoZip` | no packages and no programs |
 | `-NoMsi` | everything but the MSI |
-| `-LootMagnetServer <zip>` | also packs the ready-made set for a server, with the server part of Loot Magnet from this zip |
 
 The script checks the frozen copy of the SDK (`sdk/SHA256SUMS`), builds the four DLLs, checks their imports, exports and
 version, runs the tests, builds the programs and packs these files into `dist`, each with a `.sha256.txt`:
@@ -44,7 +42,6 @@ version, runs the tests, builds the programs and packs these files into `dist`, 
 | `ESL-Loader-v<version>-portable.zip` | the same files without an installation |
 | `ESL-Loader-v<version>-client.zip` | the loader for the game, to copy by hand; also inside the programs |
 | `ESL-Loader-v<version>-server.zip` | the loader for a server, to copy by hand; also inside the programs |
-| `ESL-Loader-v<version>-server-loot-magnet.zip` | loader, Loot Magnet Server and settings, to unpack into a server folder; only with `-LootMagnetServer` |
 
 The version comes from [version.txt](../version.txt). The same sources and tools give the same zips byte for byte, also
 without Git. The MSI contains the same files, but Windows Installer writes a new number and the time into each MSI.
@@ -65,7 +62,7 @@ All tests run without the game.
 | Test | What it checks |
 | --- | --- |
 | `tests/core_test.cpp` | files, JSON, checksums, choice of the mods, safe start |
-| `tests/fakegame_test.py` | starts a small stand-in for the game with the real DLLs, also with the files of the ready-made server set |
+| `tests/fakegame_test.py` | starts a small stand-in for the game and the server with the real DLLs, also with every kind of console output |
 | `tests/overlay_gpu.cpp` | draws the line of the main menu on a real GPU and reads it back; by hand, see the top of the file |
 | `launcher/tests/Esl.Tests` | the rules, the command line and the window without a user interface |
 | `launcher/tests/Esl.Views` | draws every page of the window in memory and checks it |
@@ -83,12 +80,12 @@ With `ESL_TEST_SHROUDTOPIA_MODS=<folder>` published Shroudtopia mods are tested 
 | Folder | Content |
 | --- | --- |
 | `proxy` | `dinput8.dll`: passes DirectInput on to Windows and loads the core |
-| `core` | `esl_core.dll`: choice of the mods, safe start, status |
+| `core` | `esl_core.dll`: choice of the mods, safe start, status, log and console of the server |
 | `overlay` | `esl_overlay.dll`: Vulkan layer that draws the line in the main menu. After a change of a shader run `overlay/shaders/build_shaders.py` (needs `glslc` of the Vulkan SDK) |
 | `adapter` | `esl_shroudtopia.dll`: mods in the format of Shroudtopia |
 | `loader` | table of other mods, install guides, version details |
 | `launcher` | `EslLoader.exe` and `esl.exe` (.NET 10), [build and test](launcher.md#bauen-und-testen) (German) |
-| `installer` | the MSI, its pictures, the icon and the settings of the ready-made server set |
+| `installer` | the MSI, its pictures and the icon |
 | `sdk` | interface for mods |
 | `include` | mod interface of Shroudtopia with its [notice](../include/SHROUDTOPIA-NOTICE.md) |
 | `tests` | tests without the game, [shared cases](../tests/fixtures/resolve/README.md) with the launcher |

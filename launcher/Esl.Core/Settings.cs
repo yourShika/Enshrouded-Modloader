@@ -38,7 +38,8 @@ public static class Settings
             {
                 Document document = Documents.Read(ReadPath(install, profile, mod, file), null, Documents.MaxSharedBytes);
                 files[file] = values = document.State == DocumentState.Missing && file == MenuFile && LegacyMenuKey(install) is string key
-                    ? new JsonObject { ["menu_key"] = key } : document.Root;
+                    ? new JsonObject { ["menu_key"] = key }
+                    : document.State == DocumentState.Missing && mod == ServerPermissions.ModId && file == ServerPermissions.FileName ? ServerPermissions.Defaults(install) : document.Root;
             }
             SettingField read = new(file, field.Text("key"), field.Text("type"), field.Object("label")!.Text("de"), field.Object("help")?.Text("de") ?? "",
                 field["default"], ValueOf(mod, field, values), NumberOf(field, "min"), NumberOf(field, "max"), field.Texts("values"),

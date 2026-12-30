@@ -272,7 +272,7 @@ public static class ProfileTests
         TestInstall client = WithLoot();
         TestInstall server = new TestInstall(Side.Server).WithLoader();
         server.Add(Packages.FromExample("esl.mod.server.json"));
-        new ServerPermissions(server.Install, "standard").Enable("0x0123456789abcdef", true, null);
+        new ServerPermissions(server.Install, "standard").Enable("0x0123456789abcdef");
         string before = TestFolder.Snapshot(server.Folder) + TestFolder.Snapshot(server.DataRoot);
         Check.Equal("standard", string.Join(",", Profiles.List(server.Install).Select(p => p.Id)));
 
@@ -289,6 +289,88 @@ public static class ProfileTests
         server.Write("esl/profiles/kopie.json", client.Read("esl/profiles/kopie.json"));
         Check.Equal(1, Profiles.List(server.Install).Count);
         Check.Fails(ExitCode.Usage, () => ModeSwitch.UseProfile(server.Install, "kopie", "cli"));
+    }
+
+    /// <summary>Both packages extracted by hand: loader and mods, and no file that says what is on.</summary>
+    private static TestInstall Extracted(Side side = Side.Server, ushort loader = 12, params string[] mods)
+    {
+        TestInstall test = new(side);
+        foreach (ZipItem file in Packages.NewLoader(side, loader).Concat(mods.SelectMany(m => Packages.InPlace(Packages.Mod(m, "1.0.0"), m))))
+            test.Write(file.Name, file.Data);
+        return test;
+    }
+
+    [Test(4)]
+    public static void AServerWithoutFilesHasAllModsOn()
+    {
+        TestInstall server = Extracted(mods: new[] { "a_mod", "b_mod" });
+        server.Write("esl/mods/c_mod/esl.mod.json", "{ damaged");
+        string before = server.Snapshot();
+        Check.That(ModeSwitch.Read(server.Install) is { On: true, Profile: "standard" });
+        Check.That(Profiles.List(server.Install).Single() is { Id: "standard", Name: "Standard" } profile && string.Join(",", profile.EnabledMods.Order()) == "a_mod,b_mod");
+        Check.Equal("Startet mit dem Server,Startet mit dem Server", string.Join(",", StatusReader.Read(server.Install).Mods.Where(m => m.Id != "c_mod").Select(m => m.Text)));
+        Check.Equal(0, Output.Esl(server, "status").Code);
+        Check.Equal(before, server.Snapshot(), "looking creates nothing");
+
+        // The first change writes down what was on.
+        Profiles.SetEnabled(server.Install, "standard", "a_mod", false);
+        Check.That(ModeSwitch.Read(server.Install) is { On: true, Profile: "standard" } && File.Exists(server.PathOf("esl/state/mode.json")));
+        Check.Equal("b_mod", string.Join(",", Profiles.Active(server.Install)!.EnabledMods));
+
+        // Whatever the first change is.
+        foreach ((string expected, Action<Installation> change) in new (string, Action<Installation>)[]
+        {
+            ("standard", i => Profiles.Create(i, "Standard", Array.Empty<string>(), null)),
+            ("standard", i => Profiles.Copy(i, "standard", "Kopie")),
+            ("standard", i => Profiles.Rename(i, "standard", "Meine Welt")),
+            ("", i => ModeSwitch.SwitchOff(i, "cli")),
+        })
+        {
+            server = Extracted(mods: new[] { "a_mod", "b_mod" });
+            change(server.Install);
+            Check.That(ModeSwitch.Read(server.Install).On == (expected.Length > 0));
+            Check.Equal("a_mod,b_mod", string.Join(",", Profiles.Require(server.Install, "standard").EnabledMods.Order()));
+        }
+        ModeSwitch.UseProfile(server.Install, "standard", "cli");
+        Check.Equal("Startet mit dem Server,Startet mit dem Server", string.Join(",", StatusReader.Read(server.Install).Mods.Select(m => m.Text)), "off and on again");
+
+        // A new mod comes to those that are on already.
+        server = Extracted(mods: "a_mod");
+        server.Add(Packages.Mod("b_mod", "1.0.0"));
+        Check.Equal("a_mod,b_mod", string.Join(",", Profiles.Active(server.Install)!.EnabledMods.Order()));
+
+        // A profile without mode.json does not count for the loader, but its other entries stay.
+        server = Extracted(mods: "a_mod");
+        server.Write("esl/profiles/standard.json", """{"schema": 1, "id": "standard", "name": "Höhle", "side": "server", "mods": {"a_mod": {"enabled": false}, "weg": {"enabled": false}}}""");
+        Check.That(Profiles.Active(server.Install) is { Name: "Höhle" } own && own.IsEnabled("a_mod"));
+        Profiles.Rename(server.Install, "standard", "Berg");
+        Check.That(Profiles.Active(server.Install)!.IsEnabled("a_mod") && server.Read("esl/profiles/standard.json").Contains("\"weg\""));
+
+        // One of the game, for example from a copied folder: the loader ignores it, and so does the first change.
+        server = Extracted(mods: new[] { "a_mod", "b_mod" });
+        server.Write("esl/profiles/standard.json", """{"schema": 1, "id": "standard", "name": "Standard", "side": "client", "mods": {"c_mod": {"enabled": true}}}""");
+        Profiles.SetEnabled(server.Install, "standard", "b_mod", false);
+        Check.That(ModeSwitch.Read(server.Install) is { On: true, Profile: "standard" } && string.Join(",", Profiles.EnabledAtStart(server.Install, "standard")) == "a_mod");
+        Check.That(server.Read("esl/profiles/standard.json.bad").Contains("c_mod"), "the old one is kept");
+
+        // A damaged one is for whoever wants to repair it. Then nothing changes at all.
+        server = Extracted(mods: "a_mod");
+        server.Write("esl/profiles/standard.json", "{");
+        Check.Fails(ExitCode.InternalError, () => Profiles.SetEnabled(server.Install, "standard", "a_mod", false));
+        Check.That(!File.Exists(server.PathOf("esl/state/mode.json")));
+    }
+
+    /// <summary>Not for the game, not with an older loader and not if a file says something.</summary>
+    [Test(4)]
+    public static void OnlyTheNewLoaderOfAServerNeedsNoFiles()
+    {
+        foreach (TestInstall test in new[] { Extracted(Side.Client, 12, "a_mod"), Extracted(Side.Server, 11, "a_mod") })
+            Check.That(!ModeSwitch.Read(test.Install).On && Profiles.List(test.Install).Count == 0);
+        TestInstall server = Extracted(mods: "a_mod");
+        server.Write("esl/state/mode.json", """{"schema": 1, "mode": "off"}""");
+        Check.That(!ModeSwitch.Read(server.Install).On && Profiles.List(server.Install).Count == 0);
+        server.Write("esl/state/mode.json", "{ damaged");
+        Check.That(!ModeSwitch.Read(server.Install).On);
     }
 
     [Test(4)]

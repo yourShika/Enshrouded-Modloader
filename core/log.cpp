@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "../sdk/esl_sdk.h"
+#include "console.h"
 #include "files.h"
 
 namespace Esl
@@ -62,7 +63,12 @@ namespace Esl
     void Log(std::int32_t level, std::string_view source, std::string_view text)
     {
         level = std::clamp<std::int32_t>(level, ESL_LOG_DEBUG, ESL_LOG_ERROR);
-        if (g_file == INVALID_HANDLE_VALUE || level < g_level)
+        if (level < g_level)
+            return;
+        if (level >= ESL_LOG_WARN)
+            ToConsole((level == ESL_LOG_WARN ? "WARN " : "ERROR ") + (source == "loader" ? "" : std::string(source) + ": ") +
+                      std::string(text.substr(0, kMaxLine)));
+        if (g_file == INVALID_HANDLE_VALUE)
             return;
         std::string line = Prefix(level, source) + std::string(text.substr(0, kMaxLine));
         std::replace_if(line.begin(), line.end(), [](char c) { return c == '\r' || c == '\n'; }, ' ');
@@ -81,4 +87,16 @@ namespace Esl
     void LogInfo(std::string_view text) { Log(ESL_LOG_INFO, "loader", text); }
     void LogWarn(std::string_view text) { Log(ESL_LOG_WARN, "loader", text); }
     void LogError(std::string_view text) { Log(ESL_LOG_ERROR, "loader", text); }
+
+    void Show(std::string_view text)
+    {
+        if (g_level <= ESL_LOG_INFO)
+            ToConsole(text);
+    }
+
+    void LogAndShow(std::string_view text)
+    {
+        LogInfo(text);
+        Show(text);
+    }
 }

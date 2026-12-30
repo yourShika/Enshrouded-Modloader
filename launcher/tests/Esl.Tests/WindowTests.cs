@@ -22,10 +22,10 @@ public static partial class WindowTests
         return test;
     }
 
-    internal static TestInstall Server()
+    internal static TestInstall Server(string version = "2.1.0")
     {
         TestInstall test = new TestInstall(Side.Server, "27410843").WithLoader();
-        test.Add(Packages.ServerMod());
+        test.Add(Packages.ServerMod(version));
         test.Write("esl/data/loot_mod_server/seen_players.json", $$"""
             {"schema": 1, "players": [
               {"key": "{{Player}}", "slot": 1, "rights": 15, "first": "2026-12-24T10:00:00Z", "last": "2026-12-24T12:00:00Z", "online": true},
